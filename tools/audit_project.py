@@ -37,7 +37,7 @@ def input_name(root, path):
     return str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
 
 
-def audit_project(root, graph_path, bindings_path, brief_path, specs=(), *, project_only=True, review=None):
+def audit_project(root, graph_path, bindings_path, brief_path, specs=(), *, project_only=True, review=None, current=()):
     root = Path(root).resolve(strict=True)
     if not root.is_dir():
         raise ValueError('Project must be a directory')
@@ -85,7 +85,7 @@ def audit_project(root, graph_path, bindings_path, brief_path, specs=(), *, proj
         if digest is None or input_hashes.get(name, digest) != digest:
             raise ValueError('Source bytes analyzed differ from pinned audit input: ' + name)
         input_hashes[name] = digest
-    brief = audit_brief.audit([brief_path, *specs], review=review_path)
+    brief = audit_brief.audit([brief_path, *specs], review=review_path, current=current)
     for item in brief.get('sources', []):
         path = Path(item['file']).resolve(strict=True)
         if input_hashes.get(input_name(root, path)) != item['sha256']:
@@ -133,6 +133,8 @@ def markdown(report):
         lines.append(f"- 검토 필요: {literal(str(item['file']) + ':' + str(item['line']))} {literal(item['reason'])}. {literal(item['quote'])}")
     if len(brief['unsupported']) > 8:
         lines.append(f"- 나머지 미분석 구문 {len(brief['unsupported']) - 8}건의 파일·줄·원문은 `audit.json`에 기록했습니다.")
+    for item in brief['unclear']:
+        lines.append(f"- 이름 때문에 과거로 보고 건너뜀: {literal(item['file'] + ':' + str(item['line']))} {literal(item['value'])}. 지금도 유효한 규칙이면 이 값을 `--current`로 지정합니다.")
     lines.extend(['', '## 검토자가 제안한 의미 모순 후보', ''])
     for finding in brief.get('review_findings', []):
         lines.append(f"- 판정 대기: {literal(finding['topic'])}. {literal(finding['rationale'])}")
@@ -156,12 +158,13 @@ def main(argv=None):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--spec', action='append', default=[])
     parser.add_argument('--review', help='Optional pinned semantic-review candidates; never automatic proof')
+    parser.add_argument('--current', action='append', default=[], help='Exact heading title, file or line whose rules apply now although its name looks old')
     args = parser.parse_args(argv)
     try:
         out = Path(args.out).resolve()
         if out.exists():
             raise ValueError('Output directory already exists')
-        result = audit_project(args.project, args.graph, args.bindings, args.brief, args.spec, review=args.review)
+        result = audit_project(args.project, args.graph, args.bindings, args.brief, args.spec, review=args.review, current=args.current)
         root = Path(result['project'])
         if any((root / name) == out or (root / name).is_relative_to(out) for name in result['inputs']):
             raise ValueError('Output directory overlaps an input')

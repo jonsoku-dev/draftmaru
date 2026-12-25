@@ -75,6 +75,16 @@ class ProjectAuditTests(unittest.TestCase):
         self.assertIn('spec.md:1', markdown)
         self.assertIn('brief.md:1', markdown)
 
+    def test_a_skipped_heading_is_reported_and_can_be_stated_as_current(self):
+        (self.root / 'spec.md').write_text('# Order history\nAfter retry, show the next pending card.\n')
+        self.assertEqual(self.cli('skipped', '--spec', 'spec.md'), 1)
+        self.assertEqual(self.audit(['spec.md'])['acceptance_claim'], 'not-established')
+        report = (self.root / 'skipped/audit.md').read_text()
+        self.assertIn('Order history', report)
+        self.assertIn('--current', report)
+        self.cli('stated', '--spec', 'spec.md', '--current', 'Order history')
+        self.assertEqual(json.loads((self.root / 'stated/audit.json').read_text())['acceptance_claim'], 'blocked-by-active-contradiction')
+
     def test_unknown_sources_and_unparsed_prose_are_visible(self):
         (self.root / 'app/review.cjs').write_text('require(name);\n')
         (self.root / 'brief.md').write_text('The interface should feel welcoming.\n')

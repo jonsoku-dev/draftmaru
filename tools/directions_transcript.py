@@ -504,10 +504,46 @@ def _require_fresh_decision(previous, human):
 
 
 
-def precheck_direct_authority(brief_path, user_event, *, request_text=None, review_destination='figma'):
+def _current_instruction(messages, request, figma, expected=None):
+    """The last user message that still authorizes the request. A later stop, ban or change ends it."""
+    from design_intent import authoring_excluded, authoring_held, direction_mode, goes_on, native_excluded, stop_unclear
+    from review_destination import bans_work
+    answer = recorded = doubt = None
+    ended = ''
+    for message in messages:
+        if message['role'] != 'user':
+            continue
+        texts = message.get('question_reply_matches') or [message['text']]
+        matches = _matches_direct_request(message, request)  # The caller has checked the scope of the request itself.
+        if any(authoring_held(t) or (figma and not matches and native_excluded(t)) for t in texts):
+            answer = recorded = doubt = None
+            ended = message['text']
+        elif matches:
+            answer, doubt = message, None
+            if expected and message['prefix_length'] == expected.get('prefix_length'):
+                recorded = message
+        elif any(authoring_excluded(t) or direction_mode(t)['mode'] in ('direct', 'compare')
+                 or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
+            answer = recorded = doubt = None
+            ended = message['text']
+        elif doubt and any(goes_on(t) for t in texts if not t.lstrip().startswith('<')):  # A host note in a user record clears nothing.
+            doubt = None
+        elif any(stop_unclear(t) or (figma and bans_work(t)) for t in texts):
+            doubt = message['text']
+    if answer and doubt:
+        raise ValueError(f'This message can mean that the user stops the work or excludes Figma: "{doubt.strip()[:200]}". '
+                         'Ask the user once whether to go on with the request. An answer such as "yes" or "go on" clears this, and so does the request itself')
+    if answer is None or (expected is not None and recorded is None):
+        raise ValueError('No actual current managed user instruction matches the literal product request' + (
+            f'. This later message ended it: "{ended.strip()[:200]}". To go on with this request, the user sends it again' if ended else ''))
+    return recorded if expected is not None else answer
+
+
+def precheck_direct_authority(brief_path, user_event, *, request_text=None, review_destination=None):
     """Verify direct-design authority before authoring starts."""
-    from design_intent import authoring_excluded, authoring_held, authoring_requested, direction_mode, native_excluded
-    mode = None
+    from design_intent import authoring_requested, direction_mode, native_excluded, stop_order
+    from review_destination import unclear
+    mode, stated, review_destination = None, review_destination, review_destination or 'figma'
     try:
         if review_destination not in ('local', 'figma'):
             raise ValueError('Unsupported review destination: ' + str(review_destination))
@@ -534,26 +570,19 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
         if not isinstance(request, str) or not request.strip():
             raise ValueError('Actual specific design request required; generic continuation is not authority')
         mode = direction_mode(request)['mode']
+        if mode != 'compare' and (stop := stop_order(request)):
+            raise ValueError(f'This sentence of the request reads as an order to stop: "{stop[:200]}". Ask the user. To go on, the user sends the request in other words')
         if not authoring_requested(request) or mode != 'direct':
             raise ValueError('Actual specific design request required; generic continuation is not authority')
         if _DIRECT_POLICY_RE.search(request):
             raise ValueError('A conditional workflow policy is not a product design instruction')
+        if stated is None and (doubt := unclear(request)):
+            raise ValueError(doubt + ' with --review-destination')
         if review_destination == 'figma' and native_excluded(request):
             raise ValueError('Current user instruction excludes native Figma work')
         if request not in brief_text:
             raise ValueError('Literal direct request must occur in the current brief')
-        answer = None
-        for message in user_messages:
-            texts = message.get('question_reply_matches') or [message['text']]
-            if any(authoring_held(t) or (review_destination == 'figma' and native_excluded(t)) for t in texts):
-                answer = None
-            elif _matches_direct_request(message, request):
-                answer = message
-            elif any(authoring_excluded(t) or direction_mode(t)['mode'] in ('direct', 'compare')
-                     or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
-                answer = None
-        if answer is None:
-            raise ValueError('No actual current managed user instruction matches the literal product request')
+        answer = _current_instruction(user_messages, request, review_destination == 'figma')
         return {
             'passed': True,
             'authority_kind': answer.get('authority_kind', 'direct-user-message'),
@@ -575,7 +604,7 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
 
 def _direct_human(draft, source, *, expected=None):
     """Recognize a literal specific instruction, never manufacture a candidate choice."""
-    from design_intent import direction_mode, authoring_excluded, authoring_held, authoring_requested, native_excluded
+    from design_intent import authoring_requested, direction_mode, native_excluded
     data = draft['data']
     if data.get('mode') != 'direct' or len(data['candidates']) != 1:
         raise ValueError('Direct instruction requires the exact one-direction protocol')
@@ -611,23 +640,7 @@ def _direct_human(draft, source, *, expected=None):
         raise ValueError('Actual managed user-turn evidence required; self-written approval declarations are not admitted')
     if _facade()._app_review(data):
         return _app_human(draft, path, expected, request=request)
-    answer, recorded = None, None
-    for message in _messages(path, include_question_replies=True, check_thread=True):
-        if message['role'] != 'user':
-            continue
-        texts = message.get('question_reply_matches') or [message['text']]
-        if any(authoring_held(t) or (_facade()._figma_scope(data) and native_excluded(t)) for t in texts):
-            answer, recorded = None, None
-        elif _matches_direct_request(message, request):
-            answer = message
-            if expected and message['prefix_length'] == expected.get('prefix_length'):
-                recorded = message
-        elif any(authoring_excluded(t) or direction_mode(t)['mode'] in ('direct', 'compare')
-                 or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
-            answer, recorded = None, None
-    if answer is None or (expected is not None and recorded is None):
-        raise ValueError('No actual current managed user instruction matches the literal product request')
-    answer = recorded if expected is not None else answer
+    answer = _current_instruction(_messages(path, include_question_replies=True, check_thread=True), request, _facade()._figma_scope(data), expected)
     result = {'path': str(path), 'prefix_length': answer['prefix_length'], 'prefix_sha256': answer['prefix_sha256'],
               'text_sha256': hashlib.sha256(answer['text'].encode()).hexdigest(), 'candidate_id': candidate['id']}
     if expected is not None and result != expected:

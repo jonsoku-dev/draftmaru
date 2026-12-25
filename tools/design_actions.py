@@ -49,7 +49,7 @@ def main(argv=None):
         draft.add_argument('--' + name, type=Path, required=True)
     draft.add_argument('--mode', choices=('direct', 'compare'))
     draft.add_argument('--judgement', type=Path)
-    draft.add_argument('--review-destination', choices=('local', 'figma'))
+    draft.add_argument('--review-destination', choices=('local', 'figma'), help='Where the user wants the drafts. State it; the brief is only read when it is missing')
     review = actions.add_parser('review')
     review.add_argument('--manifest', type=Path, required=True)
     review.add_argument('--judgement', type=Path, required=True)
@@ -64,7 +64,7 @@ def main(argv=None):
     precheck.add_argument('--brief', type=Path, required=True)
     precheck.add_argument('--user-event', type=Path, required=True)
     precheck.add_argument('--request-text')
-    precheck.add_argument('--review-destination', choices=('local', 'figma'), default='figma')
+    precheck.add_argument('--review-destination', choices=('local', 'figma'), help='Default: figma')
     implement = actions.add_parser('admit-implementation', help='Revalidate the current decision before app creation')
     for name in ('selection', 'graph', 'brief'):
         implement.add_argument('--' + name, type=Path, required=True)

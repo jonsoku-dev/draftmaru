@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build an offline, deterministic multi-skill plan from a design brief."""
+"""Build an offline, deterministic multi-skill plan from a design brief.
+
+The host has understood the request. It states the decisions with --work, --exclude, --destination and --forms, and they win
+over the words. For a decision that is not stated the words only suggest one, and `unclear` names the option that states it."""
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
@@ -15,11 +18,13 @@ import campaign_forms
 import private_io
 import review_destination
 import workflow
-from design_intent import (authoring_held, authoring_excluded, continues_design, direction_mode,
-                           native_excluded, requires_figma_first)
+from design_intent import (MAY_EXCLUDE, authoring_held, authoring_excluded, continues_design, direction_mode,
+                           native_excluded, requires_figma_first, stop_order, stop_unclear)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / 'library/design-routes.json'
+WORK = {'new-ui': 'a new or redesigned screen, page, app or site', 'other': 'an edit, an asset, a review or any other work',
+        'research': 'recommendations only', 'hold': 'the user stopped the work'}
 ORDER = ('direction', 'logo', 'icons', 'images', 'typography', 'motion', 'figma', 'verification')
 SKILLS = {
     'direction': ['draftmaru', 'frontend-design'],
@@ -33,7 +38,7 @@ TERMS = {
     'icons': r'(?<!sil)(?<!lex)(?<!sem)icon(?!ic)s?|아이콘|アイコン|ピクト|인장|スタンプ|seal(?!ed[ -]?bid|ant)|(?<!time)(?<!date)stamp(?!ede)',
     'images': r'image|illustrat|photo|이미지|일러스트|사진|イラスト|画像|写真|키\s*비주얼|키아트|key[ -]?art|원화|キービジュアル|(?<![a-z])kv(?![a-z])',
     'typography': r'font|typograph|lettering|폰트|서체|타이포|레터링|글자|フォント|書体|文字|レタリング',
-    'motion': r'(?<!pro)(?<!\be)motion|animat|transition|모션|애니메이션|움직|전환|アニメ|モーション|動き',
+    'motion': r'(?<!pro)(?<!\be)motion|animat|transition|(?<!프로)모션|애니메이션|움직|전환|アニメ|(?<!プロ)モーション|動き',
     'figma': r'figma|피그마|フィグマ',
 }
 SURFACES = {
@@ -110,6 +115,12 @@ def denied(term, text):
     return matches(r'(?:no|not|without|exclude|do not|don.t)\s+(?:\w+\s+){0,2}(?:' + term + r')|(?:' + term + r')[^,;。.!?\n]{0,18}(?:' + NEGATIVE + ')', text)
 
 
+def preserved(lane, text):
+    """The words keep this logo or font as it is."""
+    return matches(rf'(?:{TERMS[lane]})(?:(?!고\s|\band\b|て)[^,;。.!?\n]){{0,12}}(?:유지|그대로|as\s+(?:it\s+is|they\s+are)|維持|そのまま|keep|preserve)|'
+                   rf'(?:keep|preserve)\s+(?:the\s+|our\s+|my\s+)?(?:existing\s+|current\s+)?(?:{TERMS[lane]})', text)
+
+
 def direction_for(surface, text):
     cues = []
     for chunk in clauses(text):
@@ -131,7 +142,16 @@ def direction_for(surface, text):
             'fallback': choice not in cues}
 
 
-def route(prompt, registry=None, campaign_data=None, context=None):
+def excluded_lanes(names):
+    """The complete list of lanes that the user leaves out or keeps as they are."""
+    names = [name if name in TERMS else name + 's' for name in names if name != 'none']
+    allowed = [lane for lane in TERMS if lane != 'figma']
+    if not set(names) <= set(allowed):
+        raise ValueError('Exclusions must be none, or some of ' + ', '.join(allowed) + '. For Figma, state the destination')
+    return names
+
+
+def route(prompt, registry=None, campaign_data=None, context=None, *, work=None, exclude=None, destination=None, forms=None):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError('Prompt must be nonempty text')
     registry = registry if registry is not None else load_registry()
@@ -146,11 +166,22 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     recommendation_goal = matches(r'추천해|추천해줘|조사해|조사해봐|스킬[^.!?\n]{0,20}(?:추천|조사)|recommend|research|調べて|おすすめ', current)
     combined = requires_figma_first(prompt, context=context)
     creation_goal = combined or matches(r'만들어|제작해|구현해|옮겨|생성해|그려|create|build|implement|generate|作って|作成して', current)
+    only_research = research
     if recommendation_goal and not creation_goal:
         research = True
     elif context and creation_goal and not recommendation_goal and not authoring_excluded(prompt):
         research = False
-    form_plans = campaign_forms.select(prompt, context)
+    if work not in (None, *WORK) or destination not in (None, 'figma', 'local'):
+        raise ValueError('Work must be ' + ', '.join(WORK) + '. Destination must be figma or local')
+    stated = {key: value for key, value in (('work', work), ('exclude', exclude), ('destination', destination), ('forms', forms)) if value is not None}
+    out = excluded_lanes(exclude) if exclude is not None else None
+    unclear = []
+
+    def ask(topic, reason):
+        unclear.append({'topic': topic, 'option': '--' + topic, 'reason': reason})
+    form_plans, problem = campaign_forms.select(prompt, context, stated=forms)
+    if problem:
+        ask('forms', problem)
     continuation = bool(context and (continues_design(current) or matches(r'모두|전부|함께|그대로|\b(?:all|both)\b', current)
                                      or (form_plans and re.search(r'(?<!\d)[123](?!\d)', current))))
     game_campaign = matches(r'game|게임|ゲーム', text) and (bool(form_plans) or matches(r'campaign|캠페인|キャンペーン|landing|랜딩', text))
@@ -162,7 +193,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     technical_only = matches(r'read.only|inspect.only|technical.only|backend.only|읽기만|열람만|분석만|기술\s*(?:수정|검사)만|백엔드만|조사만|추천만', current)
     observational = matches(r'\binspect\b|\breview\b|\baudit\b|critique|열람|검토|리뷰|비평|분석', current) and not creation_goal and not matches(r'redesign|polish|refine|fix|리디자인|개선|수정|다듬', current)
     direction = dict(direction_mode(prompt), source='current_request')
-    held = authoring_held(prompt) and direction['mode'] != 'compare'
+    held = stopped = authoring_held(prompt) and direction['mode'] != 'compare'
     if context and direction['basis'] == 'direction_unresolved' and (continuation or combined):
         inherited = direction_mode(context)
         if inherited['basis'] == 'non_authoring_request':
@@ -174,17 +205,38 @@ def route(prompt, registry=None, campaign_data=None, context=None):
         elif inherited['mode'] != 'inspect-context' and (combined or inherited['basis'] != 'design_then_implementation'):
             direction = dict(inherited, source='provided_context')
     technical_only = technical_only or observational or held or authoring_excluded(prompt)
-    ui_creation = ui_scope and not research and not technical_only and (combined or names_ui or creation_goal or design_draft or matches(r'redesign|design|polish|refine|리디자인|디자인|개선|다듬|새로|처음부터', current) or any(matches(pattern, current) for pattern in campaign_forms.PATTERNS.values()) or (continuation and (form_plans or matches(r'create|build|design|만들|제작|구현|디자인', intent))))
+    doubt = stop_unclear(prompt) and f'This sentence has a stop word that can also name a part of the product: "{stop_unclear(prompt)}".'
+    if work:
+        # A plain stop holds whatever the host states. "Continue" after a stop is not an answer to it.
+        stopped = stopped or bool(context and continuation and authoring_held(context))
+        held, research = work == 'hold' or stopped, work == 'research'
+        if work in ('new-ui', 'other') and stopped:
+            ask('work', f'This sentence stops the work, but the host states {work}: "{stop_order(prompt) or stop_order(context)}". The work stays on hold. Ask the user')
+        elif doubt and work in ('new-ui', 'other'):
+            ask('work', f'{doubt} The plan follows {work}. If the sentence is an order to you, stop')
+        elif work == 'new-ui' and (only_research or authoring_excluded(prompt) and not names_ui):
+            ask('work', 'The words also exclude work or ask only for information. The plan follows new-ui. Read them again')
+    ui_creation = work == 'new-ui' and not held if work else ui_scope and not research and not technical_only and (combined or names_ui or creation_goal or design_draft or matches(r'redesign|design|polish|refine|리디자인|디자인|개선|다듬|새로|처음부터', current) or any(matches(pattern, current) for pattern in campaign_forms.PATTERNS.values()) or (continuation and (form_plans or matches(r'create|build|design|만들|제작|구현|디자인', intent))))
+    if not work and (doubt or not (ui_creation or held or only_research)):
+        ask('work', (doubt + ' The plan goes on. ' if doubt else
+                     'The words do not plainly ask for a new screen, so no design review is planned. ') +
+            'State ' + ', '.join(f'{name} ({meaning})' for name, meaning in WORK.items()))
     selected = {'direction', 'verification'}
-    exclusions = []
-    for lane, term in TERMS.items():
-        if matches(term, text):
-            positive = [c for c in chunks if matches(term, c) and not denied(term, c)]
-            if positive:
-                selected.add(lane)
-            else:
-                exclusions.append({'lane': lane, 'reason': 'explicit_exclusion'})
-    if matches(r'(?:기존\s*)?(?:로고|워드마크)(?:를|는|는?만)?\s*(?:그대로\s*)?유지|keep (?:the )?(?:existing )?(?:logo|wordmark)|ロゴを維持', current):
+    named = [lane for lane, term in TERMS.items() if matches(term, text)]
+    left_out = [lane for lane in named if all(denied(TERMS[lane], c) for c in chunks if matches(TERMS[lane], c))]
+    assets = [lane for lane in named if lane != 'figma']
+    if out is None:
+        if assets:
+            ask('exclude', 'The words name ' + ', '.join(assets) + '. State the lanes that are out or stay as they are, or none')
+    else:
+        kept = matches(MAY_EXCLUDE + r'|유지|그대로|기존|keep|preserv|reuse|existing|維持|そのまま|既存', intent)
+        differ = [lane for lane in assets if (lane not in out if lane in left_out or preserved(lane, intent) else lane in out and not kept)]
+        if differ:
+            ask('exclude', 'The words and the stated exclusions differ for ' + ', '.join(differ) + '. The plan follows the stated ones. Read the words again')
+        left_out = out + [lane for lane in left_out if lane == 'figma']
+    selected.update(set(named) - set(left_out))
+    exclusions = [{'lane': lane, 'reason': 'explicit_exclusion' if out is None else 'stated_exclusion'} for lane in left_out]
+    if out is None and preserved('logo', current):
         selected.discard('logo')
         exclusions.append({'lane': 'logo', 'action': 'redesign', 'reason': 'preserve_existing_mark'})
     surfaces = [direction_for(s, text) for s, p in SURFACES.items() if matches(p, text)]
@@ -194,7 +246,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     generation_action = generation_term + r'|generate|generation|그려|그리기|만들|생성|描いて|作成|生成'
     # The current turn supersedes historical generation instructions; SSOT below still uses context.
     generation_scope = current if matches(generation_action + r'|no\s+(?:new\s+)?assets|에셋\s*없이', current) else intent
-    no_images = denied(generation_action, generation_scope) or (any(e['lane'] == 'images' for e in exclusions) and not (context and matches(generation_action, current) and not denied(generation_action, current))) or matches(r'no\s+(?:new\s+)?assets|에셋\s*없이|자산\s*생성\s*없이|素材生成なし', generation_scope)
+    no_images = 'images' in out if out is not None else denied(generation_action, generation_scope) or (any(e['lane'] == 'images' for e in exclusions) and not (context and matches(generation_action, current) and not denied(generation_action, current))) or matches(r'no\s+(?:new\s+)?assets|에셋\s*없이|자산\s*생성\s*없이|素材生成なし', generation_scope)
     reuse_pattern = r'download|다운로드|ダウンロード|existing\s+(?:images?|assets?|art)|기존\s*(?:이미지|에셋|원화)|既存.*画像'
     image_download = matches(reuse_pattern, current if matches(reuse_pattern, current) else text)
     image_save = matches(r'(?:이미지|image|画像)[^,;。.!?\n]{0,8}(?:저장|save|保存)|save\s+(?:the\s+)?image', current)
@@ -210,13 +262,13 @@ def route(prompt, registry=None, campaign_data=None, context=None):
             images_action = 'reuse_or_download'
     if ui_creation and (game_campaign or {'logo', 'icons'} & selected):
         if game_campaign:
-            selected.update(('logo', 'icons'))
+            selected.update({'logo', 'icons'} - set(out or ()))
         if not no_images:
             selected.add('images')
             images_action = 'generate'
     font_scope = current if matches(TERMS['typography'], current) else text
-    preserve_font = matches(r'(?:폰트|서체|font|フォント|書体)[^,;。.!?\n]{0,12}(?:유지|그대로|keep|preserve|維持|そのまま)|keep\s+(?:the\s+)?(?:existing\s+)?fonts?', font_scope)
-    if preserve_font and not matches(r'font\s*redesign|서체\s*재설계|폰트\s*변경|フォント変更', font_scope):
+    preserve_font = preserved('typography', font_scope)
+    if out is None and preserve_font and not matches(r'font\s*redesign|서체\s*재설계|폰트\s*변경|フォント変更', font_scope):
         selected.discard('typography')
         exclusions.append({'lane': 'typography', 'action': 'redesign', 'reason': 'preserve_existing_fonts'})
     ssot = matches(r'ssot|source\s+of\s+truth|원본\s*(?:그대로|기준)|정확(?:히|한)?\s*(?:figma|피그마)|(?:figma|피그마)[^\n]{0,25}(?:그대로|정확|동일)|完全一致', text) and matches(TERMS['figma'], text)
@@ -225,6 +277,8 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     # The same policy admits the draft itself; optional tools do not select the destination.
     if held:
         scope = None
+    elif destination:
+        scope = destination
     elif native_excluded(prompt) or (context and not review_destination.requested(prompt) and native_excluded(context)):
         scope = 'local'
     elif ui_creation:
@@ -237,6 +291,11 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     elif scope == 'local' or not scope:
         selected.discard('figma')
         ssot = False
+    if not held:
+        problem = (review_destination.unclear(prompt) if not destination else
+                   review_destination.conflict(prompt, destination, context) if ui_creation or review_destination.requested(prompt) else None)
+        if problem:
+            ask('destination', problem + '. ' + (f'The plan uses {scope}' if scope else 'The plan names no destination'))
     figma_backed = 'figma' in selected
     design_first = combined and ui_creation and figma_backed
     ssot = ssot or design_first
@@ -387,6 +446,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
                 campaign_plans.append({'category': category, 'basis': campaign_basis, 'market': locales[0] if len(locales) == 1 else None,
                                        'plan': campaign_library.plan(data, category, locales[0] if len(locales) == 1 else None)})
     return {'version': 1, 'status': 'planned', 'mode': 'hold' if held else 'research' if research else 'execute', 'prompt': prompt, 'context': context,
+            'stated': stated, 'unclear': unclear,
             'direction_mode': direction, 'authoring_context': {'status': 'inspection_required', 'sources': ['repository', 'brief', 'references', 'design_system'], 'decisions': ['purpose', 'content_hierarchy', 'typography', 'layout', 'asset_rationale'], 'visual_quality': 'unverified'},
             'workflow': creation_workflow, 'interpretation': 'deterministic cue-based proposal; review ambiguous scopes before acting',
             'surfaces': surfaces, 'routes': routes, 'constraints': constraints, 'exclusions': exclusions,
@@ -401,6 +461,11 @@ def main(argv=None):
     context_inputs = parser.add_mutually_exclusive_group()
     context_inputs.add_argument('--context')
     context_inputs.add_argument('--context-file', type=Path)
+    names = lambda value: [name.strip() for name in value.split(',')]
+    parser.add_argument('--work', choices=WORK, help='What the user asks for: ' + '; '.join(f'{name} = {meaning}' for name, meaning in WORK.items()))
+    parser.add_argument('--exclude', type=names, metavar='LANES', help='All lanes that the user leaves out or keeps as they are, with commas: logo, icons, images, typography, motion. Or none')
+    parser.add_argument('--destination', choices=('figma', 'local'), help='Where the user wants the design. local only if the user excluded Figma')
+    parser.add_argument('--forms', type=names, help='The campaign forms that the user chose: numbers or IDs with commas, all, or none')
     parser.add_argument('--out', type=Path)
     parser.add_argument('--registry', type=Path, default=DEFAULT_REGISTRY)
     parser.add_argument('--campaign-data', type=Path, default=campaign_library.DEFAULT_DATA)
@@ -408,7 +473,8 @@ def main(argv=None):
     try:
         prompt = args.prompt if args.prompt is not None else args.prompt_file.read_text(encoding='utf-8')
         context = args.context_file.read_text(encoding='utf-8') if args.context_file else args.context
-        result = route(prompt, load_registry(args.registry), campaign_library.load_library(args.campaign_data), context)
+        result = route(prompt, load_registry(args.registry), campaign_library.load_library(args.campaign_data), context,
+                       work=args.work, exclude=args.exclude, destination=args.destination, forms=args.forms)
         if args.out:
             if args.out.exists() or args.out.is_symlink():
                 raise ValueError('Output must be a fresh directory')

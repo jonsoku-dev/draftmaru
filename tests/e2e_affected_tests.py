@@ -280,6 +280,10 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(receipt['result'], 'failed')
         self.assertEqual(len(receipt['tests']), 2)
         self.assertIn(str((self.root / 'active-spec.md').resolve()), receipt['inputs_before'])
+        (self.root / 'active-spec.md').write_text('# Order history\nAfter retry, show the next pending card.\n')
+        for name, flags, claim in (('skipped', (), 'not-established'), ('stated', ('--current', 'Order history'), 'blocked-by-active-contradiction')):
+            self.run_cli(name, '--spec', 'active-spec.md', *flags)
+            self.assertEqual(json.loads((self.root / name / 'plan.json').read_text())['acceptance_claim'], claim)
 
     def test_complete_source_paths_keep_selective_scope(self):
         self.source_project(complete=True)

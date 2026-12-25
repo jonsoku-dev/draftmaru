@@ -131,13 +131,13 @@ python3 -B tools/audit_project.py --project /path/to/project --graph graph.json 
 Read the two judgments in `audit.json` and `audit.md` separately.
 
 - **Source dependencies.** A dependency path proved by a supported local static reference and explicit ownership of code or tests, but absent from the graph, is `missing`. A relation with only shared ownership or a declared `checked by` is in `candidates`. Dynamic or unresolved references, ambiguous targets and unsupported syntax or files are `unknown`. Navigation, appearing on the same screen or sharing a file does not by itself establish a dependency of meaning.
-- **Consistency of the brief.** A conflict between active rules with the same subject, scope and condition, in a supported pattern, is `fail`. Explicit past rules and examples are kept apart. Ambiguous conditions and unsupported natural language stay `unsupported`. `review` means that some of the text was not analyzed; it does not prove that there is no contradiction. `pass` too covers only the extracted rules.
+- **Consistency of the brief.** A conflict between active rules with the same subject, scope and condition, in a supported pattern, is `fail`. Explicit past rules and examples are kept apart. `unclear` lists each heading, line or file that was skipped because its name looks old. Read them: a heading such as "Order history" can hold the rules of a current feature. For those, run again with `--current 'Order history'`; repeat it for more. Ambiguous conditions and unsupported natural language stay `unsupported`. `review` means that some of the text was not analyzed; it does not prove that there is no contradiction. `pass` too covers only the extracted rules.
 
 Exit code `0` means no confirmed problem in the checked scope. `1` means a confirmed missing dependency path or an active contradiction. `2` means that a review is needed, the scope is incomplete or the input is wrong. Do not add candidates and unresolved items to the count of confirmed gaps. The audit does not rewrite files, approve graph relations or make a new baseline.
 
 ## Use the audit for tests and completion claims
 
-`affected_tests.py` audits the chosen manifest, mapping and current sources, and keeps the report in its output. Follow [affected tests](draft-build.md), and pass active specifications with `--spec`.
+`affected_tests.py` audits the chosen manifest, mapping and current sources, and keeps the report in its output. Follow [affected tests](draft-build.md), and pass active specifications with `--spec` and current parts with an old name with `--current`.
 
 1. If a missing, candidate or unresolved dependency exists, it selects all mapped tests. A change of the brief, source or bindings, or an incomplete existing path, also falls back to all of them. Do not assume that the mapped tests are all tests of the project.
 2. If the brief has an active contradiction, continue to run useful tests, but keep `acceptance_claim: blocked-by-active-contradiction`. Report both the passing tests and the blocked acceptance. Even with a passing `test_result`, do not change the whole receipt to success while the contradiction remains.

@@ -208,7 +208,7 @@ def reject_output_references(out, manifest_path, manifest, data, bindings, graph
                 raise ValueError(f"Output directory contains a declared input: {value}")
 
 
-def check_project(manifest_path, out, *, own_output=False, previous_graph=None, audit=False, project=None, specs=(), review=None, intent="auto", handoff_workspace=None, handoff_operations=()):
+def check_project(manifest_path, out, *, own_output=False, previous_graph=None, audit=False, project=None, specs=(), review=None, current_rules=(), intent="auto", handoff_workspace=None, handoff_operations=()):
     manifest_path = project_path(manifest_path)
     out = project_path(out)
     manifest_bytes_hash, manifest_bytes = ssot.read_local(manifest_path, capture=True)
@@ -248,7 +248,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     if audit:
         import audit_project
         try:
-            audit_result = audit_project.audit_project(project, inputs['graph'], inputs['bindings'], inputs['brief'], specs, review=review)
+            audit_result = audit_project.audit_project(project, inputs['graph'], inputs['bindings'], inputs['brief'], specs, review=review, current=current_rules)
             audit_root = Path(audit_result['project'])
             if any(audit_result['inputs'].get(audit_project.input_name(audit_root, path.resolve())) != check['inputs'][key]['sha256']
                    for key, path in inputs.items()) or ssot.read_local(manifest_path)[0] != manifest_bytes_hash:
@@ -365,7 +365,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     return ssot_exit
 
 
-def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=None, specs=(), review=None, intent="auto"):
+def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=None, specs=(), review=None, current_rules=(), intent="auto"):
     out = project_path(out)
     graph_path, bindings_path, brief = (project_path(p) for p in (graph_path, bindings_path, brief))
     graph_hash, graph_bytes = ssot.read_local(graph_path, capture=True)
@@ -412,7 +412,7 @@ def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=
     out.mkdir(exist_ok=False)
     graph._write_exclusive(manifest_path, json.dumps(current, ensure_ascii=True, sort_keys=True, indent=2) + "\n")
     graph._write_exclusive(out / "baseline-graph.json", graph_bytes.decode("utf-8"))
-    return check_project(manifest_path, out, own_output=True, audit=audit, project=project, specs=specs, review=review, intent=intent)
+    return check_project(manifest_path, out, own_output=True, audit=audit, project=project, specs=specs, review=review, current_rules=current_rules, intent=intent)
 
 
 class Parser(argparse.ArgumentParser):
@@ -434,14 +434,15 @@ def main():
     parser.add_argument('--project', type=Path, help='explicit local project root for --audit')
     parser.add_argument('--spec', action='append', default=[], type=Path, help='additional active requirement document for --audit')
     parser.add_argument('--review', type=Path, help='pinned reviewer candidates for --audit')
+    parser.add_argument('--current', action='append', default=[], help='exact heading title, file or line whose rules apply now although its name looks old, for --audit')
     parser.add_argument('--handoff-workspace', type=Path, help='registered Figma workspace that accepted the selected-node getter')
     parser.add_argument('--handoff-operation', action='append', default=[], help='exact selected-node control operation ID')
     parser.add_argument("--out", required=True, type=Path, help="new output directory; parent must exist")
     args = parser.parse_args()
     if args.audit and not args.project:
         parser.error('--audit requires --project')
-    if not args.audit and (args.project or args.spec or args.review):
-        parser.error('--project, --spec and --review require --audit')
+    if not args.audit and (args.project or args.spec or args.review or args.current):
+        parser.error('--project, --spec, --review and --current require --audit')
     if bool(args.handoff_workspace) != bool(args.handoff_operation) or args.init and args.handoff_operation:
         parser.error('Supply --handoff-workspace and --handoff-operation together with an existing manifest')
     if args.init:
@@ -450,8 +451,8 @@ def main():
     elif not args.manifest or any((args.brief, args.graph, args.bindings)):
         parser.error("supply a manifest, or use --init with all three input flags")
     try:
-        result = (init_project(args.brief, args.graph, args.bindings, args.out, audit=args.audit, project=args.project, specs=args.spec, review=args.review, intent=args.intent) if args.init else
-                  check_project(args.manifest, args.out, previous_graph=args.previous_graph, audit=args.audit, project=args.project, specs=args.spec, review=args.review, intent=args.intent,
+        result = (init_project(args.brief, args.graph, args.bindings, args.out, audit=args.audit, project=args.project, specs=args.spec, review=args.review, current_rules=args.current, intent=args.intent) if args.init else
+                  check_project(args.manifest, args.out, previous_graph=args.previous_graph, audit=args.audit, project=args.project, specs=args.spec, review=args.review, current_rules=args.current, intent=args.intent,
                                 handoff_workspace=args.handoff_workspace, handoff_operations=args.handoff_operation))
         print(f"Report: {args.out / 'summary.json'}")
         return result

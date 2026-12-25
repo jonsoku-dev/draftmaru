@@ -8,25 +8,79 @@ def _without_urls(text):
     return re.sub(r'https?://\S+', ' ', text, flags=re.I)
 
 
-# What the product does, not what the author has to do. A phrase that could be a command to the author is not in here.
-_PRODUCT_CONTROL = re.compile(
-    r"""\b(?:an?|the|our|my|your|this|for|with)\s+(?:(?!moment|time|rest|now)[\w'’-]+\s+)?(?:cancel|stop|pause)\s+"""
-    r"""(?:screen|page|flow|dialog|modal|popup|feature)(?=\s*(?:$|[,.;:!?)\n])|\s+(?:for|of|in|on|with|that|which|where)\b)|"""
-    r"""\b(?:users?|members?|guests?|customers?|people|players?|visitors?|subscribers?|listeners?)\s+(?:can|may|to)\s+(?:also\s+)?(?:cancel|stop|pause)\b|"""
-    r"""\b(?:let|lets)\s+(?:users|members|guests|customers|people|players|visitors|subscribers|listeners)\s+(?:cancel|stop|pause)\b|"""
-    r"""\b(?:with|has|have|having|includes?|including)\s+(?:start|play|resume|record)"""
-    r"""(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s*/\s*|\s+(?:and|or)\s+)(?:start|stop|pause|play|resume|record|reset|next|previous|skip|cancel)\b)+|"""
-    + ''.join(f'(?<!{word})(?<!{word} )' for word in ('작업', '시안', '디자인', '요청', '진행', '선택', '확정', '개발', '구현')) +
-    r"""(?:취소|중단|보류)(?:(?:하는)?[ \t]*(?:화면|페이지|기능|팝업|모달)(?![은는])|할[ \t]*수[ \t]*있(?:는|게|도록))""", re.I)
+# Any word that can leave something out. It never decides: a hit only means that the host has to state the decision.
+MAY_EXCLUDE = (r"\b(?:no|not|never|none|without|except|cannot|instead|rather|avoid|free|(?:exclud|skip|omit|drop|remov|leav|los|forget|cut|hid)\w*)\b|n['’]?t\b|"
+               r'없|제외|금지|말고|말아|말자|지\s*마|않|빼|빠|뺀|생략|불필요|아니|아닌|안\s|됐|대신|삭제|지우|지워|'
+               r'な[しいくけ]|無し|ずに|抜|除|不要|禁止|省|いら|やめ|外し|以外')
+
+# Any word that can stop the author. It can also name a part of the product, so alone it is only a doubt.
+_NOT_ON = r"\b(?:do\s+not|don['’]?t|never)\s+(?:proceed|continue|start|go\s+(?:on|ahead))"
+_STOP_EN = r'(?:cancel|stop|pause|abort|halt|revoke|reselect|wait)'
+_STOP_KO = r'(?:취소|중단|중지|정지|스톱|보류|다시\s*선택)'
+_STOP_JA = r'(?:キャンセル|中止|中断|停止|ストップ|保留|取り消し)'
+_MAY_STOP = re.compile(rf'\b{_STOP_EN}\b|\bhold\s+(?:off|on)\b|{_NOT_ON}|{_STOP_KO}|그만|멈춰|잠깐|잠시만|기다려|기다리|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|'
+                       rf'{_STOP_JA}|待って|[止や]め(?:て|る|よう|ます)|(?:進め|続け|始め)ないで', re.I)
+# The name of a control stops nobody. The other parts show or describe the product: quoted copy, a list, what a tap or the users do.
+_CONTROL = (r"""\b(?:cancel|stop|pause)\b['"’”]?\s+(?:button|label|icon|link)s?\b|(?:취소|중단|중지|정지|보류)['"’”]?\s*(?:버튼|라벨|아이콘|링크)|"""
+            r"""(?:キャンセル|停止)['"’”」]?\s*(?:ボタン|アイコン)""")
+_PRODUCT = (r""""[^"\n]*"|“[^”\n]*”|「[^」\n]*」|'[^'\n]*[가-힣ぁ-ヶ][^'\n]*'|:[ \t]*\n(?:[ \t]*\S.*(?:\n|$))+|^[ \t]*(?:[-*•·]|\d+[.)])[ \t].*$|"""
+            r"""\b(?:users|members|guests|customers|people|players|visitors|subscribers|listeners)\b[^.!?\n]*|\b(?:when|if)\s+(?:tapped|clicked|pressed)\b[^.!?\n]*|"""
+            r"""(?:누르|탭하|클릭하|터치하)면[^.!?\n]*|(?:押す|タップする|クリックする)と[^。！？\n]*""")
+_WORK_KO = r'(?:작업|시안|디자인|진행|확정)(?:은|는|을|를)?'
+_NOW_KO = r'(?:아니|일단|그냥|전부|모두|다|이제|지금|우선)'
+_WORK_JA = r'(?:作業|デザイン|制作)[をは]?'
+_END = r"[\s,]*(?:please|thanks?|thank\s+you|now|immediately)?\W*$"
+# What an order stops: "it", "here", the work or the request. "Cancel the order" can be a function of the product.
+_THE_WORK = (r"(?:\s+(?:(?:right\s+)?(?:here|there|now)\b|every\s*thing\b|yet\b|all\s+of\s+(?:it|this|that)\b|(?:it|that|this|them)\b(?=\W*$|\s*[,;]|\s+(?:and|for|now|please|right|until|all|here)\b)|"
+             r"for\s+(?:now|today|the\s+moment|me|us|my\s+(?:answer|reply|approval|feedback|choice|go))\b|a\s+(?:moment|minute|second|sec|bit)\b|"
+             r"(?:until|till|before|without)\s+(?:I|me|my|we|our|asking|further|next|tomorrow|tonight|\w+day)\b|(?:page|screen|app|design)\s+(?:\d|work\b|and\s+stop\b)|work\b|"
+             r"(?:(?:the|this|that|your|my|our|all|any|last|previous|whole|current)\s+)+(?:work|request|task|job|project|design|draft|mockup|page|screen|app|approval|selection|choice)\b|"
+             r"(?:work|edit|design|draw|build|mak|creat|chang|add|do|writ|generat|import)\w*ing\b)|,?\s+and\s+(?:ask|show|tell|let|wait\s+for)\s+(?:me|us|my)\b)")
+# Where an imperative to the author stands. After another comma, "and" or "or" the bare word can be one of several controls.
+_LEAD = (r"(?:^\W*(?:(?:ok(?:ay)?|no|so|sorry|oh|hey|well|wait|now)\b[\s,]*)*|(?<!yes,\s)\bno\s*,\s*|\bactually\s*,\s*|\b(?:please|just|but|now|actually|wait\s*,|let['’]?s|make\s+it|(?:it|this|that)\s+and|"
+         r"(?:can|could|would|will)\s+you|(?:you|we)\s+(?:must|should)|for\s+the\s+moment|(?:I|we)(?:['’]d|\s+would)?\s+(?:want|need|like|have|decided)\s+to|(?:want|need|like|ask(?:ed|ing)?|tell(?:ing)?|told)\s+you\s+to)\s+)")
+_ORDER = re.compile('|'.join((
+    rf"(?:{_LEAD}(?!wait)|^\W*(?:(?:oh|no|ok(?:ay)?|hey|sorry|please)[\s,]+)*){_STOP_EN}\b(?:{_END}|\s*,\s*(?:I|we|let|don['’]?t|please|(?:this|that|it)(?:['’]s|\s+(?:is|was|looks)))\b)",
+    rf"(?:{_LEAD}|[,;:—]\s*|{_NOT_ON}\s+and\s+|\b(?:I|we)\s+){_STOP_EN}\b{_THE_WORK}",
+    rf"{_NOT_ON}\b(?:{_END}|,|{_THE_WORK})", r"\bhold\s+(?:off\b|on\b(?=\W*$|,|\s+(?:a|please|until|for)\b))", r"\btake\s+a\s+(?:\w+\s+)?pause\b",
+    rf"{_STOP_KO}(?:를|을)?\s*(?:해\s*(?:줘|줄래|주[세시]|라|봐|버려|\W*$)|하자|하죠|합시다|할게|할래|하겠(?:어|습니다)|하세요|하십시오|부탁|바랍|하고\s*싶(?:어|습))",
+    rf"^\W*(?:(?:{_NOW_KO}|{_WORK_KO}|이거|그거|방금|요청)\s*)*(?:{_STOP_KO}|잠깐|잠시|그만|멈춰)(?:만|합니다)?(?:이?요)?\W*$",
+    rf"^\W*(?:(?:{_NOW_KO}|{_WORK_KO})\s*)+{_STOP_KO}(?:하고|\s+(?!(?:기능|화면|팝업|모달|페이지|정책|사유|내역|상태|처리|후|시|및)))",
+    rf"{_STOP_KO}(?!한|할\s*수|된|되|하면|하는|가|료|\s*(?:후|시)\s)[^,]*(?:나중에|내일|다음에|이따)",
+    r"잠깐(?:만)?(?:요)?\s*(?:,|기다려|멈춰)|(?:멈춰|기다려)\s*(?:줘|줄래|주세요|주십시오|봐)?(?:요)?\W*$|(?:^|\s)그만\s*(?:해|하자|하세|할|둬|두자|두세|둘래)",
+    rf"(?:^\W*|,\s*|아직|더|이상|{_WORK_KO})\s*(?:진행|계속|시작)(?:하)?지\s*(?:마|말)",
+    rf"{_STOP_JA}[をにで]?(?:して(?:ください|下さい|くれ|ほしい|欲しい|おいて|もらえ|いただけ)|して[ねよ]?\W*$|しろ|しよう|しましょう|したい(?:です)?\W*$|お願い)",
+    rf"^\W*(?:(?:やっぱり|やはり|一旦|いったん|もう|いや|ちょっと|全部|今すぐ)[、\s]*)*(?:{_WORK_JA})?{_STOP_JA}(?:です|します|で|だ)?\W*$",
+    rf"(?:^\W*|、|もう|それ[をは]?|これ[をは]?|ちょっと|一旦|いったん|今すぐ|{_WORK_JA})\s*[止や]め(?:て|よう|ましょう|ます)",
+    r"(?:^\W*|、|少し|ちょっと)\s*待って(?!いる|る|い)",
+    rf"(?:^\W*|、|まだ|これ以上|{_WORK_JA})\s*(?:進め|続け|始め)ないで")), re.I)
+
+
+def _sentence(pattern, text, ignored):
+    parts = re.split(r'[.!?。！？\n]+', re.sub(ignored, ' ', _without_urls(text), flags=re.I | re.M))
+    return next((part.strip() for part in parts if pattern.search(part.strip())), None)
+
+
+def stop_order(text):
+    """The sentence that plainly tells the author to stop, or None."""
+    return _sentence(_ORDER, text, _CONTROL + '|' + _PRODUCT)
 
 
 def authoring_held(text):
     """A user hold invalidates an earlier instruction as well as blocking a new one."""
-    # A control name in a UI brief is not a command to the author.
-    text = re.sub(r"""\b(?:cancel|stop|pause)\b['"’”]?\s+(?:button|label|icon|link)s?\b|"""
-                  r"""(?:취소|중단|보류)['"’”]?\s*(?:버튼|라벨|아이콘|링크)""", ' ', _without_urls(text), flags=re.I)
-    text = _PRODUCT_CONTROL.sub(' ', text)
-    return bool(re.search(r'\b(?:revoke|cancel|reselect|stop|pause)\b|\bhold\s+(?:off|on)\b|(?:^|[.!?\n]\s*)(?:please\s+)?wait\b|\bwait\s+(?:for\s+(?:me|my|the user)|a moment|until)\b|(?:do\s+not|don.t|never)\s+(?:proceed|continue|start)|취소|중단|다시\s*선택|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|기다려|기다리|보류|멈춰|잠깐', text, re.I))
+    return stop_order(text) is not None
+
+
+def stop_unclear(text):
+    """The sentence with a stop word that can also name a part of the product, or None. Only the user can tell."""
+    return None if stop_order(text) else _sentence(_MAY_STOP, text, _CONTROL)
+
+
+def goes_on(text):
+    """An answer that lets the work go on after a doubtful message."""
+    return bool(re.search(r'\b(?:go\s+(?:on|ahead)|continue|keep\s+(?:going|working)|proceed|carry\s+on)\b|^\W*(?:yes|yeah|yep|sure|네|넵|예|응|はい|ええ)(?!\w)|'
+                          r'(?:계속|진행)\s*(?:해|하|부탁|\W*$)|이어서|続け|進め', text, re.I)
+                and not re.search(_NOT_ON + r"|\bnot\s+(?:go|continue|proceed)|지\s*(?:마|말|않)|ないで|안\s*(?:해|하)", text, re.I))
 
 
 def authoring_excluded(text):
@@ -50,7 +104,8 @@ def authoring_requested(text):
 
 
 def native_excluded(text):
-    from review_destination import requested
+    """The text plainly leaves out Figma. A doubtful wording is a question for the host, not a ban."""
+    from review_destination import read
     target = r'(?:figma|피그마|フィグマ)'
     prohibited = (target + r'(?:는|은|에|에서|을|를)?\s*'
                   r'(?:(?:작업|사용|접근|진입)(?:하)?(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)|\s*금지)|들어가(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)))|'
@@ -59,7 +114,7 @@ def native_excluded(text):
                  r'\b(?:proceed|work|respond)\s+(?:in\s+)?text\s+only\b|'
                  r'텍스트(?:로만|만으로)\s*(?:진행|작업|응답|설명|답변|해줘)|^\s*텍스트만[.!]?\s*$|'
                  r'텍스트\s*전용(?:으로)?\s*(?:진행|작업)|文字のみ')
-    return requested(text) == 'local' or bool(re.search(prohibited + '|' + text_only, text, re.I))
+    return read(text) == ('local', True) or bool(re.search(prohibited + '|' + text_only, text, re.I))
 
 
 UI = (r'\b(?:apps?|applications?|websites?|web|landing|dashboard|pages?|games?|campaign|screens?|ui|front[- ]?end)\b|'
@@ -78,11 +133,12 @@ def implementation_excluded(prompt):
     return bool(re.search(
         r'\b(?:design|research|inspection|review)[ -]only\b|\bonly\s+(?:the\s+)?design\b|'
         r'\b(?:no|without|skip|exclude|do not|don.t|never)\s+(?:app\s+)?(?:build|implement|develop|scaffold|cod)|'
+        r'\b(?:hold|pause|stop|cancel)\s+(?:(?:off|on|the|app)\s+)*(?:build|implement|develop|scaffold|cod)|'
         r'\b(?:do not|don.t|never)\s+(?:make|create|generate)\s+(?:(?:an?|the)\s+)?(?:app|website|game)\b|'
-        r'(?:개발|구현|코딩|앱\s*생성)(?:은|는|을|를)?\s*(?:없이|제외|금지|말고|안\s*(?:할|해|하)|하지\s*(?:마|말|않))|'
+        r'(?:개발|구현|코딩|앱\s*생성)(?:은|는|을|를)?\s*(?:없이|제외|금지|말고|보류|중단|취소|안\s*(?:할|해|하)|하지\s*(?:마|말|않))|'
         r'(?:앱|어플)(?:은|는|을|를)?\s*(?:만들|생성하|제작하)지\s*(?:마|말|않)|'
         r'(?:시안|디자인|조사|분석)만\s*(?:보여|진행|만들|해\s*(?:줘|주세요))|'
-        r'(?:開発|実装)(?:は|を)?(?:なし|不要|しない)|デザインのみ', text, re.I))
+        r'(?:開発|実装)(?:は|を)?(?:なし|不要|しない|保留|中止|中断)|デザインのみ', text, re.I))
 
 
 def _app_excluded(text):

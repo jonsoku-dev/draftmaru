@@ -495,9 +495,11 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
         candidate['sha256'] = digest(candidate)
         candidates.append(candidate)
     from direction_review_surface import REVIEW_SURFACE_VERSION
-    from review_destination import resolve
+    from review_destination import resolve, unclear
     graph_requires = any(read(c['product_graph']).get('requires_figma') or any(n.get('type') == 'figma' for n in read(c['product_graph']).get('nodes', [])) for c in candidates)
-    destination = resolve(current(brief_pin).read_text(), explicit=review_destination or source.get('review_destination'), graph_requires=bool(graph_requires))
+    stated = review_destination or source.get('review_destination')
+    destination = resolve(current(brief_pin).read_text(), explicit=stated, graph_requires=bool(graph_requires))
+    doubt = None if stated else unclear(current(brief_pin).read_text())
     data = {'schema': 'draftmaru-design-directions-v1', 'revision': 1, 'review_id': str(uuid.uuid4()),
             'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
             'project_root': str(project), 'brief': brief_pin, 'research': research_pin, 'content': content, 'candidates': candidates,
@@ -542,6 +544,7 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     if judgement:
         return review_draft(manifest, judgement)
     return {'manifest': str(manifest), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
+            **({'unclear': [{'topic': 'destination', 'option': '--review-destination', 'reason': f'{doubt}. This draft uses {destination}.'}]} if doubt else {}),
             'draft_content_sha256': digest(candidates), 'comparison_image': surface['comparison_image'],
             'executed': ['validate-existing-visible-candidates', 'write-exploratory-gallery'],
             'next_action': 'Agent must inspect actual images/notes/palette, record concrete judgement, then run review. No production.'}
