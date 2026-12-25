@@ -636,6 +636,42 @@ class ReviewRecordTests(unittest.TestCase):
         code, report, _ = self.main('compare', *paths)
         self.assertEqual((code, report['status'], report['issues'][0]['attribution']), (0, 'passed', 'platform_difference'))
         self.assertEqual(self.main('compare', *paths[:4], '--device-json', self.folder / 'none')[0], 2)
+        (self.folder / 'device').write_text('{"nodes": null}')
+        code, report, error = self.main('compare', *paths)
+        self.assertEqual((code, report['status']), (3, 'unverified'))
+        self.assertIn('not observed: view-tree. ', error)
+
+    def test_a_comparison_that_saw_only_a_part_does_not_pass(self):
+        pay = {'id': '1:3', 'semantic_id': 'pay', 'bounds': [0, 0, 100, 40]}
+        clean, wide = _draw_canvas(39, 84), _draw_canvas(84, 39)
+
+        def compare(design, seen, *pictures):
+            return design_device_diff.compare_design_and_device(None, figma_frame={'nodes': design}, device_observation=seen,
+                                                                **dict(zip(('figma_png', 'device_png'), pictures)))
+        run_lacks = {'unobserved': [{'code': 'touch-effect', 'how': 'Raise wait_sec.'}, {'code': 'view-tree', 'how': ''}]}
+        for name, report, expected in (
+                ('all of it', compare([pay], {'nodes': [pay]}, clean, clean), []), ('only values were asked', compare([pay], {'nodes': [pay]}), []),
+                ('only pictures were asked', compare([], {'nodes': []}, clean, clean), []),
+                ('no view tree', compare([pay], {'nodes': None}, clean, clean), ['view-tree']),
+                ('another screen', compare([pay], {'nodes': [{**pay, 'semantic_id': 'terms', 'bounds': [0, 700, 300, 800]}]}, clean, clean), ['matching-elements']),
+                ('another shape', compare([pay], {'nodes': [pay], 'screen': [844, 390]}, clean, wide), ['viewport-aspect-mismatch']),
+                ('a run that lacked something', compare([], {'nodes': [], **run_lacks}, clean, clean), ['touch-effect'])):
+            with self.subTest(name):
+                self.assertEqual([item['code'] for item in report['unobserved']], expected)
+                self.assertEqual(report['status'], 'unverified' if expected else 'passed')
+                # A saved report of an earlier version does not name what is missing.
+                if name != 'a run that lacked something':
+                    old = {**{key: value for key, value in report.items() if key != 'unobserved'}, 'status': 'passed'}
+                    self.assertEqual(design_device_diff.apply_verdicts(self.folder, old)['status'], report['status'])
+
+    def test_one_target_without_evidence_leaves_the_sign_off_open(self):
+        seen = {'tree_observed': True}
+        for targets, gate, code in (([seen], 'approved', 0), ([seen, {'tree_observed': False}], 'unverified', 3),
+                                    ([{'tree_observed': False}, {**seen, 'counts': {'fix-required': 1}}], 'blocked', 1)):
+            with self.subTest(gate):
+                receipt = self.signoff(target_diffs=targets)
+                (self.folder / 'receipt.json').write_text(json.dumps(receipt))
+                self.assertEqual((receipt['release_gate'], self.main('verify-signoff', '--workspace', self.folder, '--receipt', self.folder / 'receipt.json')[0]), (gate, code))
 
     def test_a_verdict_counts_only_for_its_frame(self):
         clean, red = _draw_canvas(39, 84), _draw_canvas(39, 84, rects=[((4, 4, 30, 30), (220, 38, 38, 255))])

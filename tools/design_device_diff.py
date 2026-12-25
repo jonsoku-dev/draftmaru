@@ -29,6 +29,7 @@ from device_diff_imaging import ciede2000, diff_visual_frames, issue_fingerprint
 from device_diff_imaging import decode_png_rgba, encode_png_rgba, rgb_to_lab  # noqa: F401
 import figma_workspace
 import local_endpoint
+import native_app_tree
 import private_io
 import runtime_limits
 import schema_ids
@@ -477,15 +478,44 @@ def apply_variance_policy(
 def apply_verdicts(workspace, report: dict) -> dict:
     """The report with the verdicts that were stored after it was made."""
     if not report.get('issues'):
-        return report
+        return {**report, 'status': _status(report, report.get('counts') or {})}
     issues, counts = apply_variance_policy(
         report['issues'], verdicts=load_verdicts(workspace), platform=report.get('platform', ''), axis=report.get('axis'))
     for row in issues:
         row['attribution'] = _classify_attribution(row, tree_observed=bool(report.get('tree_observed')))
-    status = report.get('status')
-    if status != 'unverified':
-        status = 'failed' if counts['fix-required'] else 'passed'
-    return {**report, 'status': status, 'counts': counts, 'issues': issues}
+    return {**report, 'status': _status(report, counts), 'counts': counts, 'issues': issues}
+
+
+# What a comparison can lack, and how to get it.
+_UNOBSERVED = {
+    'view-tree': 'The device observation has no nodes, so no value and no layout was compared. Take it from a run with a view tree. '
+                 'To compare only the pictures, give a Figma frame with an empty nodes list.',
+    'matching-elements': 'No design element was found on the device, so no value was compared. Check that both show the same screen, and name the layers '
+                         'as the elements of the app: "id:" and the element ID.',
+    'viewport-aspect-mismatch': 'The pictures were not compared, because the Figma frame has another shape than the device screen. '
+                                'Use a frame of that size, or leave out the pictures to compare only the values.',
+}
+
+
+def unobserved(report: dict) -> list[dict]:
+    """What a comparison could not look at. A report of an earlier version does not name it, but has the facts."""
+    if 'unobserved' in report:
+        return report['unobserved']
+    visual, matching = report.get('visual') or {}, report.get('matching') or {}
+    # A design without elements asks only for the comparison of the pictures.
+    needs_elements = matching.get('unmatched_figma') or not visual or visual.get('skipped_reason')
+    codes = [visual['skipped_reason']] if visual.get('skipped_reason') else []
+    if needs_elements and not report.get('tree_observed'):
+        codes.append('view-tree')
+    elif needs_elements and matching.get('matched_count') == 0:
+        codes.append('matching-elements')
+    return [{'code': code, 'how': _UNOBSERVED[code]} for code in codes]
+
+
+def _status(report: dict, counts: dict) -> str:
+    if counts.get('fix-required'):
+        return 'failed'
+    return 'unverified' if unobserved(report) else 'passed'
 
 
 _VERIFICATION_VERDICT_KEYS = (
@@ -712,9 +742,7 @@ def compare_design_and_device(
         'nesting_policy': 'flat-leaf-preferred',
     }
 
-    has_comparable_visual = visual is not None and not visual.get('skipped_reason')
-    status = 'unverified' if not tree_observed and not has_comparable_visual else ('passed' if counts['fix-required'] == 0 else 'failed')
-    return {
+    report = {
         'schema': schema_ids.ID['designDeviceDiff'],
         'run_id': device_observation.get('run_id', platform),
         'platform': platform,
@@ -723,7 +751,6 @@ def compare_design_and_device(
         'figma_frame_name': figma_frame.get('name', ''),
         **_design_source(figma_frame, device_observation),
         'device_screen': list(device_observation.get('screen') or []),
-        'status': status,
         'tree_observed': tree_observed,
         'preflight': preflight,
         'matching': {
@@ -749,6 +776,9 @@ def compare_design_and_device(
         'counts': counts,
         'issues': classified,
     }
+    # What the device run itself could not observe is missing here too, but without elements in the design nobody needs the view tree.
+    report['unobserved'] = unobserved(report) + [item for item in device_observation.get('unobserved') or () if item['code'] != 'view-tree']
+    return {**report, 'status': _status(report, counts)}
 
 
 def _signoff_hmac_keys(workspace) -> list[bytes]:
@@ -795,18 +825,8 @@ def create_signoff(
         raise ValueError('Sign-off requires at least one target diff')
     target_diffs = [apply_verdicts(workspace, row) for row in target_diffs]
 
-    total_fix_required = sum(int((row.get('counts') or {}).get('fix-required', 0)) for row in target_diffs)
-    observed_any = any(
-        bool(row.get('tree_observed'))
-        or (isinstance(row.get('visual'), dict) and not row['visual'].get('skipped_reason'))
-        for row in target_diffs
-    )
-    if total_fix_required > 0:
-        gate = 'blocked'
-    elif observed_any:
-        gate = 'approved'
-    else:
-        gate = 'unverified'
+    found = {row['status'] for row in target_diffs}
+    gate = 'blocked' if 'failed' in found else 'unverified' if 'unverified' in found else 'approved'
 
     normalized_verdicts = {
         key: bool((verification_verdicts or {}).get(key, False))
@@ -830,6 +850,7 @@ def create_signoff(
                 'axis': row.get('axis', {}),
                 'status': row.get('status'),
                 'tree_observed': bool(row.get('tree_observed')),
+                'unobserved': [item['code'] for item in unobserved(row)],
                 'counts': row.get('counts', {}),
                 'heatmap_sha256': (row.get('visual') or {}).get('heatmap_sha256'),
                 'mean_ssim': (row.get('visual') or {}).get('mean_ssim'),
@@ -924,7 +945,9 @@ def main(argv=None) -> int:
             if args.out is not None:
                 private_io.atomic_write_json(args.out, res)
             print(json.dumps(res, ensure_ascii=False, indent=2))
-            return 0 if res['status'] != 'failed' else 1
+            for item in res['unobserved']:
+                print(f"design-device-diff: not observed: {item['code']}. {item['how']}", file=sys.stderr)
+            return native_app_tree.EXIT_CODES[res['status']]
         if args.command == 'waive':
             entry = record_verdict(args.workspace, fingerprint=args.fingerprint, status=args.status,
                                    reason=args.reason, reviewer=args.reviewer)
@@ -934,7 +957,7 @@ def main(argv=None) -> int:
         res = verify_signoff(args.workspace, receipt, expected_figma_revision=args.expected_revision,
                              expected_graph_sha256=args.expected_graph_sha256)
         print(json.dumps(res, ensure_ascii=False, indent=2))
-        return 0
+        return {'approved': 0, 'unverified': native_app_tree.EXIT_CODES['unverified']}.get(res['release_gate'], 1)
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f'design-device-diff: {exc}', file=sys.stderr)
         return 2

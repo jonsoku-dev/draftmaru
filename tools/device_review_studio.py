@@ -95,14 +95,16 @@ def render_studio_html(
     prepared_diffs = []
     for row in diffs:
         visual = row.get('visual') or {}
+        lacks = design_device_diff.unobserved(row)
         prepared_diffs.append({
             'run_id': row.get('run_id', ''),
             'platform': row.get('platform', ''),
             'axis': row.get('axis', {}),
             'figma_frame_id': row.get('figma_frame_id', ''),
             'device_screen': row.get('device_screen') or [],
-            'status': row.get('status', 'unverified'),
+            'status': 'unverified' if lacks and row.get('status') == 'passed' else row.get('status', 'unverified'),
             'counts': row.get('counts', {}),
+            'unobserved': lacks,
             'issues': row.get('issues', []),
             'mean_ssim': visual.get('mean_ssim'),
             'figma_src': _data_uri_or_route(blobs, row.get('figma_screenshot_sha256') or report.get('figma_screenshot_sha256')),
@@ -132,6 +134,8 @@ def render_studio_html(
             f'<button class="target-card{" active" if idx == 0 else ""}" data-idx="{idx}">'
             f'<strong>{run_label}</strong>'
             f'<span class="meta">{plat} · {stat} · Fix {fix_n} / Var {var_n}</span>'
+            + ''.join(f'<span class="meta" title="{html.escape(item["how"], quote=True)}">Not observed: {html.escape(item["code"], quote=True)}</span>'
+                      for item in d['unobserved']) +
             f'</button>'
         )
 
