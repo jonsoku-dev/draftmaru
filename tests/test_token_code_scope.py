@@ -69,6 +69,24 @@ class TokenCodeScopeTest(unittest.TestCase):
                 self.assertEqual(uses, [classes] * len(uses))
                 self.assertEqual(bool(uses), classes is not None)
 
+    def test_a_regular_expression_does_not_hide_the_code_after_it(self):
+        html, script = self.root / 'app/index.html', self.root / 'app/rules/list.js'
+        html.write_text(html.read_text().replace('button--secondary', 'other'))
+        original = script.read_text()
+        for code in (r"""const escape = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');""",
+                     r"""const plain = s.replace(
+  /["'`]/g, '');""",
+                     r"""const isShort = s => /don't/.test(s);""",
+                     r"""function test(s) { return /[/'"]/.test(s); }""",
+                     r"""const found = s.match(/https?:\/\//) && add('x');""",
+                     r"""const half = (a / b) / c; const text = "it's 1/2"; const next = a[0] / 2 + ' / ';""",
+                     r"""list( // don't / stop
+  /* it's / fine */ a / b);"""):
+            with self.subTest(code):
+                script.write_text(f"{original}\n{code} node.className = 'button--secondary';\n")
+                uses = [use for use in analyze(self.root, self.before, self.after)['observed_consumers'] if use['class'] == 'button--secondary']
+                self.assertEqual({use['line'] for use in uses}, {len(script.read_text().splitlines())})
+
     def test_missing_runtime_use_is_gap(self):
         html = self.root / 'app/index.html'
         html.write_text(html.read_text().replace('button--secondary', 'other'))
