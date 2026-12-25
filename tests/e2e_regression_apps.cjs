@@ -109,6 +109,13 @@ for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '�
   });
 }
 
+for (const path of ['/atlas/members?signed=1&workspace=northwind', '/morrow/compare', '/paper/studio/articles?role=author']) {
+  visit(`A table that cannot be filtered has no filter field on ${path}`, path, async ({evaluate, wait}) => {
+    await wait("Boolean(document.querySelector('#data-table'))");
+    assert.equal(await evaluate("Boolean(document.querySelector('#list-filter'))"), false);
+  });
+}
+
 visit('The home page shows every product after a search', '/morrow/search', async ({evaluate, wait, click, type, text}) => {
   await type('#list-filter', '오크');
   await wait("!document.querySelector('#data-table').textContent.includes('리넨 냅킨')");

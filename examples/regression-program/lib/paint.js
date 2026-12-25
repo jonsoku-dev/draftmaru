@@ -64,11 +64,13 @@
     if (view.returnPath) main.append(element(document, 'p', { id: 'return-path', className: 'return-path', text: view.returnPath }));
 
     if (view.table) {
-      const toolbar = element(document, 'div', { className: 'toolbar' });
-      const fieldModel = model('Field', { label: '목록 필터', value: (view.list && view.list.filter) || '' }, enabled);
-      toolbar.append(element(document, 'label', { text: fieldModel ? fieldModel.label : '목록 필터', forId: 'list-filter' }));
-      toolbar.append(mark(element(document, 'input', { id: 'list-filter', field: true, value: fieldModel ? fieldModel.value : (view.list && view.list.filter) || '', type: 'search', label: fieldModel ? fieldModel.label : '목록 필터' }), fieldModel, 'design-system/components/Field.tsx'));
-      main.append(toolbar);
+      if (view.list) {
+        const toolbar = element(document, 'div', { className: 'toolbar' });
+        const fieldModel = model('Field', { label: '목록 필터', value: view.list.filter || '' }, enabled);
+        toolbar.append(element(document, 'label', { text: fieldModel ? fieldModel.label : '목록 필터', forId: 'list-filter' }));
+        toolbar.append(mark(element(document, 'input', { id: 'list-filter', field: true, value: fieldModel ? fieldModel.value : view.list.filter || '', type: 'search', label: fieldModel ? fieldModel.label : '목록 필터' }), fieldModel, 'design-system/components/Field.tsx'));
+        main.append(toolbar);
+      }
       const tableModel = model('Table', { label: view.title, columns: view.table.columns, rows: view.table.rows }, enabled);
       const table = mark(element(document, 'table', { id: 'data-table' }), tableModel, 'design-system/components/Table.tsx');
       const head = element(document, 'tr', {});

@@ -135,7 +135,6 @@
       prose: null,
       dialog: null,
       focus: state.focus,
-      list: state.list,
       longText: state.longText ? state.longTextCopy : null,
       returnPath: state.returnPath,
     }, extra || {});
@@ -162,7 +161,7 @@
       const source = tasksOf(state.taskCount).filter(function (task) { return !projectId || task.projectId === projectId; });
       const page = router.pageItems(source, state.list, function (task) { return task.title; });
       const empty = page.total ? {} : { state: 'empty', notice: { kind: 'info', text: '조건에 맞는 할 일이 없습니다.' } };
-      return shell(state, route, Object.assign(empty, { opens: page.total ? { projectId: page.rows[0].projectId } : {}, table: { columns: ['할 일', '프로젝트', '기한'], rows: page.rows.map(function (task) { return [task.title, task.projectId, task.due]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
+      return shell(state, route, Object.assign(empty, { list: state.list, opens: page.total ? { projectId: page.rows[0].projectId } : {}, table: { columns: ['할 일', '프로젝트', '기한'], rows: page.rows.map(function (task) { return [task.title, task.projectId, task.due]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
     }
     if (route.id === 'SCR-ATLAS-06') {
       const source = tasksOf(state.taskCount).filter(function (task) { return task.projectId === located.params.projectId; });
