@@ -1034,7 +1034,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const [a,b,c,d]=/^matrix\(([^)]*)\)$/.exec(ps.transform||'')?.[1].split(',').map(Number)||[1,0,0,1];
     if(flat||Math.abs(a*d-b*c)<1e-6||/(?:^|\s)0(?:\s|$)/.test(ps.scale||''))return null;
     const border=['Top','Right','Bottom','Left'].some(side=>borderOf(ps,side)>0&&color(ps['border'+side+'Color']));
-    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||ps.quotes!=='none'&&/(?:^|\s)(?:open|close)-quote/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length||/gradient\(/.test(ps.backgroundImage||'')?ps:null;
+    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||ps.quotes!=='none'&&/(?:^|\s)(?:open|close)-quote/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length||/gradient\(/.test(ps.backgroundImage||'')
+      // The usual tick of a checkbox is only an inner shadow.
+      ||el.tagName==='INPUT'&&splitCssList(ps.boxShadow||'').some(shadow=>textShadow({textShadow:shadow}))?ps:null;
   }
   const pseudoText = ps => [...(/^(?:"(?:[^"\\]|\\.)*"\s*)+/.exec(ps.content)?.[0]||'').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(match=>match[1]).join('').replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi,(_,code,plain)=>code?String.fromCodePoint(Number.parseInt(code,16)):plain);
   // The page styles that switch off the real ::before and ::after while a copy stands in for one of them.
@@ -1076,7 +1078,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(moved()){omit(itemId,'::before or ::after position is unknown');return;}
       if(!(b.width>0&&b.height>0)){
         // Form controls show their own ::before, but no child element.
-        if(['input','select','textarea','img','video'].includes(el.tagName.toLowerCase()))omit(itemId,'::before or ::after position is unknown');
+        if(['input','select','textarea','img','video','progress','meter'].includes(el.tagName.toLowerCase()))omit(itemId,'::before or ::after position is unknown');
         return;
       }
       ({path,context}=leave(exits,style.position,b)||{path,context});
@@ -1733,6 +1735,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         const hint=typography(ps,el.placeholder||''), fade=numeric1(ps.opacity);
         if(fade<1&&hint.color){const [solid,alpha]=opaque(hint.color);hint.color=solid+Math.round(alpha*fade*255).toString(16).padStart(2,'0');}
         if(el.placeholder&&shown&&ink(ps))push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:tag==='textarea'?b.y+borderOf(s,'Top')+numeric(s.paddingTop):b.y+(b.height-lineHeight)/2,height:lineHeight*(tag==='textarea'?el.placeholder.split('\n').length:1),width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:hint});
+        // Chrome draws ::before and ::after in these fields only.
+        if(['checkbox','radio','range','color','file','date','datetime-local','month','week','time'].includes(el.type))for(const which of ['::before','::after'])pushPseudo(el,which,s,id,childrenPath,context);
         return;
       }
     }

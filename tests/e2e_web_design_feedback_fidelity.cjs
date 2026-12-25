@@ -631,6 +631,17 @@ test('quotation marks that the browser adds are named as missing', async t => {
   assert.deepEqual(plain(coverage.omissions), ['el-2-before', 'el-2-after', 'el-3-before'].map(elementId => ({ elementId, reason: 'unsupported ::before or ::after content' })));
 });
 
+test('the mark that a page draws in a checkbox or switch is named as missing', async t => {
+  const mark = 'content:"";display:block;width:10px;height:10px;', html = `<!doctype html><title>Marks</title><style>input,progress{appearance:none;width:44px;height:24px;background:#7c3aed}
+    .fill::before,progress::after{${mark}background:#ffffff} .shade::before{${mark}box-shadow:inset 1em 1em #ffffff} .clear::before{${mark}box-shadow:0 0 #0000} .off::before{${mark}background:#ffffff;transform:scale(0)}</style>
+    <input type="checkbox" class="fill"><input type="radio" class="shade"><input type="range" class="fill"><input type="date" class="fill"><progress></progress>
+    <input type="checkbox" class="clear"><input type="checkbox" class="off"><input type="text" class="fill"><input type="submit" value="" class="fill">`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-marks' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.coverage.omissions.filter(({ reason }) => reason.startsWith('::'))),
+    ['el-2-before', 'el-3-before', 'el-4-before', 'el-5-before', 'el-6-after'].map(elementId => ({ elementId, reason: '::before or ::after position is unknown' })));
+});
+
 test('an open dialog lies above everything, with its backdrop', async t => {
   const html = `<!doctype html><title>Dialog</title><style>body{margin:0;background:#fff} header{position:fixed;inset:0 0 auto;height:40px;background:#00ff00;z-index:100}
       main{overflow:hidden;width:200px;height:100px;background:#eee} dialog{margin:0;top:0;left:150px;width:300px;height:200px;border:0;padding:0;background:#ffffff} #modal::backdrop{background:rgba(0,0,0,.5)}
