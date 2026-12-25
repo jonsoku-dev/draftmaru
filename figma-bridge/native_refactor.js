@@ -47,18 +47,30 @@ function nativeRefactorDifference(before, after, at = '') {
   return '';
 }
 
-/* The picture of a layer, or null when Figma gives none in the time that is left. */
+/* True when a new style with only these values changes nothing else in the text: Figma resets every other text setting. */
+function nativeRefactorFitsStyle(node, promo) {
+  const { runs = [], leadingTrim, hangingList, hangingPunctuation } = nativeLayerLook(node), wanted = nativeUnusual(field => promo[field], NATIVE_LOOK_USUAL_TEXT);
+  return !leadingTrim && !hangingList && !hangingPunctuation && runs.every(({ fills, fillStyleId, end, boundVariables = {}, ...run }) => Object.keys(boundVariables).every(field => field === 'fills') && !nativeRefactorDifference(wanted, run));
+}
+
+/* The picture of a layer, or null when nobody sees the layer or Figma gives none in the time that is left. */
 async function nativeRefactorPicture(node, until) {
   if (typeof node.exportAsync !== 'function' || Date.now() >= until) return null;
+  for (let at = node; at; at = at.parent) if (at.visible === false) return null;
   let timer;
   try {
-    return await Promise.race([node.exportAsync({ format: 'PNG' }).then(bytes => nativeLookDigest([...bytes])), new Promise(done => { timer = setTimeout(done, until - Date.now(), null); })]);
+    // A part of a pixel in the place draws other edges, so only pictures with the same part can be compared.
+    const part = (node.absoluteTransform || []).map(line => Math.round((line[2] - Math.floor(line[2])) * 100) % 100);
+    return await Promise.race([node.exportAsync({ format: 'PNG' }).then(bytes => ({ part: String(part), digest: nativeLookDigest([...bytes]) })), new Promise(done => { timer = setTimeout(done, until - Date.now(), null); })]);
   } catch (_) {
     return null;
   } finally {
     clearTimeout(timer);
   }
 }
+
+/* The digests before and after, or nothing when one is missing or the two cannot be compared. */
+const nativeRefactorPair = (before, after) => before && after && before.part === after.part ? [before.digest, after.digest] : null;
 
 async function nativeRefactorRun(figma, plan, operation = 'apply') {
   nativeRefactorValidate(plan);
@@ -114,6 +126,13 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   const resolvedTextPromos = await styleTargets(textStylePromos, 'text', 'TEXT');
   const resolvedEffectPromos = await styleTargets(effectStylePromos, 'effect');
   const resolvedGridPromos = await styleTargets(gridStylePromos, 'grid', 'FRAME');
+  // The person may have changed a layer after the reading, and the style would replace that change.
+  const drifted = [
+    ...resolvedTextPromos.flatMap(({ promo, nodes }) => nodes.filter(node => !nativeRefactorFitsStyle(node, promo))),
+    ...resolvedEffectPromos.flatMap(({ promo, nodes }) => nodes.filter(node => nativeStyleValueKey(node.effects) !== nativeStyleValueKey(promo.effects))),
+    ...resolvedGridPromos.flatMap(({ promo, nodes }) => nodes.filter(node => nativeStyleValueKey(node.layoutGrids) !== nativeStyleValueKey(promo.layoutGrids))),
+  ];
+  if (drifted.length) throw Error(`Nothing was changed. The new style would change "${drifted[0].name}" (${drifted[0].id}). Read the page and plan again.`);
   const resolvedExtractions = [];
   for (const ext of ref.component_extractions) {
     const template = await figma.getNodeByIdAsync(ext.template_node_id);
@@ -131,6 +150,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     const frame = await figma.getNodeByIdAsync(conv.frame_id);
     if (!frame || frame.removed || frame.type !== 'FRAME') throw Error(`Missing refactor auto-layout frame: ${conv.frame_id}`);
     if ((frame.layoutMode || 'NONE') !== 'NONE') throw Error(`Frame layoutMode drifted before refactor: ${conv.frame_id}`);
+    if (frame.numberOfFixedChildren) throw Error(`Nothing was changed. Auto Layout would change which layers of "${frame.name}" (${frame.id}) stay fixed. Read the page and plan again.`);
     resolvedLayouts.push({ conv, frame });
   }
 
@@ -182,6 +202,15 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
     }
   }
+
+  const cards = resolvedExtractions.flatMap(({ targets }) => targets.map(({ node }) => node));
+  const takePictures = async (current = card => card) => {
+    const until = Date.now() + 7000, found = new Map();
+    for (const card of cards) found.set(card.id, await nativeRefactorPicture(current(card), until));
+    return found;
+  };
+  const picturesBefore = await takePictures();
+  const flowStarts = new Set((page.flowStartingPoints || []).map(start => start.nodeId));
 
   const undo = [];
   // Figma puts each new layer on the page at once, so its way back is there before the next step can fail.
@@ -330,7 +359,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     const createdInstances = [];
     const keptCards = [];
     const instanceOf = new Map();
-    const picturesUntil = Date.now() + 20000;
+    const picturesUntil = Date.now() + 7000;
     const undoTo = async mark => { for (; undo.length > mark; undo.pop()) await undo[undo.length - 1](); };
     for (const { ext, template, targets } of resolvedExtractions) {
       const beforeComponent = undo.length;
@@ -395,9 +424,12 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       for (const { tgt, node } of targets) {
         const parent = node.parent;
         if (!parent || !Array.isArray(parent.children)) continue;
+        if (flowStarts.has(node.id)) {
+          keptCards.push({ node_id: tgt.node_id, reason: 'A prototype flow starts at this card.' });
+          continue;
+        }
         const beforeCard = undo.length;
         const look = nativeRefactorLook(node, instanceOf);
-        const picture = await nativeRefactorPicture(node, picturesUntil);
         const insertIndex = parent.children.findIndex(child => child.id === node.id);
         // The insert moves the cards of an Auto Layout, so the place of this one is read first.
         const { relativeTransform, constraints, layoutPositioning, gridRowAnchorIndex: row, gridColumnAnchorIndex: column } = node;
@@ -455,24 +487,28 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         }
         if (inGrid) toCell(inst);
         for (const [f, value] of kept) if (value !== undefined && inst[f] !== value) inst[f] = value;
-        const savedNode = node;
-        const savedIndex = Math.max(0, insertIndex);
         const { visible } = node;
         undo.push(() => {
-          savedNode.visible = visible;
-          if (typeof parent.insertChild === 'function') parent.insertChild(savedIndex, savedNode);
+          node.visible = visible;
+          if (typeof parent.insertChild !== 'function') return;
+          parent.insertChild(insertIndex, node);
+          // A move up inside one parent counts the layer itself too, so it can end one place too low.
+          const at = parent.children.findIndex(child => child.id === node.id);
+          if (at !== insertIndex) parent.insertChild(2 * insertIndex - at, node);
         });
-        savedNode.visible = false;
+        node.visible = false;
+        // Figma counts the fixed layers of a scrolling screen from the top, so the hidden card goes to the bottom.
+        if (typeof parent.insertChild === 'function') parent.insertChild(0, node);
         // The card may have changed after the plan, and Figma may not pass everything on to an instance.
         const lost = nativeRefactorDifference(look, nativeRefactorLook(inst));
-        const pictureAfter = lost || picture === null ? null : await nativeRefactorPicture(inst, picturesUntil);
-        if (lost || (pictureAfter !== null && pictureAfter !== picture)) {
+        const pair = lost ? null : nativeRefactorPair(picturesBefore.get(node.id), await nativeRefactorPicture(inst, picturesUntil));
+        if (lost || (pair && pair[0] !== pair[1])) {
           await undoTo(beforeCard);
           keptCards.push({ node_id: tgt.node_id, reason: lost ? `An instance would change the ${lost}.` : 'The picture of the instance differs from the card.' });
           continue;
         }
         instanceOf.set(tgt.node_id, inst);
-        createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null, ...(pictureAfter === null ? {} : { pictures: [picture, pictureAfter] }) });
+        createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null });
       }
       if (createdInstances.length === instancesBefore) await undoTo(beforeComponent);
     }
@@ -582,6 +618,10 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
     }
 
+    // Every step is done, so these are the pictures that the person gets.
+    const picturesAfter = await takePictures(card => instanceOf.get(card.id) || card);
+    const pictures = Object.fromEntries(cards.map(({ id }) => [id, nativeRefactorPair(picturesBefore.get(id), picturesAfter.get(id))]).filter(([, pair]) => pair));
+
     const readback = await nativeEditDiscovery(figma, plan);
     const expertReadback = await readNativeExpertReadback(figma, page);
     return {
@@ -595,6 +635,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         grid_styles: promotedGridStyleIds,
         instances: createdInstances,
         kept_cards: keptCards,
+        pictures,
         auto_layout_frames: resolvedLayouts.map(({ conv }) => conv.frame_id),
       },
       native_edit: { plan_sha256: NATIVE_EDIT_SHA256, applied: true, operation: 'apply' },

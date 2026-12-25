@@ -414,8 +414,9 @@ async function strictPage(layers) {
   };
   layers.forEach(layer => add(page, layer));
   const look = (node = page) => (node.children || []).filter(child => child.visible).map(child => [child.name, child.x, child.y, child.width, child.height, ...(child.type === 'TEXT' ? [child.characters] : look(child))]);
-  const run = ({ variables = [], extractions = [], layouts = [] }) => {
+  const run = ({ variables = [], extractions = [], layouts = [], ...styles }) => {
     const plan = makePlan();
+    Object.assign(plan.refactor, styles);
     plan.page_id = page.id;
     plan.refactor.variable_promotions = variables.map(({ frame, field, before }) => ({ token_name: 'space/token', type: 'FLOAT', value: before, bindings: [{ node_id: nodes[frame].id, field, before }] }));
     plan.refactor.component_extractions = extractions.map(({ template, targets, ...rest }) => ({
@@ -559,7 +560,68 @@ test('native_refactor leaves a card alone when an instance would look different,
   const drawn = plain(await blind.run(plan(['Card 1'])));
   blind.fake.breakExport = true;
   const undrawn = plain(await blind.run(plan(['Card 2'])));
-  assert.deepEqual([drawn, undrawn].map(({ refactor }) => refactor.instances[0].pictures?.length), [2, undefined]);
+  assert.deepEqual([drawn, undrawn].map(({ refactor }) => Object.keys(refactor.pictures)), [[blind.nodes['Card 1'].id], []]);
+
+  // A prototype starts at a frame of the page by its id.
+  const flow = await strictPage(layers);
+  flow.page.flowStartingPoints = [{ nodeId: flow.nodes['Card 1'].id, name: 'Start' }];
+  const started = plain(await flow.run(plan(['Card 1', 'Card 2']))).refactor;
+  assert.deepEqual([started.kept_cards, started.instances.length], [[{ node_id: flow.nodes['Card 1'].id, reason: 'A prototype flow starts at this card.' }], 1]);
+});
+
+test('native_refactor takes the last pictures after the last step, so a later change shows in them', async () => {
+  const cards = [0, 1, 2, 3].map(at => [`Card ${at}`, at * 220, 0, 200, 120, [[`Box ${at}`, 12, 12, 24, 24], [`Dot ${at}`, 12, 48, 24, 24]]]), layers = [['List', 0, 0, 900, 200, cards]];
+  const plan = { extractions: [{ template: 'Card 0', targets: ['Card 1', 'Card 2'].map(name => ({ name })) }], layouts: [{ frame: 'List', direction: 'HORIZONTAL', padding: [0, 40, 0, 0], gap: 20, children: ['Card 0', 'Card 1', 'Card 2', 'Card 3'] }] };
+  const h = await strictPage(layers);
+  h.fake.picture = node => node.id !== h.nodes['Card 2'].id && node.type === 'INSTANCE' && h.nodes.List.layoutMode === 'HORIZONTAL' ? 7 : 0;
+  const { refactor } = await h.run(plan), pairs = Object.values(refactor.pictures);
+  assert.deepEqual([refactor.instances.length, refactor.kept_cards.length, pairs.length, pairs.every(([before, after]) => before !== after)], [2, 0, 2, true]);
+  // Half a pixel draws other edges and says nothing about the card.
+  const half = await strictPage(layers);
+  half.nodes['Card 1'].x += 0.5;
+  assert.deepEqual(Object.keys((await half.run(plan)).refactor.pictures), [half.nodes['Card 2'].id]);
+});
+
+test('native_refactor keeps the fixed layers of a scrolling screen fixed', async () => {
+  const layers = [0, 1, 2].map(at => [`Screen ${at}`, at * 500, 0, 400, 800, [[`Content ${at}`, 0, 0, 400, 700], [`Tab bar ${at}`, 0, 740, 400, 60, [[`Home ${at}`, 10, 10, 40, 40]]], [`Button ${at}`, 340, 600, 48, 48, [[`Plus ${at}`, 12, 12, 24, 24]]]]]);
+  const prepare = ({ nodes }) => [0, 1, 2].forEach(at => Object.assign(nodes[`Screen ${at}`], { overflowDirection: 'VERTICAL', numberOfFixedChildren: 2 }));
+  const plan = { extractions: ['Tab bar', 'Button'].map(name => ({ template: `${name} 0`, targets: [1, 2].map(at => ({ name: `${name} ${at}` })) })) };
+  const h = await strictPage(layers);
+  prepare(h);
+  assert.equal((await h.run(plan)).refactor.instances.length, 4);
+  for (const at of [0, 1, 2]) {
+    const screen = h.nodes[`Screen ${at}`];
+    assert.deepEqual(screen.children.slice(-screen.numberOfFixedChildren).map(node => [node.name, node.visible]), [[`Tab bar ${at}`, true], [`Button ${at}`, true]]);
+  }
+  assert.deepEqual(await brokenApplies(layers, plan, prepare), []);
+  const before = h.fake.serialize();
+  await assert.rejects(() => h.run({ layouts: [{ frame: 'Screen 0', direction: 'VERTICAL', padding: [0, 0, 0, 0], gap: 0, children: ['Content 0', 'Tab bar 0'] }] }), /Nothing was changed\. Auto Layout would change which layers of "Screen 0"/);
+  assert.deepEqual(differences(h.fake.serialize(), before), []);
+});
+
+test('native_refactor gives no style to a layer that someone changed after the plan', async () => {
+  const shadow = { type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.25 }, offset: { x: 0, y: 4 }, radius: 4, spread: 0, visible: true, blendMode: 'NORMAL' }, grid = { pattern: 'GRID', sectionSize: 8 };
+  const plan = nodes => ({
+    text_style_promotions: [{ style_name: 'Refactored/Type/Inter_12_1', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12, lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 }, node_ids: [nodes.Text.id] }],
+    effect_style_promotions: [{ style_name: 'Refactored/Effect/DROP_SHADOW_1', effects: [shadow], node_ids: [nodes.Frame.id] }],
+    grid_style_promotions: [{ style_name: 'Refactored/Grid/GRID_1', layoutGrids: [grid], node_ids: [nodes.Frame.id] }],
+  });
+  for (const [name, change] of [
+    ['', () => {}], ['Text', ({ Text }) => { Text.paragraphIndent = 24; }], ['Text', ({ Text }) => { Text.setRangeFontSize(0, 1, 14); }], ['Text', ({ Text }) => { Text.textWrapStyle = 'BALANCE'; }], ['Text', ({ Text }) => { Text.leadingTrim = 'CAP_HEIGHT'; }],
+    ['Frame', ({ Frame }) => { Frame.effects = [{ ...shadow, radius: 9 }]; }], ['Frame', ({ Frame }) => { Frame.layoutGrids = [grid, { pattern: 'GRID', sectionSize: 40 }]; }],
+  ]) {
+    const h = await strictPage([['Frame', 0, 0, 300, 200, [['Text', 10, 10, 0, 0, 'Some words']]]]);
+    Object.assign(h.nodes.Frame, { effects: [shadow], layoutGrids: [grid] });
+    change(h.nodes);
+    const before = h.fake.serialize();
+    if (!name) {
+      await h.run(plan(h.nodes));
+      assert.ok(h.nodes.Text.textStyleId && h.nodes.Frame.effectStyleId && h.nodes.Frame.gridStyleId);
+      continue;
+    }
+    await assert.rejects(() => h.run(plan(h.nodes)), new RegExp(`Nothing was changed\\. The new style would change "${name}"`));
+    assert.deepEqual(differences(h.fake.serialize(), before), []);
+  }
 });
 
 test('native_refactor does not take over the settings that a frame kept from an earlier Auto Layout', async () => {
