@@ -94,6 +94,10 @@ visit('An order empties the cart, and the next one is a new order', '/morrow/pro
   await evaluate("window.old = true; setTimeout(() => { location.href = '/morrow/products/linen'; })");
   await wait('!window.old');
   await order('/morrow/orders/complete/order-2');
+  for (const page of ['/morrow/orders/order-2', '/morrow/returns/new/order-2']) {
+    await click('#primary-action');
+    await wait(`location.pathname === ${JSON.stringify(page)}`);
+  }
   await click('a[href="/morrow/orders"]');
   await wait("location.pathname === '/morrow/orders'");
   assert.equal(await text('#prose'), 'order-1, order-2');
@@ -118,6 +122,10 @@ for (const path of ['/atlas/members?signed=1&workspace=northwind', '/morrow/comp
 
 for (const [path, message] of [
   ['/morrow/products/velvet', '상품을 찾지 못했습니다.'],
+  ['/morrow/orders', '접수한 주문이 없습니다.'],
+  ['/morrow/orders/order-1', '주문을 찾지 못했습니다.'],
+  ['/morrow/orders/complete/order-1', '주문을 찾지 못했습니다.'],
+  ['/morrow/returns/new/order-1', '주문을 찾지 못했습니다.'],
   ['/atlas/approvals/velvet?signed=1&workspace=northwind&subject=adm-1', '승인 요청을 찾지 못했습니다.'],
   ['/paper/studio/reviews/velvet?role=editor', '글을 찾지 못했습니다.'],
 ]) {
@@ -189,7 +197,6 @@ for (const [path, filter, page] of [
 }
 
 for (const [path, ...pages] of [
-  ['/morrow/orders/complete/order-2', '/morrow/orders/order-2', '/morrow/returns/new/order-2'],
   ['/atlas/projects/harbor?signed=1&workspace=northwind', '/atlas/projects/harbor/board'],
 ]) {
   visit(`The main button keeps the record of ${path}`, path, async ({evaluate, wait, click}) => {

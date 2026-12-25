@@ -163,9 +163,10 @@
       const price = state.faults.price ? 18000 : state.cart.reduce(function (sum, item) { return sum + item.price * item.qty; }, 0);
       return shell(state, route, { prose: '확인할 금액 ' + price + '원', secondary: state.faults.price ? [{ id: 'ack-price', label: '바뀐 가격 확인', focus: 'ack-price' }] : [] });
     }
-    if (route.id === 'SCR-MORROW-12' || route.id === 'SCR-MORROW-13' || route.id === 'SCR-MORROW-11') {
+    if (route.id === 'SCR-MORROW-12' || route.id === 'SCR-MORROW-13' || route.id === 'SCR-MORROW-11' || route.id === 'SCR-MORROW-14') {
       const orders = state.orders.filter(function (order) { return !located.params.orderId || order.id === located.params.orderId; });
-      return shell(state, route, { prose: orders.map(function (order) { return order.id; }).join(', ') || '접수한 주문이 없습니다.' });
+      if (!orders.length) return shell(state, route, { state: 'empty', prose: located.params.orderId ? '주문을 찾지 못했습니다.' : '접수한 주문이 없습니다.', primary: null });
+      if (route.id !== 'SCR-MORROW-14') return shell(state, route, { prose: orders.map(function (order) { return order.id; }).join(', ') });
     }
     if (route.id === 'SCR-MORROW-14') {
       return shell(state, route, { fields: [{ id: 'return-reason', label: '반품 사유', value: state.form.reason }, { id: 'return-note', label: '설명', value: state.form.note, multiline: true }] });
