@@ -86,9 +86,9 @@ class WorkspaceRegistryTests(unittest.TestCase):
         before = self.path.read_bytes()
         self.assertTrue(registry.register_workspace(folder))
         self.assertEqual(self.path.read_bytes(), before, 'an unchanged registration writes nothing')
-        self.assertTrue(registry.register_workspace(folder, alias='Shop', set_default=True))
+        self.assertTrue(registry.register_workspace(folder, set_default=True))
         updated = registry.load_registry()
-        self.assertEqual((updated['default_workspace'], updated['workspaces'][0]['alias']), (str(folder), 'Shop'))
+        self.assertEqual(updated['default_workspace'], str(folder))
         self.assertEqual(updated['workspaces'][0]['registered_at'], row['registered_at'])
 
     def test_a_full_list_drops_the_oldest_row_but_keeps_the_default(self):

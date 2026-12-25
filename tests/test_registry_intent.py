@@ -61,6 +61,22 @@ class RegistryIntentTests(unittest.TestCase):
     def remember(self, path, *flags):
         return self.run_ok('figma_workspace.py','remember','--workspace',path,*flags)
 
+    def test_a_remembered_alias_is_the_alias_of_the_workspace(self):
+        self.init(self.ws)
+        renamed = self.remember(self.ws, '--alias', 'qa-cand', '--default')
+        self.assertTrue(renamed['remembered'] and renamed['reopen_required'])
+        status = self.run_ok('figma_control.py', 'setup-status')
+        self.assertEqual((status['alias'], status['manifest_name']), ('qa-cand', 'Draftmaru (qa-cand)'))
+        self.assertEqual([row['alias'] for row in status['registered_workspaces']], ['qa-cand'])
+        manifest = (self.ws / 'manifest.json').read_bytes()
+        self.assertEqual(self.remember(self.ws, '--alias', 'qa-cand')['alias'], 'qa-cand')
+        self.assertEqual((self.ws / 'manifest.json').read_bytes(), manifest, 'the same alias needs no reopening')
+        absent = self.base / 'projects/absent'
+        refused = subprocess.run(self.command('figma_workspace.py', 'remember', '--workspace', absent, '--alias', 'qa-cand'),
+                                 env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual((refused.returncode, refused.stdout, absent.exists()), (2, '', False))
+        self.assertIn('Cannot remember workspace', refused.stderr)
+
     def lifecycle(self, env):
         control_path = self.ws / 'control.json'
         pinned = json.loads(control_path.read_bytes())['port'] if control_path.exists() else None

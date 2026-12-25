@@ -281,9 +281,11 @@ def main(argv=None):
             if separator != len(values):
                 raise ValueError('remember does not accept generator arguments')
             alias_val = _ws().validate_alias(args.alias) if args.alias is not None else None
-            if not _ws().workspace_registry.register_workspace(args.workspace, set_default=args.set_default, alias=alias_val):
+            if not _ws().workspace_registry.register_workspace(args.workspace, set_default=args.set_default):
                 raise ValueError('Cannot remember workspace. Check its initialized files and the privacy and validity of the PC registry.')
             result = {'remembered': True, 'workspace': str(args.workspace.resolve()), **({'alias': alias_val} if alias_val else {})}
+            if alias_val and _ws().workspace_registry.inspect_workspace_dir(args.workspace).get('alias') != alias_val:
+                result.update(_ws().refresh(args.workspace, alias=alias_val))
         elif args.command == 'refresh':
             if separator != len(values):
                 raise ValueError('refresh does not accept generator arguments')

@@ -122,7 +122,6 @@ def register_workspace(
     plugin_id: str | None = None,
     control_port: int | None = None,
     set_default: bool = False,
-    alias: str | None = None,
 ) -> bool:
     """Explicitly remember a workspace, selecting it as default only on request."""
     try:
@@ -141,15 +140,13 @@ def register_workspace(
         with private_io.locked_update(path):
             reg = _read_registry(path)
             target = str(ws_path)
-            effective_alias = alias if alias is not None else info.get('alias')
             existing = next((row for row in reg['workspaces'] if row['path'] == target), None)
             change_default = set_default and reg.get('default_workspace') != target
             if (existing and existing['plugin_id'] == pid and existing.get('control_port') == port
-                    and existing.get('alias') == effective_alias and not change_default):
+                    and not change_default):
                 return True
             now = _now_iso()
             entry = {**(existing or {}), 'path': target, 'plugin_id': pid, 'control_port': port,
-                     **({'alias': effective_alias} if effective_alias else {}),
                      'registered_at': (existing or {}).get('registered_at') or now, 'updated_at': now}
             rows = [entry, *(row for row in reg['workspaces'] if row['path'] != target)]
             if set_default:
