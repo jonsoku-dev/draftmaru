@@ -541,6 +541,38 @@ HIERARCHY = b'''<hierarchy><node package="com.example.shop" class="android.widge
  bounds="[0,0][100,60]" clickable="true" enabled="true" visible-to-user="true"/></hierarchy>'''
 
 
+def _run(manifest, factory, **options):
+    return device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'],
+                                       driver_factory=factory, **options)
+
+
+class MatrixRunTests(unittest.TestCase):
+    PNG = _make_png()
+
+    def test_runs_of_one_device_do_not_change_its_settings_under_each_other(self):
+        night = {'emulator-5554': 'no', 'emulator-5556': 'no'}
+        both_busy = threading.Barrier(2, timeout=5)
+
+        def adb(command, **_options):
+            serial, text = command[2], command[-1]
+            if text.startswith('cmd uimode night'):
+                chosen = text.split()[-1]
+                if chosen in ('yes', 'no'):
+                    night[serial] = chosen
+                return subprocess.CompletedProcess(command, 0, f'Night mode: {night[serial]}'.encode(), b'')
+            if 'uiautomator' in command:
+                both_busy.wait()  # Breaks unless the two devices run at the same time.
+                return subprocess.CompletedProcess(command, 0, HIERARCHY.replace(b'"Pay"', f'"night {night[serial]}"'.encode()), b'')
+            return subprocess.CompletedProcess(command, 0, self.PNG, b'')
+        report = _run(_manifest(targets=[{'id': name, 'platform': 'android', 'serial': serial, 'app': {'package': 'com.example.shop'}}
+                                         for name, serial in (('a', 'emulator-5554'), ('b', 'emulator-5556'))],
+                                axes={'themes': ['light', 'dark']}, steps=[{'action': 'capture', 'wait_sec': 0.05}]),
+                      lambda target: device_farm.AndroidPersistentDriver(target, runner=adb))
+        self.assertEqual({run['run_id']: run['steps'][0]['nodes'][0]['text'] for run in report['runs']},
+                         {'a/theme=light': 'night no', 'a/theme=dark': 'night yes', 'b/theme=light': 'night no', 'b/theme=dark': 'night yes'})
+        self.assertEqual(night, {'emulator-5554': 'no', 'emulator-5556': 'no'})
+
+
 class CommandDriverTests(unittest.TestCase):
     PNG = _make_png()
 

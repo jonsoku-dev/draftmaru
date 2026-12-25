@@ -14,6 +14,7 @@ if __name__ == '__main__' and not __package__:
 import argparse
 import asyncio
 import base64
+import collections
 import hashlib
 import json
 from pathlib import Path
@@ -839,6 +840,13 @@ def default_driver_factory(target: dict) -> BaseDeviceDriver:
     return WebViewCdpDriver(target)
 
 
+def _physical_device(target: dict) -> tuple:
+    """The device or browser page that the driver of a target talks to."""
+    if target['platform'] == 'web':
+        return 'web', target['cdp_port'] or target['agent_port'], target['ws_path']
+    return target['platform'], target['agent_port'] or target['serial'] or target['udid'] or target['device']
+
+
 def _execute_single_run(
     workspace: Path | None,
     run_entry: dict,
@@ -951,10 +959,12 @@ async def run_matrix(
     max_cap = int(_farm_limits()['maxParallelDevices'])
     concurrency = max(1, min(max_cap, int(max_parallel or min(max_cap, max(1, plan['run_count'])))))
     semaphore = asyncio.Semaphore(concurrency)
+    # Theme and text size belong to the whole device, so its runs go one after the other.
+    devices = collections.defaultdict(asyncio.Lock)
     started = time.monotonic()
 
     async def _run_guarded(entry: dict) -> dict:
-        async with semaphore:
+        async with devices[_physical_device(entry['target'])], semaphore:
             return await asyncio.to_thread(
                 _execute_single_run,
                 ws_path,
