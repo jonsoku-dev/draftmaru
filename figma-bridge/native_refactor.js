@@ -99,7 +99,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       if (!node || node.removed) throw Error(`Missing refactor duplicate target node: ${tgt.node_id}`);
       targets.push({ tgt, node });
     }
-    resolvedExtractions.push({ ext, template, targets });
+    resolvedExtractions.push({ ext, template, targets, layers: [...(template.children || [])] });
   }
   const resolvedLayouts = [];
   for (const conv of ref.auto_layout_conversions) {
@@ -299,7 +299,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
     const createdInstances = [];
     const instanceOf = new Map();
-    for (const { ext, template, targets } of resolvedExtractions) {
+    for (const { ext, template, targets, layers } of resolvedExtractions) {
       const mainComp = figma.createComponent();
       compFrame.appendChild(mainComp);
       mainComp.name = ext.component_name || 'RefactoredComponent';
@@ -346,9 +346,12 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
           }
         }
       }
-      for (const child of template.children || []) {
-        if (typeof child.clone === 'function') mainComp.appendChild(child.clone());
-      }
+      // An earlier extraction can have put an instance in the place of a layer of this card.
+      const mainKids = layers.map(layer => {
+        const copy = (instanceOf.get(layer.id) || layer).clone();
+        mainComp.appendChild(copy);
+        return copy;
+      });
       let compSet = null;
       if (typeof figma.combineAsVariants === 'function') {
         mainComp.name = 'Variant=default';
@@ -361,7 +364,6 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       const propKeyByName = new Map();
       const propOwner = compSet || mainComp;
       if (Array.isArray(ext.component_properties) && ext.component_properties.length && typeof propOwner.addComponentProperty === 'function') {
-        const mainKids = mainComp.children || [];
         for (const prop of ext.component_properties) {
           const child = mainKids[prop.child_index];
           if (!child) continue;
@@ -376,8 +378,8 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
               ? propOwner.addComponentProperty(prop.name, propType, prop.default_value, propOpts)
               : propOwner.addComponentProperty(prop.name, propType, prop.default_value);
             if (addedKey) {
-              propKeyByName.set(prop.name, addedKey);
               child.componentPropertyReferences = { ...(child.componentPropertyReferences || {}), [refField]: addedKey };
+              propKeyByName.set(prop.name, addedKey);
             }
           } catch (_) {}
         }
@@ -385,7 +387,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       for (const { tgt, node } of targets) {
         const parent = node.parent;
         if (!parent || !Array.isArray(parent.children)) continue;
-        const insertIndex = parent.children.indexOf(node);
+        const insertIndex = parent.children.findIndex(child => child.id === node.id);
         const inst = mainComp.createInstance();
         inst.x = node.x;
         inst.y = node.y;

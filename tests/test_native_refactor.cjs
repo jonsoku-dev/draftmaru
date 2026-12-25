@@ -447,3 +447,16 @@ test('native_refactor loads the font of every text that it moves before it chang
   await assert.rejects(() => missing.run(plan), /Nothing was changed\. Cannot move the text "Home" \(.+\): The font "Inter Regular" could not be loaded/);
   assert.deepEqual([missing.look(), missing.fake.calls.writes], [before, writes]);
 });
+
+test('native_refactor keeps the title of each card when the tags in it became instances first', async () => {
+  const card = at => [`Card ${at}`, at * 220, 20, 200, 120, [[`New ${at}`, 12, 12, 52, 24, [[`N${at}`, 6, 4, 0, 0, 'New']]], [`Sale ${at}`, 72, 12, 52, 24, [[`S${at}`, 6, 4, 0, 0, 'New']]], [`Title ${at}`, 12, 60, 0, 0, `Title ${at}`]]];
+  const h = await strictPage([['List', 0, 0, 900, 400, [0, 1, 2].map(card)]]);
+  const { refactor } = await h.run({ extractions: [
+    { template: 'New 0', targets: ['Sale 0', 'New 1', 'Sale 1', 'New 2', 'Sale 2'].map(name => ({ name })) },
+    { template: 'Card 0', component_properties: [{ name: 'Title', type: 'TEXT', child_index: 2, default_value: 'Title 0' }],
+      targets: [1, 2].map(at => ({ name: `Card ${at}`, property_values: { Title: `Title ${at}` }, text_overrides: [{ index: 0, characters: `Title ${at}` }] })) },
+  ] });
+  const titles = h.nodes.List.children.filter(node => node.type === 'INSTANCE').map(node => node.children.map(child => child.type === 'TEXT' ? child.characters : child.visible));
+  assert.deepEqual(titles.sort(), [[true, true, 'Title 1'], [true, true, 'Title 2']]);
+  assert.equal(refactor.instances.length, 7);
+});
