@@ -32,6 +32,7 @@ _NUMERIC_LAYOUT_FIELDS = (
     'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
     'cornerRadius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
 )
+CORNERS = ('topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius')
 
 
 def _limits():
@@ -42,6 +43,13 @@ _finite = color_values.is_finite_number
 
 
 _node_box = color_values.extract_box
+
+
+def _aliases(node, field):
+    """The variables on a field. Figma keeps the variable of a radius at each corner."""
+    bound = node.get('boundVariables') or {}
+    names = CORNERS if field == 'cornerRadius' and not bound.get(field) else (field,)
+    return [alias[0] if isinstance(alias, list) and alias else alias for alias in map(bound.get, names)]
 
 
 def _inside_instance(node, by_id):
@@ -104,7 +112,6 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
     for n in nodes:
         if n.get('type') in ('DOCUMENT', 'PAGE', 'COMPONENT_SET') or n.get('visible') is False or _inside_instance(n, by_id):
             continue
-        bound = n.get('boundVariables') if isinstance(n.get('boundVariables'), dict) else {}
         for field in ('fills', 'strokes'):
             if (field == 'fills' and n.get('fillStyleId')) or (field == 'strokes' and n.get('strokeStyleId')):
                 continue
@@ -134,7 +141,7 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
                 continue
             if field in ('gridRowGap', 'gridColumnGap') and n.get('layoutMode') != 'GRID':
                 continue
-            if bound.get(field):
+            if any(_aliases(n, field)):
                 continue
             val = n.get(field)
             if _finite(val) and val > 0:
@@ -667,12 +674,10 @@ def verify(plan_doc, post_readback, apply_result=None):
             if field in ('fills', 'strokes'):
                 paints = node.get(field) or []
                 p_idx = b.get('paint_index', 0)
-                alias = paints[p_idx].get('boundVariables', {}).get('color') if p_idx < len(paints) else None
+                aliases = [paints[p_idx].get('boundVariables', {}).get('color') if p_idx < len(paints) else None]
             else:
-                alias = (node.get('boundVariables') or {}).get(field)
-            if isinstance(alias, list):
-                alias = alias[0] if alias else None
-            if not isinstance(alias, dict) or alias.get('id') != vid:
+                aliases = _aliases(node, field)
+            if any(not isinstance(alias, dict) or alias.get('id') != vid for alias in aliases):
                 errors.append(f"unbound-refactored-property: {b['node_id']}.{field}")
             else:
                 checks.append({'kind': 'variable-binding', 'node_id': b['node_id'], 'field': field, 'variable_id': vid, 'status': 'match'})

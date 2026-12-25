@@ -137,6 +137,18 @@ class RefactorTests(unittest.TestCase):
         spaced = page(*(layer(f'2:{at}', kind='FRAME', layoutMode='HORIZONTAL', itemSpacing=8, boundVariables={'itemSpacing': {'id': 'V:1'}} if at == 0 else {}) for at in range(3)))
         self.assertEqual(refactor.diagnose(spaced)['variable_promotions'], [])
 
+    def test_a_radius_is_bound_at_each_corner(self):
+        def cards(alias=None, corners=refactor.CORNERS):
+            return page(*(layer(f'2:{at}', kind='FRAME', cornerRadius=8, boundVariables={corner: alias for corner in corners} if alias else {}) for at in range(3)))
+        for corners in (refactor.CORNERS, refactor.CORNERS[:1], ('cornerRadius',)):
+            self.assertEqual(refactor.diagnose(cards({'id': 'V:user'}, corners))['variable_promotions'], [])
+        plan = refactor.plan(cards(), 'file123', '0:1')
+        self.assertEqual([row['token_name'] for row in plan['refactor']['variable_promotions']], ['radius/8'])
+        variables = [{'id': 'V:1', 'name': 'radius/8'}]
+        self.assertEqual(refactor.verify(plan, {**cards({'id': 'V:1'}), 'variables': variables})['errors'], [])
+        for wrong in (cards(), cards({'id': 'V:user'}), cards({'id': 'V:1'}, refactor.CORNERS[:3])):
+            self.assertEqual(refactor.verify(plan, {**wrong, 'variables': variables})['errors'], [f'unbound-refactored-property: 2:{at}.cornerRadius' for at in range(3)])
+
     def test_text_with_a_look_that_the_new_style_would_remove_keeps_it(self):
         for change in ({'textCase': 'UPPER'}, {'textDecoration': 'UNDERLINE'}, {'paragraphSpacing': 8}, {'unavailable_fields': {'textCase': 'unavailable or mixed'}}, {'unavailable_fields': {'lineHeight': 'unavailable or mixed'}}):
             with self.subTest(change):

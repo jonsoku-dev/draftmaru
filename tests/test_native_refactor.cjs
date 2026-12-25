@@ -567,6 +567,19 @@ test('native_refactor keeps the variables on the size of a frame that gets Auto 
   }
 });
 
+test('native_refactor keeps the variables of an earlier refactor on a frame when a second one fails', async () => {
+  const fields = ['cornerRadius', 'itemSpacing', 'paddingTop'];
+  const bind = ({ figma, nodes }) => {
+    const collection = figma.variables.createVariableCollection('Refactored Tokens');
+    const variable = figma.variables.createVariable('space/token', collection, 'FLOAT');
+    variable.setValueForMode(collection.defaultModeId, 8);
+    nodes.Bar.layoutMode = 'HORIZONTAL';
+    for (const field of fields) nodes.Bar.setBoundVariable(field, variable);
+  };
+  const plan = { variables: fields.map(field => ({ frame: 'Bar', field, before: 8 })) };
+  assert.deepEqual(await brokenApplies([['Bar', 0, 0, 300, 60, [['a', 16, 14, 40, 32]]]], plan, bind), []);
+});
+
 test('native_refactor keeps the whole look of a card in its component, but not what belongs to one card', async () => {
   const card = at => [`Card ${at}`, at * 200, 0, 160, 80, [[`Fill ${at}`, 0, 0, 40, 20], [`Text ${at}`, 0, 30, 0, 0, 'Same']]];
   const layers = [['List', 0, 0, 900, 400, [0, 1, 2].map(card)], ['Icons', 0, 500, 900, 100, [0, 1, 2].map(at => [`Icon ${at}`, at * 200, 0, 24, 24])]];

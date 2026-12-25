@@ -188,13 +188,16 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
           node[b.field] = nextPaints;
         } else {
           const prevVal = node[b.field];
-          const prevAlias = node.boundVariables?.[b.field] || null;
+          // Figma keeps the variable of a radius at each corner, and a written value cuts it off.
+          const names = b.field === 'cornerRadius' ? ['cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] : [b.field];
+          const prevIds = names.map(name => [name, node.boundVariables?.[name]?.id]).filter(([, id]) => id);
           undo.push(async () => {
-            const prevVar = prevAlias?.id
-              ? (varsById.get(prevAlias.id) || (typeof api.getVariableByIdAsync === 'function' ? await api.getVariableByIdAsync(prevAlias.id) : null))
-              : null;
-            node.setBoundVariable(b.field, prevVar || null);
+            node.setBoundVariable(b.field, null);
             node[b.field] = prevVal;
+            for (const [name, id] of prevIds) {
+              const prevVar = varsById.get(id) || await api.getVariableByIdAsync(id);
+              if (prevVar) node.setBoundVariable(name, prevVar);
+            }
           });
           node.setBoundVariable(b.field, variable);
         }
