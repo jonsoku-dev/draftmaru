@@ -363,6 +363,9 @@ test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & resto
     children: [templateChild],
     getPluginData() { return ''; },
     setPluginData() {},
+    getPluginDataKeys() { return []; },
+    clone() { return { ...this, id: `clone:${++seq}`, children: this.children.map(c => c.clone()) }; },
+    remove() {},
   };
   const targetFrame = {
     id: 'tgt:1',
@@ -466,22 +469,9 @@ test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & resto
       createdSections.push(sec);
       return sec;
     },
-    createComponent() {
-      const comp = {
-        id: `comp:${++seq}`,
+    createComponentFromNode(comp) {
+      return Object.assign(comp, {
         type: 'COMPONENT',
-        name: '',
-        x: 0,
-        y: 0,
-        width: 0,
-        height: 0,
-        children: [],
-        boundVariables: {},
-        async setEffectStyleIdAsync(id) { this.effectStyleId = id; },
-        async setGridStyleIdAsync(id) { this.gridStyleId = id; },
-        setBoundVariable(f, v) { this.boundVariables[f] = { type: 'VARIABLE_ALIAS', id: v.id }; },
-        resize(w, h) { this.width = w; this.height = h; },
-        appendChild(c) { this.children.push(c); c.parent = this; },
         createInstance() {
           return {
             id: `inst:${++seq}`,
@@ -497,9 +487,7 @@ test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & resto
             getPluginData() { return ''; },
           };
         },
-        remove() {},
-      };
-      return comp;
+      });
     },
     combineAsVariants(comps, parent) {
       if (parent && Array.isArray(parent.children)) {

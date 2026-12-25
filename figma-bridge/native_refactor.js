@@ -99,7 +99,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       if (!node || node.removed) throw Error(`Missing refactor duplicate target node: ${tgt.node_id}`);
       targets.push({ tgt, node });
     }
-    resolvedExtractions.push({ ext, template, targets, layers: [...(template.children || [])] });
+    resolvedExtractions.push({ ext, template, targets });
   }
   const resolvedLayouts = [];
   for (const conv of ref.auto_layout_conversions) {
@@ -300,59 +300,29 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
     const createdInstances = [];
     const instanceOf = new Map();
-    for (const { ext, template, targets, layers } of resolvedExtractions) {
-      const mainComp = removeOnFailure(figma.createComponent());
+    for (const { ext, template, targets } of resolvedExtractions) {
+      // The copy keeps the whole look of the card. A layer that an earlier extraction replaced lies hidden next to its instance.
+      const replaced = template.children.map(layer => instanceOf.has(layer.id));
+      const source = removeOnFailure(template.clone());
+      [...source.children].filter((layer, at) => replaced[at]).forEach(layer => layer.remove());
+      let mainComp;
+      if (template.type === 'GROUP') {
+        // A group is only its layers and a few effects, so they go into an empty component.
+        mainComp = removeOnFailure(figma.createComponent());
+        mainComp.resize(source.width, source.height);
+        mainComp.fills = [];
+        for (const f of ['opacity', 'blendMode', 'effects']) mainComp[f] = nativeCloneJson(source[f]);
+        if (source.effectStyleId) await mainComp.setEffectStyleIdAsync(source.effectStyleId);
+        for (const layer of [...source.children]) mainComp.appendChild(layer);
+      } else mainComp = removeOnFailure(figma.createComponentFromNode(source));
+      // The place, the identity, the notes and the links belong to this one card.
+      Object.assign(mainComp, { relativeTransform: [[1, 0, 0], [0, 1, 0]], layoutGrow: 0, layoutAlign: 'INHERIT' });
+      for (const key of mainComp.getPluginDataKeys()) mainComp.setPluginData(key, '');
+      if (mainComp.annotations?.length) mainComp.annotations = [];
+      if (mainComp.reactions?.length) await mainComp.setReactionsAsync([]);
       compFrame.appendChild(mainComp);
       mainComp.name = ext.component_name || 'RefactoredComponent';
-      if (typeof mainComp.resize === 'function') mainComp.resize(ext.width, ext.height);
-      if (Array.isArray(template.fills)) mainComp.fills = nativeCloneJson(template.fills);
-      if (Array.isArray(template.strokes)) mainComp.strokes = nativeCloneJson(template.strokes);
-      for (const copyField of [
-        'strokeWeight', 'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius',
-        'clipsContent', 'layoutMode', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
-        'layoutWrap', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems',
-        'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
-        'gridColumnCount', 'gridRowCount', 'gridColumnGap', 'gridRowGap', 'layoutGrids',
-      ]) {
-        if (copyField in template && template[copyField] !== undefined && typeof template[copyField] !== 'symbol') {
-          try { mainComp[copyField] = nativeCloneJson(template[copyField]); } catch (_) {}
-        }
-      }
-      if (Array.isArray(template.effects) && template.effects.length) {
-        try { mainComp.effects = nativeCloneJson(template.effects); } catch (_) {}
-      }
-      for (const [styleProp, asyncSetter] of [
-        ['fillStyleId', 'setFillStyleIdAsync'],
-        ['strokeStyleId', 'setStrokeStyleIdAsync'],
-        ['effectStyleId', 'setEffectStyleIdAsync'],
-        ['gridStyleId', 'setGridStyleIdAsync'],
-      ]) {
-        const sid = template[styleProp];
-        if (typeof sid === 'string' && sid) {
-          try {
-            if (typeof mainComp[asyncSetter] === 'function') await mainComp[asyncSetter](sid);
-            else if (styleProp in mainComp) mainComp[styleProp] = sid;
-          } catch (_) {}
-        }
-      }
-      if (template.boundVariables && typeof template.boundVariables === 'object' && typeof mainComp.setBoundVariable === 'function') {
-        for (const [bvField, alias] of Object.entries(template.boundVariables)) {
-          if (bvField === 'fills' || bvField === 'strokes' || !alias) continue;
-          const aliasObj = Array.isArray(alias) ? alias[0] : alias;
-          if (aliasObj?.id) {
-            try {
-              const boundVar = await figma.variables?.getVariableByIdAsync?.(aliasObj.id);
-              if (boundVar) mainComp.setBoundVariable(bvField, boundVar);
-            } catch (_) {}
-          }
-        }
-      }
-      // An earlier extraction can have put an instance in the place of a layer of this card.
-      const mainKids = layers.map(layer => {
-        const copy = removeOnFailure((instanceOf.get(layer.id) || layer).clone());
-        mainComp.appendChild(copy);
-        return copy;
-      });
+      const mainKids = [...mainComp.children];
       let compSet = null;
       if (typeof figma.combineAsVariants === 'function') {
         mainComp.name = 'Variant=default';

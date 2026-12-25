@@ -21,6 +21,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
       visible: true,
       getPluginData(k) { return this.pluginData[k] || ''; },
       setPluginData(k, v) { this.pluginData[k] = v; },
+      getPluginDataKeys() { return Object.keys(this.pluginData); },
       setBoundVariable(field, v) {
         if (!v) delete this.boundVariables[field];
         else this.boundVariables[field] = { type: 'VARIABLE_ALIAS', id: v.id };
@@ -44,12 +45,9 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
         child.parent = this;
       },
       clone() {
-        const cloned = makeNode({
-          ...JSON.parse(JSON.stringify({ id: `clone:${++seq}`, type: this.type, name: this.name, characters: this.characters, x: this.x, y: this.y, width: this.width, height: this.height })),
-          ...(this.fontName !== undefined ? { fontName: this.fontName } : {}),
-          ...(typeof this.getRangeFontName === 'function' ? { getRangeFontName: this.getRangeFontName } : {}),
-          ...(typeof this.getRangeAllFontNames === 'function' ? { getRangeAllFontNames: this.getRangeAllFontNames } : {}),
-        });
+        const { children, parent, ...own } = this;
+        const cloned = makeNode({ ...own, id: `clone:${++seq}`, children: [], pluginData: { ...this.pluginData } });
+        for (const child of children) cloned.appendChild(child.clone());
         return cloned;
       },
       remove() {
@@ -107,14 +105,11 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
     currentPage: page,
     getNodeByIdAsync: async id => nodesById.get(id) || null,
     createFrame: () => makeNode({ id: `f:${++seq}`, type: 'FRAME', layoutMode: 'NONE' }),
-    createComponent: () => {
-      const comp = makeNode({ id: `c:${++seq}`, type: 'COMPONENT', resize() {}, createInstance() {
-        const inst = makeNode({ id: `i:${++seq}`, type: 'INSTANCE', x: 0, y: 0 });
-        for (const ch of comp.children) inst.appendChild(ch.clone());
-        return inst;
-      } });
-      return comp;
-    },
+    createComponentFromNode: comp => Object.assign(comp, { type: 'COMPONENT', createInstance() {
+      const inst = makeNode({ id: `i:${++seq}`, type: 'INSTANCE', x: 0, y: 0 });
+      for (const ch of comp.children) inst.appendChild(ch.clone());
+      return inst;
+    } }),
     combineAsVariants(comps, parent) {
       const set = makeNode({ id: `cs:${++seq}`, type: 'COMPONENT_SET' });
       parent.appendChild(set);
@@ -528,6 +523,40 @@ test('native_refactor keeps the variables on the size of a frame that gets Auto 
     assert.deepEqual(Object.keys(links).sort(), ['height', 'width']);
     assert.deepEqual(await brokenApplies(layers, plan, bind), []);
   }
+});
+
+test('native_refactor keeps the whole look of a card in its component, but not what belongs to one card', async () => {
+  const card = at => [`Card ${at}`, at * 200, 0, 160, 80, [[`Fill ${at}`, 0, 0, 40, 20], [`Text ${at}`, 0, 30, 0, 0, 'Same']]];
+  const layers = [['List', 0, 0, 900, 400, [0, 1, 2].map(card)], ['Icons', 0, 500, 900, 100, [0, 1, 2].map(at => [`Icon ${at}`, at * 200, 0, 24, 24])]];
+  const look = {
+    strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }], opacity: 0.5, blendMode: 'MULTIPLY', strokeAlign: 'OUTSIDE', dashPattern: [4, 4], strokeTopWeight: 0, strokeBottomWeight: 2,
+    cornerSmoothing: 0.6, layoutMode: 'HORIZONTAL', strokesIncludedInLayout: true, itemReverseZIndex: true,
+  };
+  const prepare = ({ figma, nodes }) => {
+    for (const at of [0, 1, 2]) {
+      Object.assign(nodes[`Card ${at}`], look, { layoutAlign: at ? 'INHERIT' : 'STRETCH' });
+      nodes[`Card ${at}`].resize(160, 80);
+      nodes[`Fill ${at}`].layoutSizingHorizontal = 'FILL';
+      nodes[`Card ${at}`].setPluginData('semanticKey', `card-${at}`);
+      nodes[`Card ${at}`].annotations = [{ label: `Note ${at}` }];
+      const group = figma.group([nodes[`Icon ${at}`]], nodes.Icons);
+      Object.assign(group, { opacity: 0.4, blendMode: 'SCREEN' });
+      nodes[`Group ${at}`] = group;
+    }
+  };
+  const plan = { extractions: ['Card', 'Group'].map(name => ({ template: `${name} 0`, targets: [1, 2].map(at => ({ name: `${name} ${at}` })) })) };
+  const h = await strictPage(layers);
+  prepare(h);
+  const kept = [...Object.keys(look), 'width', 'height'];
+  const read = node => [...kept.map(field => node[field]), node.children.map(child => [child.width, child.height])];
+  const before = read(h.nodes['Card 0']);
+  await h.run(plan);
+  const [cards, icons] = [h.nodes.List, h.nodes.Icons].map(list => list.children.filter(node => node.type === 'INSTANCE'));
+  assert.deepEqual(cards.map(read), [before, before]);
+  assert.deepEqual(cards.map(node => node.layoutAlign), ['INHERIT', 'INHERIT']);
+  assert.deepEqual(icons.map(node => [node.opacity, node.blendMode, node.fills]), [[0.4, 'SCREEN', []], [0.4, 'SCREEN', []]]);
+  assert.deepEqual(h.page.findAll(node => node.type === 'COMPONENT').map(node => [node.getPluginDataKeys(), node.annotations]), [[[], []], [[], []]]);
+  assert.deepEqual(await brokenApplies(layers, plan, prepare), []);
 });
 
 test('native_refactor leaves no new layer on the page when a component step fails', async () => {

@@ -379,9 +379,10 @@ test('native_refactor executes style promotions + componentProperties and rolls 
         children: [], boundVariables: {}, pluginData: {}, visible: true,
         getPluginData(k) { return this.pluginData[k] || ''; },
         setPluginData(k, v) { this.pluginData[k] = v; },
+        getPluginDataKeys() { return Object.keys(this.pluginData); },
         appendChild(c) { c.parent = this; if (!this.children.includes(c)) this.children.push(c); },
         insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
-        clone() { return mk({ ...JSON.parse(JSON.stringify({ id: `k:${++seq}`, type: this.type, name: this.name, characters: this.characters, x: this.x, y: this.y, width: this.width, height: this.height, visible: this.visible })), fontName: this.fontName }); },
+        clone() { const copy = mk({ ...this, id: `k:${++seq}`, children: [], pluginData: { ...this.pluginData } }); this.children.forEach(c => copy.appendChild(c.clone())); return copy; },
         remove() { this.removed = true; },
         findOne(pred) { for (const c of this.children) { if (pred(c)) return c; const h = c.findOne?.(pred); if (h) return h; } return null; },
         ...props,
@@ -419,17 +420,14 @@ test('native_refactor executes style promotions + componentProperties and rolls 
       getNodeByIdAsync: async id => nodes.get(id) || null,
       loadFontAsync: async () => {},
       createFrame: () => mk({ id: `f:${++seq}`, type: 'FRAME', layoutMode: 'NONE' }),
-      createComponent: () => {
-        const comp = mk({
-          id: `c:${++seq}`, type: 'COMPONENT', resize() {},
-          createInstance() {
-            const inst = mk({ id: `i:${++seq}`, type: 'INSTANCE', componentProperties: {}, setProperties(u) { for (const [k, val] of Object.entries(u)) this.componentProperties[k] = { type: typeof val === 'boolean' ? 'BOOLEAN' : 'TEXT', value: val }; } });
-            for (const ch of comp.children) inst.appendChild(ch.clone());
-            return inst;
-          },
-        });
-        return comp;
-      },
+      createComponentFromNode: comp => Object.assign(comp, {
+        type: 'COMPONENT',
+        createInstance() {
+          const inst = mk({ id: `i:${++seq}`, type: 'INSTANCE', componentProperties: {}, setProperties(u) { for (const [k, val] of Object.entries(u)) this.componentProperties[k] = { type: typeof val === 'boolean' ? 'BOOLEAN' : 'TEXT', value: val }; } });
+          for (const ch of comp.children) inst.appendChild(ch.clone());
+          return inst;
+        },
+      }),
       combineAsVariants(comps, parent) {
         const set = mk({
           id: `cs:${++seq}`, type: 'COMPONENT_SET', componentPropertyDefinitions: {},
