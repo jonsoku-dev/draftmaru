@@ -185,6 +185,17 @@ const fs = require('fs');
         self.assertIn("Source inputs changed for prepared task 'padding'", output.getvalue())
         self.assertIn('--replace-expected', output.getvalue())
 
+    def test_only_an_open_outcome_of_the_same_file_blocks_writes_in_the_report(self):
+        workspace.prepare(self.workspace, 'read', 'Read', 'discover', ['--file-key', 'fileA', '--page-id', '1:2'])
+        state = self.workspace / '.control'
+        state.mkdir(mode=0o700, exist_ok=True)
+        # Entries of old releases have no file key and block every file.
+        for owner, blocked in (({'file_key': 'fileB'}, False), ({'file_key': 'fileA'}, True), ({}, True)):
+            with self.subTest(owner):
+                workspace.atomic(state / 'uncertainty.json', workspace.encode({'operations': {'a' * 32: {'id': 'a' * 32, **owner}}}))
+                exported = json.loads(report.build_report(self.workspace, 'fileA', '1:2', 'read')['diagnosticExport']['json'])
+                self.assertEqual(exported['uncertainty'], {'blocked_write': blocked, 'reasons': ['unresolved-native-operation'] * blocked})
+
     def test_viewer_history_export_rejects_foreign_page_or_native_operation(self):
         bad = {'schema':report.HISTORY_SCHEMA, 'operation':'viewer-history', 'scope':'file',
             'source':'figma-clientStorage', 'fileKey':'file', 'pageId':'12:2', 'available':True, 'history':[]}

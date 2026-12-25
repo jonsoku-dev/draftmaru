@@ -215,12 +215,13 @@ def build_report(workspace_path, file_key, page_id, task_key, history_path=None,
         native_history = validate_history_export(workspace.read(history_path, limit=2_000_000), file_key, page_id)
     events = native_history['events']
     control_state = workspace.child(root, '.control')
-    uncertainty = None
     uncertainty_path = workspace.child(control_state, 'uncertainty.json')
+    blocked_write = None
     if uncertainty_path.exists():
-        uncertainty = workspace.read(uncertainty_path, private=True, limit=1_000_000)
-    else:
-        uncertainty = {'schema': 'unobserved', 'operations': None}
+        operations = workspace.read(uncertainty_path, private=True, limit=1_000_000).get('operations')
+        if isinstance(operations, dict):
+            # The rule of figma_control.uncertainties_for_file, which creates the file when it is missing.
+            blocked_write = any(operation.get('file_key') in {None, file_key} for operation in operations.values())
     dependencies_for_audit = []
     # Pass only public task metadata into the panel's pure projection modules.
     public_tasks = []
@@ -239,8 +240,7 @@ def build_report(workspace_path, file_key, page_id, task_key, history_path=None,
         'pairing': readback.get('pairing') if isinstance(readback, dict) else None,
         'runtime_freshness': 'not-observed',
         'lifecycle': request.get('phase_events') if request else None,
-        'uncertainty': {'blocked_write': bool(uncertainty.get('operations')) if isinstance(uncertainty.get('operations'), dict) else None,
-            'reasons': ['unresolved-native-operation'] if isinstance(uncertainty.get('operations'), dict) and uncertainty['operations'] else []},
+        'uncertainty': {'blocked_write': blocked_write, 'reasons': ['unresolved-native-operation'] if blocked_write else []},
         'input_summary': archived.get('input_summary'), 'dependency_freshness': dependencies_for_audit,
         'native_read': readback, 'operation': request.get('operation') if request else None}
     node_payload = {'tasks': public_tasks, 'events': events, 'taskProjects': task_projects,
