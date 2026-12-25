@@ -49,9 +49,9 @@ def run(steps, fault, large, capture):
             '-scheme', 'BookingReview', '-jobs', '2', '-destination', 'platform=iOS Simulator,id=' + device,
             '-parallel-testing-enabled', 'NO', '-only-testing:BookingTests/BookingTests/test' + method,
             '-derivedDataPath', str(root / 'Build'), '-resultBundlePath', str(bundle)],
-            capture_output=True, timeout=360, env=ios_environment())
+            capture_output=True, text=True, errors='replace', timeout=360, env=ios_environment())
         if result.returncode:
-            raise ValueError('XCTest failed for test' + method)
+            raise ValueError(f'XCTest failed for test{method}: {platform_setup.xcode_said(result)}')
         build = sha((root / 'Build/Build/Products/Debug-iphonesimulator/BookingReview.app/BookingReview').read_bytes())
         attachments = root / 'attachments'
         subprocess.run(['xcrun', 'xcresulttool', 'export', 'attachments', '--path', str(bundle),

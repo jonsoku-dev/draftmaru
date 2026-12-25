@@ -63,6 +63,20 @@ def command(*argv, timeout=20, env=None, binary=False):
 _DEFAULT_COMMAND = command
 
 
+def said(result) -> str:
+    """What a command that failed printed, on one line."""
+    text = result.stderr or result.stdout or b''
+    return ' '.join((text if isinstance(text, str) else text.decode('utf-8', 'replace')).split())[:500]
+
+
+def xcode_said(result) -> str:
+    """The first error of xcodebuild, which can stand after thousands of lines about the build."""
+    for text in (result.stderr, result.stdout):
+        if error := re.search(r'(?ms)^(?:\S[^\n]*: )?error: .*', text):
+            return ' '.join(error[0][:2000].split())[:500]
+    return said(result)
+
+
 def _run_probes(specs, *, parallel=None):
     use_parallel = (command is _DEFAULT_COMMAND) if parallel is None else bool(parallel)
     if not use_parallel or len(specs) <= 1:

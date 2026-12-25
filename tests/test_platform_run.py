@@ -245,7 +245,7 @@ class Refusals(Project):
             platform_ios.run([], 'price', False, None)
         (self.home / 'test-fails').touch()
         code, printed, _ = self.verify('ios')
-        self.assertEqual((code, printed['reason']), (2, 'XCTest failed for testDefault'))
+        self.assertEqual((code, printed['reason']), (2, 'XCTest failed for testDefault: Booking.swift:4:2: error: no such type'))
         (self.home / 'test-fails').unlink()
         self.assertIn('-only-testing:BookingTests/BookingTests/testDefault', (self.home / 'xcodebuild.log').read_text())
 

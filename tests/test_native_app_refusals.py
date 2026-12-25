@@ -7,6 +7,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import unittest
 from unittest.mock import patch
 
 if __package__:
@@ -290,7 +291,7 @@ class IosRuns(NativeTarget):
         screen = {'suggestedHumanReadableName': 'app-0-screen', 'exportedFileName': 'screen', 'deviceId': 'SIM-1'}
         tree = {**screen, 'suggestedHumanReadableName': 'app-0-tree', 'exportedFileName': 'tree'}
         for fail, items, message in (
-                ('test -project', [], 'XCUITest verification run failed'), ('export attachments', [], 'Failed to export XCTest'),
+                ('test -project', [], 'XCUITest verification run failed: refused'), ('export attachments', [], 'Failed to export XCTest attachments: refused'),
                 ('', [screen, screen], 'Ambiguous or invalid'), ('', [{**screen, 'deviceId': 'SIM-2'}], 'Ambiguous or invalid'),
                 ('', [{**screen, 'exportedFileName': '../calls'}], 'Ambiguous or invalid'), ('', [screen], 'Missing XCTest screen/tree attachments for step 0'),
                 ('', [screen, tree], None)):
@@ -300,6 +301,16 @@ class IosRuns(NativeTarget):
                 self.refuses(message, self.run_spec, spec)
             else:
                 self.assertEqual(self.run_spec(spec)[0], 0)
+
+
+class XcodeMessages(unittest.TestCase):
+    def test_the_first_error_is_named(self):
+        for err, out, expected in (
+                ('xcodebuild: error: no scheme named "UI".\n', 'Command line invocation:\n', 'xcodebuild: error: no scheme named "UI".'),
+                ('** TEST FAILED **\n', 'Compile\n  | `- error: hint\n/a/Shop.swift:4:2: error: no such type\n', '/a/Shop.swift:4:2: error: no such type'),
+                ('', 'note: x\nerror: no input file\n', 'error: no input file'), ('** TEST FAILED **\n', 'Compile\n', '** TEST FAILED **')):
+            with self.subTest(expected):
+                self.assertEqual(platform_setup.xcode_said(subprocess.CompletedProcess([], 65, out, err)), expected)
 
 
 class RecordTampering(NativeTarget):

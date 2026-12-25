@@ -104,7 +104,7 @@ case "$1" in
   -version) echo "Xcode 26.0"; echo "Build version 17A1";;
   -checkFirstLaunchStatus) ;;
   test)
-    [ -e "{home}/test-fails" ] && exit 65
+    [ -e "{home}/test-fails" ] && echo "Booking.swift:4:2: error: no such type" && exit 65
     while [ $# -gt 0 ]; do [ "$1" = -derivedDataPath ] && build=$2; shift; done
     app="$build/Build/Products/Debug-iphonesimulator/BookingReview.app"
     mkdir -p "$app"; printf binary > "$app/BookingReview";;
