@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const {createInterface} = require('node:readline');
+const test = require('node:test');
+
+/** Open PATH of the regression apps in Chrome and run the steps of a visitor. */
+function visit(name, path, steps) {
+  test(name, {timeout: 60_000}, async (t) => {
+    const {chromiumBinary, until, withChromiumPage} = await import('../tools/chromium_pipe.mjs');
+    let binary;
+    try { binary = chromiumBinary(); } catch { return t.skip('Chromium executable unavailable'); }
+    const server = spawn(process.env.PYTHON || 'python3', ['-B', 'examples/regression-program/server/serve.py']);
+    const lines = createInterface({input: server.stdout});
+    try {
+      const [line] = await once(lines, 'line');
+      await withChromiumPage(binary, async ({command, evaluate}) => {
+        const element = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+        const wait = (expression) => until(() => evaluate(expression), Date.now() + 5000, `Never true: ${expression}`);
+        const click = async (selector) => { await wait(`Boolean(${element(selector)})`); await evaluate(`${element(selector)}.click()`); };
+        const type = async (selector, text) => {
+          await wait(`Boolean(${element(selector)})`);
+          await evaluate(`${element(selector)}.focus(); ${element(selector)}.select()`);
+          await command('Input.insertText', {text});
+        };
+        const text = (selector) => evaluate(`${element(selector)}?.textContent`);
+        const value = (selector) => evaluate(`${element(selector)}?.value`);
+        await command('Page.navigate', {url: `http://127.0.0.1:${line.split(' ')[1]}${path}`});
+        await steps({server, evaluate, wait, click, type, text, value});
+      });
+    } finally {
+      lines.close();
+      server.kill();
+    }
+  });
+}
+
+visit('Back keeps a saved product', '/morrow/products/linen', async ({evaluate, wait, click, text}) => {
+  await click('#save-product');
+  await wait("Boolean(document.querySelector('#notice'))");
+  await evaluate("window.wentBack = false; addEventListener('popstate', () => { window.wentBack = true; }); history.back()");
+  await wait('window.wentBack');
+  await click('a[href="/morrow/saved"]');
+  await wait("location.pathname === '/morrow/saved'");
+  assert.match(await text('main'), /리넨 냅킨/);
+});

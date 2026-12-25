@@ -89,16 +89,15 @@
     if (params.get('subject')) override.subject = params.get('subject');
     state = rules.withPath(state, appPath(location.pathname), override);
     function persist(mode) {
-      const snapshot = rules.snapshot(state);
-      try { sessionStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch (error) { /* quota or private mode */ }
+      try { sessionStorage.setItem(storageKey, JSON.stringify(rules.snapshot(state))); } catch (error) { /* quota or private mode */ }
       const url = mount + (state.path || '/') + location.search;
-      if (mode === 'push') history.pushState({ snapshot: snapshot }, '', url);
-      else history.replaceState({ snapshot: snapshot }, '', url);
+      if (mode === 'push') history.pushState({ list: state.list }, '', url);
+      else history.replaceState({ list: state.list }, '', url);
     }
     window.addEventListener('popstate', function (event) {
-      const snapshot = event.state && event.state.snapshot;
-      if (!snapshot) return;
-      state = rules.withPath(rules.hydrate(state, snapshot), appPath(location.pathname));
+      if (!event.state) return;
+      // Back changes what is shown, not the orders, drafts and other data that were stored since.
+      state = rules.withPath(state, appPath(location.pathname), { list: event.state.list });
       draw(state);
     });
     document.getElementById('app').addEventListener('click', async function (event) {
