@@ -14,7 +14,7 @@ from ..types import SendResult
 def format_number(value: float | int) -> str:
     if isinstance(value, int) or float(value).is_integer():
         return str(int(value))
-    return f'{float(value):.6g}'
+    return repr(float(value))
 
 
 def post_json_sink(

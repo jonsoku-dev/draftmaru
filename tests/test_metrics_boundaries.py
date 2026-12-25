@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import metrics
 from metrics import cli, feedback
 from metrics.adapters import OtlpHttpSinkAdapter
+from metrics.adapters.sink_statsd import format_statsd_line
 from metrics.config import config_fingerprint
 from metrics.ports import PullAdapter, PushSinkAdapter, SourceAdapter
 from metrics.registry import AdapterRegistry, PrivacyFilter, load_schema
@@ -210,6 +211,12 @@ class SinkTests(MetricsCase):
         hub = self.hub(privacy={'static_tags': {'cost-center': '7', '1st.team': 'a', 'cost_center': '8'}})
         hub.set_gauge('draftmaru_active_operation_age_seconds', 1, {'state': 'ok'})
         self.assertIn('{_1st_team="a",cost_center="8",state="ok"} 1', hub.render_pull('prometheus')[1].decode())
+
+    def test_text_formats_keep_every_digit_of_a_value(self):
+        hub = self.hub()
+        hub.observe('draftmaru_operation_e2e_ms', 1234567.891)
+        self.assertIn('draftmaru_operation_e2e_ms_sum 1234567.891\n', hub.render_pull('prometheus')[1].decode())
+        self.assertEqual(format_statsd_line({**EVENT, 'value': 1234567.891, 'labels': {}}), 'draftmaru_operations_total:1234567.891|c')
 
     def test_otlp_sink_encodes_gauges_and_events_without_a_snapshot(self):
         server = self.receiver()
