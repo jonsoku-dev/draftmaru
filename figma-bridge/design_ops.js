@@ -14,7 +14,7 @@ const DESIGN_OPS_STRUCTURAL = ['move', 'delete', 'group', 'ungroup', 'flatten', 
 
 function designOpsContext(figmaApi, page, plan) {
   const maps = ['names', 'nodes', 'components', 'keyed', 'stylesById', 'stylesByName', 'variablesById', 'variablesByName', 'collectionsById',
-    'collectionsByName', 'media', 'fonts', 'created', 'touched', 'wanted', 'captured', 'ranges', 'kept', 'filled', 'overwrote', 'previous', 'untied'];
+    'collectionsByName', 'media', 'fonts', 'created', 'touched', 'wanted', 'captured', 'ranges', 'kept', 'filled', 'overwrote', 'previous', 'untied', 'unlisted'];
   const ctx = {
     figma: figmaApi, page, plan, payload: designOpsIsObject(plan && plan.payload) ? plan.payload : {}, rows: [], journal: [], savedVersion: false,
     deleted: [], deletedItems: [], reused: [], warnings: [], prefetched: new Set(), madeStyles: new Set(), renamedIds: new Set(), renewed: new Set(), watched: new Set(),
@@ -54,6 +54,8 @@ function designOpsClock(timing) {
 }
 
 function designOpsFinish(ctx, result) {
+  const unlisted = [...ctx.unlisted];
+  if (unlisted.length) designOpsWarn(ctx, 'component-set-error', unlisted[0][0], `The component properties of ${designOpsFew(unlisted, ([id, {name}]) => `${id} "${name}"`)} are left out, because Figma does not list them: ${unlisted[0][1].message}. Usually two variants of the set have the same values; open the set in Figma and fix them`);
   if (ctx.pageOpened) ctx.figma.off('currentpagechange', ctx.pageOpened);
   result.warnings = ctx.warnings;
   return result;

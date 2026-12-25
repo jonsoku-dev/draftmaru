@@ -464,6 +464,28 @@ test('a layer inside an instance is addressed by its name, in the batch and by i
   assert.match((await rejects(f, [{op: 'set', target: `${use.id}/Nothing`, props: {opacity: 0.5}}], 'unknown-ref')).failed.message, /Lead/);
 });
 
+test('a component set with conflicting variants hides only its own properties, and is named', async () => {
+  const f = await file(), {figma, page} = f, button = figma.createComponent(), twins = [0, 1].map(() => figma.createComponent()), screen = figma.createFrame();
+  for (const twin of twins) twin.name = 'State=On';
+  const set = figma.combineAsVariants(twins, page), use = twins[0].createInstance();
+  button.name = 'Button'; button.addComponentProperty('Label', 'TEXT', 'Go');
+  set.name = 'Toggle'; use.name = 'Wifi'; screen.appendChild(use);
+  f.fake.conflicts = set.id;
+  const warned = (result, ...nodes) => {
+    const rows = result.warnings.filter(({code}) => code === 'component-set-error');
+    assert.equal(rows.length, 1);
+    for (const node of nodes) assert.ok(rows[0].message.includes(`${node.id} "${node.name}"`), rows[0].message);
+  };
+  const list = await look(f.fake, {list: ['components', 'all-components']}), whole = await look(f.fake, {inspect: {targets: ['page']}});
+  assert.deepEqual([list.status, whole.status], ['looked', 'looked']);
+  for (const rows of Object.values(list.lists)) assert.deepEqual(rows.map(row => [row.name, 'props' in row]).sort(), [['Button', true], ['Toggle', false]]);
+  warned(list, set); warned(whole, set, use);
+  assert.equal(whole.inspect.nodes.length, page.findAll(() => true).length + 1);
+  const done = applied(await runOps(f.fake, [{op: 'set', target: screen.id, props: {opacity: 0.5}}], {inspect: {targets: [screen.id]}}));
+  assert.deepEqual(done.inspect.nodes.map(row => row.component), [undefined, {main: twins[0].id, mainName: 'State=On', setName: 'Toggle'}]);
+  warned(done, use);
+});
+
 test('what a web import could not bring over can be listed with its ID and reason', async () => {
   const f = await file(), screen = f.figma.createFrame(), gap = f.figma.createFrame();
   screen.appendChild(gap);

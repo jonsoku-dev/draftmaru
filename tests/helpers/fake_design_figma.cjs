@@ -481,9 +481,15 @@ function createFakeFigma(options = {}) {
     componentPropertyDefinitions: rec => {
       if (!rec.defs) return undefined;
       if (defsOwner(rec) !== rec) fail('get_componentPropertyDefinitions', 'Can only get component property definitions of a component set or non-variant component');
+      if (fake.conflicts === rec.id) fail('get_componentPropertyDefinitions', 'Component set has existing errors');
       return definitions(rec);
     },
-    componentProperties: rec => rec.type === 'INSTANCE' ? instanceProps(rec) : undefined,
+    // With fake.conflicts, two variants of that component set have the same values, and Figma does not list its properties.
+    componentProperties: rec => {
+      if (rec.type !== 'INSTANCE') return undefined;
+      if (fake.conflicts === defsOwner(get(rec.main)).id) fail('get_componentProperties', 'Component set for node has existing errors');
+      return instanceProps(rec);
+    },
     variantProperties: rec => rec.type === 'COMPONENT' && defsOwner(rec) !== rec ? variantOf(rec) : rec.type === 'COMPONENT' ? null : undefined,
     overrides: rec => { if (rec.type !== 'INSTANCE') return undefined; const rows = []; const visit = item => { if (item.over && item.over.length) rows.push({id: item.id, overriddenFields: [...item.over]}); kids(item).forEach(visit); }; visit(rec); return rows; },
     defaultVariant: rec => rec.type === 'COMPONENT_SET' ? handle(rec.children[0]) : undefined, isPageDivider: rec => rec.type === 'PAGE' ? !!rec.divider : undefined,

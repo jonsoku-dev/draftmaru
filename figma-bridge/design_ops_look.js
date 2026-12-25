@@ -29,8 +29,14 @@ function designOpsSnapshotText(node) {
   return text;
 }
 
+/* Figma refuses to list the properties of a component set that has an error, for instance two variants with the same values. */
+function designOpsReadProperties(ctx, node, field) {
+  try { return designOpsPlain(node[field]); }
+  catch (error) { ctx.unlisted.set(node.id, {name: node.name, message: String(error && error.message || error)}); return undefined; }
+}
+
 /* One row of the flat list. Defaults are left out so that a screen stays small. */
-function designOpsSnapshot(node, late) {
+function designOpsSnapshot(ctx, node, late) {
   const row = {id: node.id, parent: node.parent ? node.parent.id : null, type: node.type, name: node.name};
   const keep = (name, value, usual) => designOpsKeep(row, name, value, usual);
   const plain = name => designOpsPlain(node[name]);
@@ -92,14 +98,13 @@ function designOpsSnapshot(node, late) {
   keep('annotations', plain('annotations'));
   keep('propertyRefs', plain('componentPropertyReferences'));
   if (node.type === 'INSTANCE') {
-    const values = {}, all = node.componentProperties || {};
-    for (const key of Object.keys(all)) values[key] = all[key].value;
-    row.component = {props: values};
+    const all = designOpsReadProperties(ctx, node, 'componentProperties');
+    row.component = all ? {props: Object.fromEntries(Object.keys(all).map(key => [key, all[key].value]))} : {};
     late.push(node.getMainComponentAsync().then(main => {
       if (main) Object.assign(row.component, {main: main.id, mainName: main.name}, main.parent && main.parent.type === 'COMPONENT_SET' ? {setName: main.parent.name} : {});
     }));
   }
-  if (node.type === 'COMPONENT_SET' || (node.type === 'COMPONENT' && !(node.parent && node.parent.type === 'COMPONENT_SET'))) keep('props', plain('componentPropertyDefinitions'));
+  if (node.type === 'COMPONENT_SET' || (node.type === 'COMPONENT' && !(node.parent && node.parent.type === 'COMPONENT_SET'))) keep('props', designOpsReadProperties(ctx, node, 'componentPropertyDefinitions'));
   if (node.reactions && node.reactions.length) row.reactions = designOpsReactionInput(plain('reactions'));
   return row;
 }
@@ -151,7 +156,7 @@ async function designOpsInspect(ctx, roots, depth, outline) {
     if (seen.has(node.id)) return;
     if (nodes.length >= DESIGN_OPS_LIMITS.maxInspectNodes) { truncated = true; return; }
     seen.add(node.id);
-    const row = designOpsSnapshot(node, late);
+    const row = designOpsSnapshot(ctx, node, late);
     nodes.push(row);
     late.push(designOpsShownColors(ctx, node, row));
     if (left > 0 && node.children) for (const child of node.children) { if (truncated) return; visit(child, left - 1); }
@@ -321,12 +326,12 @@ function designOpsWriteReceipt(page, planId, status) {
 }
 
 /* ---- lists ---- */
-function designOpsComponentRows(page) {
+function designOpsComponentRows(ctx, page) {
   const found = page.findAllWithCriteria({types: ['COMPONENT', 'COMPONENT_SET']}).filter(node => !(node.parent && node.parent.type === 'COMPONENT_SET'));
   return found.slice(0, DESIGN_OPS_LIMITS.maxInspectNodes).map(node => {
     const row = {id: node.id, name: node.name, type: node.type, key: node.key, w: designOpsRound(node.width), h: designOpsRound(node.height)};
     designOpsKeep(row, 'description', node.description, '');
-    designOpsKeep(row, 'props', designOpsPlain(node.componentPropertyDefinitions));
+    designOpsKeep(row, 'props', designOpsReadProperties(ctx, node, 'componentPropertyDefinitions'));
     if (node.type === 'COMPONENT_SET') row.variants = node.children.map(child => ({id: child.id, name: child.name}));
     return row;
   });
@@ -375,7 +380,7 @@ const DESIGN_OPS_LISTS = {
     }))).filter(Boolean);
   },
   async components(ctx) {
-    return designOpsComponentRows(ctx.page);
+    return designOpsComponentRows(ctx, ctx.page);
   },
   // What a web import could not bring over, with the reason that the import wrote on the layer.
   async 'not-imported'(ctx) {
@@ -388,7 +393,7 @@ const DESIGN_OPS_LISTS = {
   async 'all-components'(ctx) {
     const pages = ctx.figma.root.children.filter(page => !page.isPageDivider);
     await Promise.all(pages.map(designOpsLoadPage));
-    return pages.flatMap(page => designOpsComponentRows(page).map(row => ({...row, page: page.name}))).slice(0, DESIGN_OPS_LIMITS.maxInspectNodes);
+    return pages.flatMap(page => designOpsComponentRows(ctx, page).map(row => ({...row, page: page.name}))).slice(0, DESIGN_OPS_LIMITS.maxInspectNodes);
   },
   async animations(ctx) {
     designOpsRequire(ctx.figma.motion || {}, 'figmaAnimationStyles');

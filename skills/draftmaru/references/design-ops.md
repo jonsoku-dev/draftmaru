@@ -214,6 +214,7 @@ Examples: [screen and components](../../../examples/design-ops/settings-screen.j
 | `undo-used` | An operation that cannot be reverted on its own was undone with Figma's undo. The pages, styles and variables were compared first, and nobody else had changed them |
 | `swap-kept-size` | A part placed through a swap property kept the size of the old part, so its shape is distorted. Figma does not allow a size change inside an instance. Change the placed component to HUG with `minWidth` and `minHeight` |
 | `used-from-other-page` | A component on another page was reused. Changes also show on that page |
+| `component-set-error` | Figma does not list the properties of a component set with an error, so they are missing in the result. Usually two variants have the same values. Ask the user to fix the set in Figma |
 | `render-failed` | The change was applied and only the image is missing. Read it with `look --node` |
 | `font-late` | Figma fetches a font for letters that the chosen font lacks, for example Japanese in Inter, and it had not arrived. The change was applied, but the size and the image of that text may be wrong. Run `look --node` on it again, or use a font that has these letters. Do the same when an image shows gaps instead of letters |
 | `font-unavailable` | The font cannot be used. Find one with `look --list fonts:FAMILY` |
