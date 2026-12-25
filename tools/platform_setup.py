@@ -162,8 +162,13 @@ def ios(prepare):
                       '이전 다운로드가 끝났지만 설치된 런타임이 없습니다. Components에서 결과를 확인하세요.', **info)
     requested = selection.get('DRAFTMARU_SIMULATOR_ID')
     owned = Path('.draftmaru/review-simulator.json')
-    if not requested and owned.is_file() and not owned.is_symlink():
-        requested = read_json(owned)['device']
+    if not os.environ.get('DRAFTMARU_SIMULATOR_ID'):
+        remembered = [requested]
+        if owned.is_file() and not owned.is_symlink():
+            remembered.append(read_json(owned)['device'])
+        # A remembered device that was deleted is no choice any more, so --prepare can make a new one.
+        usable = {device['udid'] for rows in data['devices'].values() for device in rows if device.get('isAvailable')}
+        requested = next((udid for udid in remembered if udid in usable), None)
     runtime_choice = selection.get('DRAFTMARU_IOS_RUNTIME')
     if runtime_choice:
         runtimes = [r for r in runtimes if runtime_choice in (r.get('version'),r['identifier'])]

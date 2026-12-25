@@ -55,6 +55,19 @@ class Recovery(unittest.TestCase):
         self.assertEqual(sum('create' in c for c in self.calls),1)
         self.assertEqual(sum('-b' in c for c in self.calls),1)
 
+    def test_a_deleted_device_is_created_again(self):
+        for run_was_approved in (False,True):
+            with self.subTest(run_was_approved=run_was_approved):
+                self.calls.clear()
+                self.assertEqual(setup.inspect('ios',True)['state'],'ready')
+                if run_was_approved:
+                    platform_target.remember('ios',{'DRAFTMARU_SIMULATOR_ID':'device'})
+                for rows in self.data['devices'].values():
+                    rows.clear()
+                self.assertEqual(setup.ios(False)['state'],'missing-device')
+                self.assertEqual(setup.inspect('ios',True)['state'],'ready')
+                self.assertTrue(any('create' in c for c in self.calls))
+
     def test_unknown_same_name_never_redirects_to_another_device(self):
         key = next(iter(self.data['devices']))
         self.data['devices'][key].append(dict(name=setup.IOS_DEVICE,isAvailable=True,state='Shutdown',udid='other'))
