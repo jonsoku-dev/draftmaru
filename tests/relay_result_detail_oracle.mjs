@@ -65,6 +65,19 @@ try {
     assert.equal(await result(), 'Last operation failed · Profile could not be saved.', 'the result translates the profile failure code');
     await post('live', { lastResult: 'ok', resultDetail: null, error: null });
     await settled("document.querySelector('.relay-result').innerText === ''", 'a later success must clear the result line');
+
+    await post('busy', {});
+    await settled("document.querySelector('.relay-status').dataset.state === 'busy'", 'relay did not render busy');
+    const luminance = color => color.match(/[\d.]+/g).slice(0, 3).map(value => value / 255)
+      .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    for (const [computer, figma] of [['light', 'light'], ['dark', 'light'], ['light', 'dark'], ['dark', 'dark']]) {
+      await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: computer }] });
+      const [low, high] = (await evaluate(`document.documentElement.classList.toggle('figma-dark', ${figma === 'dark'});
+        [getComputedStyle(document.querySelector('.relay-status')).color, getComputedStyle(document.querySelector('.relay-card')).backgroundColor]`))
+        .map(luminance).sort((a, b) => a - b);
+      assert.ok((high + .05) / (low + .05) >= 4.5, `the running status cannot be read: computer ${computer}, Figma ${figma}`);
+    }
   });
 } finally {
   await new Promise(resolve => server.close(resolve));

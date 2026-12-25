@@ -121,6 +121,7 @@
   .relay-caption, .relay-stale, .relay-context-row > span, .relay-footer { color: var(--relay-caption-dark); }
   .relay-status { color: var(--relay-status-dark); }
   .relay-status[data-state='offline'], .relay-status[data-state='stale'], .relay-status[data-state='uncertain'] { color: var(--relay-status-muted-dark); }
+  .relay-status[data-state='busy'] { color: var(--relay-brand-dark); }
   .relay-status[data-state='error'] { color: var(--relay-status-error-dark); }
   .relay-status[data-state='ok'] { color: var(--relay-status-ok-dark); }
   .relay-result[data-result] { color: var(--relay-error-ink-dark); background: var(--relay-error-surface-dark); }
