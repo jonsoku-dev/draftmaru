@@ -213,7 +213,7 @@ def staff_dashboard(request):
 @operator_required
 @require_GET
 def staff_sessions(request):
-    page = _page(request, _sessions().order_by('-starts_at'))
+    page = _page(request, _sessions().order_by('-starts_at', '-pk'))
     return render(request, 'staff/session_list.html', {'sessions': page, 'page_obj': page})
 
 

@@ -424,6 +424,15 @@ class BookingTests(TransactionTestCase):
         self.assertContains(self.client.get(url), 'data-native-type="text">1</td>')
         self.assertContains(self.client.get(url, {'wait_page': 2}), 'data-native-type="text">51</td>')
 
+    def test_staff_list_shows_each_session_once_when_rooms_start_together(self):
+        rooms = [Room.objects.create(name=f'공간 {i}', capacity=8) for i in range(6)]
+        for days in range(10):
+            for room in rooms:
+                self.make_session(room=room, starts_at=self.start + timedelta(days=20 + days))
+        self.client.force_login(self.operator)
+        shown = [session.pk for page in range(1, 5) for session in self.client.get(reverse('staff_sessions'), {'page': page}).context['sessions']]
+        self.assertCountEqual(shown, ClassSession.objects.values_list('pk', flat=True))
+
     def test_dashboard_uses_database_totals_and_admin_cannot_mutate(self):
         self.reserve(quantity=2)
         self.reserve(member=1)
