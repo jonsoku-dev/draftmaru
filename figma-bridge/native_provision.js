@@ -97,7 +97,7 @@ function nativeProvisionOverlap(a, b) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-function nativeProvisionPagePreflight(page, plan, existingFrame) {
+function nativeProvisionPagePreflight(page, plan, existingFrame, kind = 'CTA', workbench = {...plan.provision.position, ...NATIVE_PROVISION_FRAME}) {
   const provision = plan.provision;
   const current = nativeProvisionRows(page);
   const currentById = new Map(current.map(row => [row.id, row]));
@@ -107,9 +107,8 @@ function nativeProvisionPagePreflight(page, plan, existingFrame) {
   }
   const admitted = new Set(provision.page_roots.map(row => row.id));
   const additions = current.filter(row => row.id !== existingFrame?.id && !admitted.has(row.id));
-  const workbench = {...provision.position, ...NATIVE_PROVISION_FRAME};
   if (additions.some(row => nativeProvisionOverlap(row.absoluteBoundingBox, workbench)))
-    throw Error('A new page sibling overlaps the admitted CTA workbench location');
+    throw Error(`A new page sibling overlaps the admitted ${kind} workbench location`);
   return current;
 }
 
@@ -175,21 +174,9 @@ async function nativeProvisionMatches(figma, page, plan, frame, labelUpdates) {
 }
 
 function nativeFamilyPagePreflight(page, plan, existingFrame) {
-  const p = plan.provision;
-  const current = nativeProvisionRows(page);
-  const currentById = new Map(current.map(row => [row.id, row]));
-  for (const expected of p.page_roots) {
-    const actual = currentById.get(expected.id);
-    if (!actual || !nativeEditEqual(actual, expected)) throw Error('An admitted page sibling changed after preparation');
-  }
-  const admitted = new Set(p.page_roots.map(row => row.id));
-  const additions = current.filter(row => row.id !== existingFrame?.id && !admitted.has(row.id));
-  const wbBox = existingFrame
-    ? existingFrame.absoluteBoundingBox
-    : {x: p.position.x, y: p.position.y, width: p.workbench_bounds.width, height: p.workbench_bounds.height};
-  if (additions.some(row => nativeProvisionOverlap(row.absoluteBoundingBox, wbBox)))
-    throw Error('A new page sibling overlaps the admitted component families workbench location');
-  return current;
+  const {position, workbench_bounds} = plan.provision;
+  return nativeProvisionPagePreflight(page, plan, existingFrame, 'component families',
+    existingFrame?.absoluteBoundingBox || {...position, width: workbench_bounds.width, height: workbench_bounds.height});
 }
 
 function nativeFamilyCollisionCheck(page, contract, existingFrame) {
