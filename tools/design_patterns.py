@@ -99,7 +99,7 @@ def compose(name, *, brand='#2E6A57', surface=None, script='latin', width=None, 
             screen = meta['variants'][variant](page)
             if page.sections:
                 raise ValueError(f'{name} is one piece at this width; "sections" cannot rearrange it')
-        except (IndexError, KeyError, TypeError, ValueError) as problem:
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as problem:
             if not content or type(problem) is ValueError and not empty:
                 raise
             if empty:
@@ -145,7 +145,11 @@ def main(argv=None):
     try:
         place = CONTENT / 'sets' / f'{args.content}.json' if args.content in content_sets() else args.content and Path(args.content)
         content = json.loads(place.read_text(encoding='utf-8')) if place else None
+        if place and not isinstance(content, dict):
+            raise ValueError('the content must be an object')
         if content and isinstance(content.get('images'), dict):
+            if wrong := [key for key, path in content['images'].items() if not isinstance(path, str)]:
+                raise ValueError(f'images.{wrong[0]} must be the path of a picture')
             # Paths count from the content file; the document may be written anywhere.
             content['images'] = {key: str((place.parent / path).resolve()) for key, path in content['images'].items()}
         if content and len(content) > 8 and untranslated(content):

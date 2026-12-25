@@ -151,6 +151,8 @@ class KitTest(unittest.TestCase):
             self.assertEqual(kit.main(['build', 'badge', '--out', folder]), 0)
             self.assertIn('ops', json.loads((Path(folder) / 'badge.json').read_text(encoding='utf-8')))
             self.assertEqual(kit.main(['build', 'nothing']), 1)
+            self.assertEqual(kit.main(['build', 'badge', '--out', str(Path(folder) / 'badge.json')]), 1)
+        self.assertIn('error: [Errno', errors.getvalue())
         self.assertEqual({row['family'] for row in json.loads(out.getvalue())}, set(kit.FAMILIES))
         self.assertIn('nothing', errors.getvalue())
 

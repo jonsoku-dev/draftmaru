@@ -272,6 +272,19 @@ class PatternTest(unittest.TestCase):
                 self.assertEqual(patterns.main(['build', 'absent']), 1)
             self.assertEqual((out.getvalue(), said.getvalue()[:32]), ('', "error: Unknown pattern 'absent';"))
 
+    def test_content_of_a_wrong_kind_is_one_line_of_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / 'content.json'
+            for value, message in (([1], 'the content must be an object'), ('x', 'the content must be an object'), ([], 'the content must be an object'), (None, 'the content must be an object'),
+                                   ({'art': None}, 'art must be an object'), ({'images': None}, 'images must be an object'), ({'images': {'a': None}}, 'images.a must be the path of a picture'),
+                                   ({'sections': None}, 'sections must be an object'), ({'products': 5}, 'products must be a list'), ({'landing': {'how': {}}}, 'landing.how must be a list'),
+                                   ({'landing': {'by': None}}, 'shape of en.json')):
+                file.write_text(json.dumps(value), encoding='utf-8')
+                with self.subTest(content=value), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as said:
+                    self.assertEqual(patterns.main(['build', 'landing', '--content', str(file)]), 1)
+                    self.assertEqual((out.getvalue(), said.getvalue().count('\n')), ('', 1))
+                    self.assertRegex(said.getvalue(), '^error: .*' + message)
+
     def test_examples_compile(self):
         self.assertTrue(design_ops_compile.compile_document(patterns.build('landing', content=json.loads((EXAMPLES / 'bakery-content.json').read_text(encoding='utf-8'))), ROOT))
         for file in EXAMPLES.glob('*.json'):

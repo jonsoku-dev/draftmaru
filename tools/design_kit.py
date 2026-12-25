@@ -153,7 +153,7 @@ def main(argv=None):
                 print(document)
         for note in kit.theme['notes']:
             print(f'note: {note}', file=sys.stderr)
-    except ValueError as problem:
+    except (OSError, ValueError) as problem:
         print(f'error: {problem}', file=sys.stderr)
         return 1
     return 0

@@ -22,15 +22,18 @@ PARTS = {
 MEASURED = {'dashboard.kpis', 'dashboard.values', 'orders', 'classes', 'profile.pieces'}
 
 
-def merge(base, over):
+def merge(base, over, path=''):
     """``over`` on top of ``base``; lists are replaced as a whole."""
-    if not isinstance(base, dict) or not isinstance(over, dict):
+    for kind, name in ((dict, 'an object'), (list, 'a list')):
+        if isinstance(base, kind) and not isinstance(over, kind):
+            raise ValueError(f'{path or "the content"} must be {name}')
+    if not isinstance(base, dict):
         return over
     # An empty object, such as "images", takes any name.
     unknown = sorted(set(over) - set(base)) if base else []
     if unknown:
         raise ValueError(f'unknown content {", ".join(unknown)}; known here: {", ".join(base)}')
-    return {**base, **{key: merge(base.get(key), value) for key, value in over.items()}}
+    return {**base, **{key: merge(base.get(key), value, f'{path}.{key}' if path else key) for key, value in over.items()}}
 
 
 def rows(value, path=''):
