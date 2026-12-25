@@ -217,6 +217,10 @@ class Numbers(unittest.TestCase):
         code, out = call('ops', '--brand', '#2563eb')
         names = {op['name'].split('/')[0] for op in json.loads(out)['ops'] if op['op'] in ('collection-create', 'style-create')}
         self.assertEqual((code, names), (0, {'Kit Primitives', 'Kit Color', 'Kit Dimension', 'Kit'}))
+        # The guide and the answer of a file that allows one mode name this option for the theme, the kit and the patterns.
+        code, out = call('ops', '--brand', '#2563eb', '--single-mode', 'light')
+        self.assertEqual((code, {tuple(op['modes']) for op in json.loads(out)['ops'] if op['op'] == 'collection-create'}), (0, {('Value',), ('Light',)}))
+        self.assertEqual(json.loads(call('theme', '--brand', '#2563eb', '--single-mode', 'dark')[1])['modes'], ['dark'])
         code, out = call('check-contrast', '--brand', '#2563eb')
         self.assertTrue(code == 0 and all(row['ok'] for row in json.loads(out)))
         self.assertEqual(call('check-contrast', '#777777', '#ffffff')[0], 1)  # 4.478 must not round up to 4.5
