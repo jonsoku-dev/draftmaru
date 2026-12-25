@@ -89,7 +89,9 @@ function webApplyAutoLayoutHints(screen, frames) {
     }
     if (overlaps) continue;
     const hints = element.layoutHints;
-    const mode = hints.mode === 'GRID' ? 'GRID' : (hints.direction === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL');
+    // A new grid has two columns, and Figma does not remove one that holds a child. One column is a vertical stack.
+    const stack = hints.mode === 'GRID' && hints.gridColumns === 1;
+    const mode = hints.mode === 'GRID' && !stack ? 'GRID' : (stack || hints.direction === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL');
     if (mode === 'HORIZONTAL' && !hints.wrap) {
       let ok = true;
       for (let i = 1; i < byX.length; i++) {
@@ -141,7 +143,7 @@ function webApplyAutoLayoutHints(screen, frames) {
         } catch (_) {}
       }
     } else {
-      node.itemSpacing = Number.isFinite(hints.gap) ? hints.gap : 0;
+      node.itemSpacing = Number.isFinite(hints.gap) ? hints.gap : stack ? hints.rowGap || 0 : 0;
       if (hints.wrap && mode === 'HORIZONTAL') {
         node.layoutWrap = 'WRAP';
         if (Number.isFinite(hints.counterGap)) node.counterAxisSpacing = hints.counterGap;
