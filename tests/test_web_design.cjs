@@ -114,7 +114,7 @@ function harness(discovery = async () => ({ schema: 'draftmaru-graph-native-disc
   let fontLoads = 0;
   const figma = {
     fileKey: 'file', currentPage: page,
-    base64Encode: bytes => Buffer.from(bytes).toString('base64'),
+    base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: text => new Uint8Array(Buffer.from(text, 'base64')),
     createFrame: () => { timeline.push('frame'); return new MockNode('FRAME'); },
     createComponent: () => new MockNode('COMPONENT'),
     createText: () => new MockNode('TEXT'),
@@ -1061,6 +1061,21 @@ test('pinned local video becomes a native VIDEO paint with hash readback', async
   const node = h.page.children[0].children.find(item => item.name === 'video · video');
   assert.equal(node.fills[0].type, 'VIDEO');
   assert.equal(node.fills[0].videoHash, 'video-1');
+});
+
+test('a picture and a video of 4 MB are imported', async () => {
+  const h = harness();
+  const data = plan();
+  const videoHash = 'd'.repeat(64), pngHash = 'e'.repeat(64);
+  data.web_design.assets[videoHash] = Buffer.alloc(4_000_000, 1).toString('base64');
+  data.web_design.assets[pngHash] = Buffer.alloc(4_000_000, 2).toString('base64');
+  data.web_design.screens[0].elements.push({ id: 'video', kind: 'video', box: { x: 10, y: 260, width: 160, height: 90 },
+    objectFit: 'cover', asset: { path: 'media/source.mp4', sha256: videoHash, mimeType: 'video/mp4' },
+    fallbackAsset: { path: 'media/frame.png', sha256: pngHash, mimeType: 'image/png' } });
+  const { receipt } = await h.apply(data);
+  assert.deepEqual(h.videos.map(video => video.bytes.length), [4_000_000]);
+  assert.ok(h.images.some(image => image.length === 7_999_999));
+  assert.ok(!receipt.screens[0].fallbacks.some(row => row.type === 'video'));
 });
 
 test('video permission failure uses only its pinned first-frame fallback and reports why', async () => {

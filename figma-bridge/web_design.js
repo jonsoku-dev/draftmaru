@@ -604,26 +604,6 @@ function webTextGradientPaint(gradient) {
     }) };
 }
 
-function webDecodeBase64(value) {
-  if (typeof value !== 'string' || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
-    throw Error('Embedded image data is not valid base64');
-  }
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const output = new Uint8Array(Math.floor(value.length * 3 / 4) - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0));
-  let bits = 0;
-  let buffer = 0;
-  let offset = 0;
-  for (const character of value.replace(/=+$/, '')) {
-    buffer = (buffer << 6) | alphabet.indexOf(character);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      output[offset++] = (buffer >> bits) & 0xff;
-    }
-  }
-  return output;
-}
-
 function webValidateSvgReferences(svg) {
   const clipRefs = [...svg.matchAll(/\bclip-path="url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)"/g)].map(match => match[1]);
   const gradientRefs = [...svg.matchAll(/\b(?:fill|stroke)="url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)"/g)].map(match => match[1]);
@@ -2860,7 +2840,7 @@ async function webResolveImages(figma, plan, screens) {
   const resolved = {};
   for (const hash of imageHashes) {
     nativeEditScope(figma, plan);
-    const bytes = webDecodeBase64(plan.web_design.assets[hash]);
+    const bytes = figma.base64Decode(plan.web_design.assets[hash]);
     const image = figma.createImage(bytes);
     const stored = figma.getImageByHash(image.hash);
     if (!stored || typeof stored.getSizeAsync !== 'function') throw Error(`Native image ${hash} is unavailable for decode verification`);
@@ -2880,7 +2860,7 @@ async function webResolveVideos(figma, plan, screens) {
     nativeEditScope(figma, plan);
     let error = null;
     try {
-      const video = await webBounded(figma.createVideoAsync(webDecodeBase64(plan.web_design.assets[element.asset.sha256])),
+      const video = await webBounded(figma.createVideoAsync(figma.base64Decode(plan.web_design.assets[element.asset.sha256])),
         30_000, `Timed out creating native video ${element.id}`);
       if (!video || typeof video.hash !== 'string' || !video.hash) throw Error('Figma returned no video hash');
       const check = typeof figma.getVideoByHash === 'function' ? figma.getVideoByHash(video.hash) : video;

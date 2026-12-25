@@ -107,7 +107,7 @@ async function applyPlan(plan) {
   const images = new Map();
   const figma = {
     fileKey: 'file', currentPage: page, mixed: Symbol('mixed'),
-    base64Encode: bytes => Buffer.from(bytes).toString('base64'),
+    base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: text => new Uint8Array(Buffer.from(text, 'base64')),
     createFrame: () => new MockNode('FRAME'), createComponent: () => new MockNode('COMPONENT'),
     createText: () => new MockNode('TEXT'), createRectangle: () => new MockNode('RECTANGLE'),
     createTextStyle() { const style = { id: `S:${textStyles.size}`, textDecoration: 'NONE', letterSpacing: { unit: 'PIXELS', value: 0 }, lineHeight: { unit: 'AUTO' } }; textStyles.set(style.id, style); return style; },
