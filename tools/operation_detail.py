@@ -212,23 +212,11 @@ def _collect_verified_task_history(root, catalogue, executed_key_revs):
         for row in catalogue.get('tasks', [])
         if isinstance(row, dict) and isinstance(row.get('key'), str) and _HEX64.fullmatch(str(row.get('revision', '')))
     }
-    history_rows, retired_summary = workspace.dependency_history(root)
-    by_key_rev = {}
-    retired_revs = set()
-
-    # Identify exact (key, revision) pairs recorded in verified retirement archives.
-    retired_dir = workspace.child(root, '.retired')
-    if retired_dir.exists():
-        for path in sorted(workspace.private_dir(retired_dir).glob('*.json')):
-            record = workspace.read(path, private=True)
-            for row in record.get('retired_tasks', []):
-                if isinstance(row, dict) and isinstance(row.get('key'), str) and _HEX64.fullmatch(str(row.get('revision', ''))):
-                    retired_revs.add((row['key'], row['revision']))
-                    by_key_rev[(row['key'], row['revision'])] = row
-
-    for row in history_rows:
-        if isinstance(row, dict) and isinstance(row.get('key'), str) and _HEX64.fullmatch(str(row.get('revision', ''))):
-            by_key_rev[(row['key'], row['revision'])] = row
+    history_rows, _ = workspace.dependency_history(root)
+    by_key_rev = {(row['key'], row['revision']): row for row in history_rows}
+    # The history ends with the rows of the retirement archives.
+    current_rows = len(catalogue.get('dependency_artifacts', [])) + len(catalogue['tasks'])
+    retired_revs = {(row['key'], row['revision']) for row in history_rows[current_rows:]}
 
     # Admit signed generation rows ONLY for revisions proven committed by canonical control requests.
     generations_dir = workspace.child(root, '.generations')
@@ -266,13 +254,13 @@ def _collect_verified_task_history(root, catalogue, executed_key_revs):
         current_row = active_by_key.get(task_key)
         if current_row and current_row.get('revision') == rev:
             return 'current'
-        if (task_key, rev) in retired_revs or (task_key in retired_summary and retired_summary[task_key].get('revision') == rev):
+        if (task_key, rev) in retired_revs:
             return 'retired'
         if (task_key, rev) in by_key_rev:
             return 'pinned-historical'
         return 'orphan' if dependency_edge else 'unknown'
 
-    return active_by_key, by_key_rev, retired_revs, binding_for
+    return active_by_key, by_key_rev, binding_for
 
 
 def _verified_task_folder(root, task_row):
@@ -337,116 +325,50 @@ def _same_scope_operations(requests_dir, file_key, page_id, control_schema):
     return [item[3] for item in ops]
 
 
+def _put(entries, key, field, value):
+    norm = _normalize_design_value(field, value)
+    if norm is not None:
+        entries[(key, field)] = norm
+
+
 def _extract_sync_map(plan):
     entries = {}
-    tokens = plan.get('tokens')
-    if isinstance(tokens, list):
-        for idx, token in enumerate(tokens, 1):
-            if not isinstance(token, dict):
-                continue
-            raw_key = token.get('key') or token.get('variable_name')
-            key = _safe_semantic_key(raw_key, 'token', idx)
-            norm = _normalize_design_value('value', token.get('value'))
-            if norm is not None:
-                entries[(key, 'value')] = norm
-    components = plan.get('components')
-    if isinstance(components, list):
-        for idx, comp in enumerate(components, 1):
-            if not isinstance(comp, dict):
-                continue
-            comp_key = _safe_semantic_key(comp.get('id'), 'component', idx)
-            props = comp.get('properties')
-            if isinstance(props, dict):
-                for field, token_ref in sorted(props.items()):
-                    if field not in ALLOWED_DESIGN_FIELDS:
-                        continue
-                    norm = _normalize_design_value(field, token_ref)
-                    if norm is not None:
-                        entries[(f'component:{comp_key}', field)] = norm
+    for idx, token in enumerate(plan['tokens'], 1):
+        _put(entries, _safe_semantic_key(token['key'], 'token', idx), 'value', token['value'])
+    for idx, comp in enumerate(plan.get('components', ()), 1):
+        comp_key = _safe_semantic_key(comp['id'], 'component', idx)
+        for field, token_ref in sorted(comp['properties'].items()):
+            if field in ALLOWED_DESIGN_FIELDS:
+                _put(entries, f'component:{comp_key}', field, token_ref)
     return entries
-
-
-def _flatten_import_tokens(node, prefix, entries):
-    if not isinstance(node, dict):
-        return
-    if '$value' in node or ('value' in node and ('type' in node or '$type' in node)):
-        raw_val = node['$value'] if '$value' in node else node['value']
-        token_type = node.get('$type', node.get('type'))
-        field = 'characters' if token_type in {'text'} else 'value'
-        key = _safe_semantic_key(prefix, 'token', len(entries) + 1)
-        norm = _normalize_design_value(field, raw_val)
-        if norm is not None:
-            entries[(key, field)] = norm
-        return
-    for child_name, child_val in sorted(node.items()):
-        if child_name.startswith('$') or not isinstance(child_name, str):
-            continue
-        next_prefix = f'{prefix}.{child_name}' if prefix else child_name
-        _flatten_import_tokens(child_val, next_prefix, entries)
 
 
 def _extract_import_map(payload):
     entries = {}
-    tokens = payload.get('tokens')
-    if isinstance(tokens, dict):
-        _flatten_import_tokens(tokens, '', entries)
-    components = payload.get('components')
-    if isinstance(components, dict):
-        for comp_idx, (comp_name, comp_def) in enumerate(sorted(components.items()), 1):
-            if not isinstance(comp_def, dict):
-                continue
-            comp_key = _safe_semantic_key(comp_name, 'component', comp_idx)
-            variants = comp_def.get('variants')
-            if isinstance(variants, dict):
-                for var_name, var_props in sorted(variants.items()):
-                    if not isinstance(var_props, dict):
-                        continue
-                    var_key = _safe_semantic_key(f'{comp_key}.{var_name}', 'variant', comp_idx)
-                    for field, val in sorted(var_props.items()):
-                        if field not in ALLOWED_DESIGN_FIELDS:
-                            continue
-                        norm = _normalize_design_value(field, val)
-                        if norm is not None:
-                            entries[(var_key, field)] = norm
-            declared_props = comp_def.get('properties')
-            if isinstance(declared_props, dict):
-                for prop_name, prop_spec in sorted(declared_props.items()):
-                    if not isinstance(prop_spec, dict):
-                        continue
-                    prop_type = prop_spec.get('type')
-                    target = _safe_semantic_key(prop_spec.get('target') or prop_name, 'prop', comp_idx)
-                    if prop_type == 'TEXT':
-                        entries[(f'{comp_key}.{target}', 'characters')] = _text_token(prop_spec.get('default_value', ''))
-                    elif prop_type == 'BOOLEAN':
-                        norm = _normalize_design_value('boolean', prop_spec.get('default_value'))
-                        if norm is not None:
-                            entries[(f'{comp_key}.{target}', 'boolean')] = norm
-                    elif prop_type == 'INSTANCE_SWAP':
-                        swap = prop_spec['default_value']
-                        entries[(f'{comp_key}.{target}', 'instanceSwap')] = _normalize_design_value('instanceSwap', f'{swap["component"]}/{swap["variant"]}')
-    screens = payload.get('screens')
-    if isinstance(screens, list):
-        for s_idx, screen in enumerate(screens, 1):
-            if not isinstance(screen, dict):
-                continue
-            screen_key = _safe_semantic_key(screen.get('id'), 'screen', s_idx)
-            if 'title' in screen and isinstance(screen.get('title'), str):
-                entries[(screen_key, 'characters')] = _text_token(screen['title'])
-            elements = screen.get('elements')
-            if isinstance(elements, list):
-                for e_idx, element in enumerate(elements, 1):
-                    if not isinstance(element, dict):
-                        continue
-                    elem_id = element.get('id') or element.get('key') or f'{element.get("kind", "el")}-{e_idx}'
-                    elem_key = _safe_semantic_key(f'{screen_key}/{elem_id}', 'element', e_idx)
-                    if isinstance(element.get('text'), str):
-                        entries[(elem_key, 'characters')] = _text_token(element['text'])
-                    for field, val in sorted(element.items()):
-                        if field in {'id', 'key', 'kind', 'text', 'children'} or field not in ALLOWED_DESIGN_FIELDS:
-                            continue
-                        norm = _normalize_design_value(field, val)
-                        if norm is not None:
-                            entries[(elem_key, field)] = norm
+    for path, token in sorted(payload['tokens'].items()):
+        _put(entries, _safe_semantic_key(path, 'token', len(entries) + 1), 'value', token['value'])
+    for comp_idx, (comp_name, comp_def) in enumerate(sorted(payload['components'].items()), 1):
+        comp_key = _safe_semantic_key(comp_name, 'component', comp_idx)
+        for var_name, var_props in sorted(comp_def['variants'].items()):
+            var_key = _safe_semantic_key(f'{comp_key}.{var_name}', 'variant', comp_idx)
+            for field, val in sorted(var_props.items()):
+                if field in ALLOWED_DESIGN_FIELDS:
+                    _put(entries, var_key, field, val)
+        for _, prop in sorted(comp_def.get('properties', {}).items()):
+            field = {'TEXT': 'characters', 'BOOLEAN': 'boolean', 'INSTANCE_SWAP': 'instanceSwap'}[prop['type']]
+            value = prop['default_value']
+            _put(entries, f"{comp_key}.{_safe_semantic_key(prop['target'], 'prop', comp_idx)}", field,
+                 f"{value['component']}/{value['variant']}" if field == 'instanceSwap' else value)
+    for s_idx, screen in enumerate(payload['screens'], 1):
+        screen_key = _safe_semantic_key(screen['id'], 'screen', s_idx)
+        _put(entries, screen_key, 'characters', screen['title'])
+        for e_idx, element in enumerate(screen['elements'], 1):
+            elem_id = element.get('id') or element.get('key') or f'{element["kind"]}-{e_idx}'
+            elem_key = _safe_semantic_key(f'{screen_key}/{elem_id}', 'element', e_idx)
+            _put(entries, elem_key, 'characters', element['text'])
+            for field, val in sorted(element.items()):
+                if field in ALLOWED_DESIGN_FIELDS:
+                    _put(entries, elem_key, field, val)
     return entries
 
 
@@ -957,31 +879,12 @@ def build_operation_detail(root, payload, *, control_schema, journal_history_fn,
         if payload['runtime'] != catalogue.get('runtime'):
             raise OperationRejectedError('runtime-mismatch')
 
-        control_path = workspace.child(locked_root, '.control')
-        if not control_path.exists():
-            raise OperationNotFoundError('not-found-in-scope')
-        control_dir = workspace.private_dir(control_path)
-        requests_path = workspace.child(control_dir, 'requests')
-        if not requests_path.exists():
-            raise OperationNotFoundError('not-found-in-scope')
-        requests_dir = workspace.private_dir(requests_path)
-
-        req_file = workspace.child(requests_dir, payload['operation_id'] + '.json')
-        if not req_file.exists():
-            raise OperationNotFoundError('not-found-in-scope')
-        request = workspace.read(req_file, private=True, limit=workspace.MAX_REQUEST)
-        if (not isinstance(request, dict)
-                or request.get('schema') != control_schema
-                or request.get('id') != payload['operation_id']
-                or request.get('operation') not in ALLOWED_OPERATIONS
-                or not isinstance(request.get('key'), str)
-                or not _TASK_KEY.fullmatch(request['key'])
-                or not isinstance(request.get('revision'), str)
-                or not _HEX64.fullmatch(request['revision'])):
-            raise OperationNotFoundError('not-found-in-scope')
-
-        # Scope check MUST precede task_key/revision binding check so foreign-page IDs never leak metadata.
-        if request.get('file_key') != payload['file_key'] or request.get('page_id') != payload['page_id']:
+        control_dir = workspace.private_dir(workspace.child(locked_root, '.control'))
+        requests_dir = workspace.private_dir(workspace.child(control_dir, 'requests'))
+        # Only operations of this file and page are read, so an ID of another page never leaks metadata.
+        same_scope_ops = _same_scope_operations(requests_dir, payload['file_key'], payload['page_id'], control_schema)
+        request = next((op for op in same_scope_ops if op['id'] == payload['operation_id']), None)
+        if request is None:
             raise OperationNotFoundError('not-found-in-scope')
 
         if request['key'] != payload['task_key'] or request['revision'] != payload['revision']:
@@ -1000,9 +903,8 @@ def build_operation_detail(root, payload, *, control_schema, journal_history_fn,
             phases = []
             phase = 'unknown'
 
-        same_scope_ops = _same_scope_operations(requests_dir, payload['file_key'], payload['page_id'], control_schema)
         executed_key_revs = {(op['key'], op['revision']) for op in same_scope_ops}
-        active_by_key, by_key_rev, _retired_revs, binding_for = _collect_verified_task_history(
+        active_by_key, by_key_rev, binding_for = _collect_verified_task_history(
             locked_root, catalogue, executed_key_revs,
         )
         task_key = request['key']
