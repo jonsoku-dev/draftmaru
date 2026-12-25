@@ -258,6 +258,8 @@ def load_effective_config(
             loaded_files.append(f'{layer}:{redact_value(path)}')
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append({'layer': layer, 'path': redact_value(path), 'error': redact_value(exc)})
+    if errors:  # The layer that cannot be read may hold `enabled: false`.
+        effective['enabled'] = export_enabled = False
 
     provenance = {
         'loaded_layers': loaded_files,

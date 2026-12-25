@@ -365,6 +365,33 @@ class HubTests(MetricsCase):
             self.assertEqual({event['source'] for event in events}, {'operations'})
             self.assertNotIn('FileOne', json.dumps(events))
 
+    def test_a_settings_file_that_cannot_be_read_does_not_turn_recording_on(self):
+        path, stopped = metrics.workspace_config_path(self.root), {'schema': CONFIG, 'enabled': False}
+        for name, content, mode in (('mode', stopped, 0o644), ('key', {**stopped, 'note': 1}, 0o600), ('json', None, 0o600)):
+            with self.subTest(name=name):
+                hub = self.hub(enabled=False)
+                private_io.atomic_write_json(path, content)
+                path.chmod(mode)
+                if content is None:
+                    path.write_text('{"enabled": false,}')
+                fresh = metrics.MetricsHub(self.root, start_workers=False)
+                self.addCleanup(fresh.close)
+                for current in (hub, fresh):
+                    self.assertEqual(current.record_source('operations', OPERATION), 0)
+                    current.flush_all()
+                    report = current.doctor_report()
+                    self.assertEqual((report['enabled'], len(report['provenance']['errors'])), (False, 1))
+                    self.assertIn('Repair the metrics settings', report['recommendations'][0])
+                self.assertFalse((self.root / 'metrics-local/events.jsonl').exists())
+
+    def test_a_readable_layer_does_not_replace_a_stop_in_a_layer_that_cannot_be_read(self):
+        self.hub(sources={'operations': True}, pull={'enabled': True})
+        path = metrics.user_config_path()
+        metrics.save_config(path, {'schema': CONFIG, 'enabled': False})
+        path.chmod(0o644)
+        config, provenance = metrics.load_effective_config(self.root)
+        self.assertEqual((config['enabled'], provenance['export_enabled']), (False, False))
+
     def test_a_sink_goes_on_after_a_mistake_in_the_settings_is_repaired(self):
         path = metrics.workspace_config_path(self.root)
         for mistake in ({'privacy': {'scope_labels': ['strict']}}, {'pull': {'auth': []}}):

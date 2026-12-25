@@ -707,7 +707,9 @@ class MetricsHub:
             })
 
         recommendations: list[str] = []
-        if not cfg.get('enabled'):
+        if prov['errors']:
+            recommendations.append('Repair the metrics settings file in provenance.errors. Nothing is recorded or sent until then.')
+        elif not cfg.get('enabled'):
             recommendations.append('Enable metrics with: figma_control.py metrics enable --workspace <WORKSPACE>')
         if not server_online:
             recommendations.append('Start the local relay server with: figma_control.py serve --workspace <WORKSPACE>')
