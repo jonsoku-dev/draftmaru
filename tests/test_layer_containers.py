@@ -55,6 +55,37 @@ class ContainerPlacementTests(unittest.TestCase):
                 self.assertEqual(len(directions.normalize_layer_containers(solved)['containers']), len(containers))
         self.assertEqual(solve(frame)['containers'][0]['box'], [5, 6, 100, 100])
 
+    def test_a_frame_in_a_moved_frame_keeps_its_place_in_that_frame(self):
+        def frame(key, children, parent, box, **fields):
+            return {'key': key, 'kind': 'frame', 'parent': parent, 'children': children, 'box': box, **fields}
+        rows = [{'id': 'a', 'x': 20, 'y': 20, 'w': 30, 'h': 10}]
+        inner = frame('inner', ['a'], 'outer', [5, 5, 50, 50])
+        for name, containers, boxes, placed in (
+                ('frame in a frame', [frame('outer', ['inner'], None, [10, 10, 100, 100], origin=[110, 10]), inner], {'outer': [110, 10, 100, 100], 'inner': [5, 5, 50, 50]}, (120, 20)),
+                ('group between', [frame('outer', ['set'], None, [10, 10, 100, 100], origin=[110, 10]), group(children=['inner'], parent='outer'), {**inner, 'parent': 'set'}], {'inner': [5, 5, 50, 50]}, (120, 20)),
+                ('stack between', [frame('outer', ['row'], None, [10, 10, 100, 100], origin=[110, 10]), flow('VERTICAL', children=['inner'], parent='outer', origin=[17, 18]), {**inner, 'parent': 'row'}], {'inner': [7, 8, 50, 50]}, (122, 23)),
+                ('own place', [frame('outer', ['inner'], None, [10, 10, 100, 100], origin=[110, 10]), {**inner, 'origin': [8, 9]}], {'inner': [8, 9, 50, 50]}, (123, 24))):
+            with self.subTest(name):
+                solved = solve(*containers, rows=rows)
+                self.assertEqual({row['key']: row['box'] for row in solved['containers'] if row['key'] in boxes}, boxes)
+                self.assertEqual((solved['layers'][0]['x'], solved['layers'][0]['y']), placed)
+                self.assertEqual(solved['containers'][0]['origin'], [110, 10])
+                self.assertEqual(directions.solve_container_geometry(solved), solved)
+
+    def test_a_frame_with_its_own_origin_moves_once_with_its_container(self):
+        def card(key, child, y, parent):
+            return {'key': key, 'kind': 'frame', 'parent': parent, 'children': [child], 'box': [0, 0, 40, 30], 'origin': [16, y]}
+        rows = [{'id': 'a', 'x': 0, 'y': 0, 'w': 10, 'h': 10}, {'id': 'b', 'x': 0, 'y': 0, 'w': 10, 'h': 10}]
+        for name, outer, expected in (
+                ('stack', flow('VERTICAL', children=['one', 'two'], auto_solve=True, gap=8), [[16, 16, 40, 30], [16, 54, 40, 30]]),
+                ('stack with its own origin', flow('VERTICAL', children=['one', 'two'], origin=[100, 100], gap=8), [[100, 100, 40, 30], [100, 138, 40, 30]]),
+                ('group', group(children=['one', 'two'], origin=[100, 100]), [[100, 100, 40, 30], [100, 138, 40, 30]])):
+            with self.subTest(name):
+                solved = solve(outer, card('one', 'a', 16, outer['key']), card('two', 'b', 54, outer['key']), rows=rows)
+                self.assertEqual([row['box'] for row in solved['containers'][1:]], expected)
+                self.assertEqual([[row['x'], row['y']] for row in solved['layers']], [box[:2] for box in expected])
+                self.assertEqual(len(directions.normalize_layer_containers(solved)['containers']), 3)
+
     def test_a_tree_without_a_request_is_returned_as_it_is(self):
         for fixture in ({'layers': layers(), 'containers': []}, {'layers': layers(), 'containers': [group()]}, None):
             self.assertIs(directions.solve_container_geometry(fixture), fixture)

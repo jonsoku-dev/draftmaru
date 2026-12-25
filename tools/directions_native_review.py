@@ -545,6 +545,21 @@ def solve_container_geometry(fixture):
     box_cache = {}
     pending_shift = {}
 
+    def valid_frame(container):
+        box = container.get('box')
+        return container.get('kind') == 'frame' and isinstance(box, list) and len(box) == 4 and all(_finite_number(v) for v in box)
+
+    def frame_box(container):
+        # The box of a frame is relative to the frames around it; all other geometry is absolute.
+        x, y, width, height = container['box']
+        seen, parent = {container['key']}, by_container.get(container.get('parent'))
+        while parent and parent['key'] not in seen:
+            seen.add(parent['key'])
+            if valid_frame(parent):
+                x, y = x + parent['box'][0], y + parent['box'][1]
+            parent = by_container.get(parent.get('parent'))
+        return [x, y, width, height]
+
     def item_box(item_id, _seen=None):
         cached = box_cache.get(item_id)
         if cached is not None:
@@ -561,8 +576,8 @@ def solve_container_geometry(fixture):
             return None
         box = container.get('box')
         has_valid_box = isinstance(box, list) and len(box) == 4 and all(_finite_number(v) for v in box)
-        if container.get('kind') == 'frame' and has_valid_box:
-            computed = list(box)
+        if valid_frame(container):
+            computed = frame_box(container)
             box_cache[item_id] = computed
             return computed
         if _seen is None:
@@ -719,23 +734,28 @@ def solve_container_geometry(fixture):
                     place_child(cid, col_x[c], row_y[r])
                 box_cache.pop(key, None)
         elif container.get('kind') in ('frame', 'group') and has_origin:
-            existing = item_box(key)
+            # Measure first, so that the containers around this one move with it and add no second shift.
+            measured = item_box(key)
+            existing = container['box'] if valid_frame(container) else measured
             if existing is not None:
+                # The loop below adds this shift again.
+                container['origin'] = [existing[0], existing[1]]
                 queue_shift(key, ox - existing[0], oy - existing[1])
 
+    frame_shift = {}
     for container in reversed(order):
         key = container.get('key', '')
-        shift = pending_shift.get(key)
-        if not shift:
-            continue
-        dx, dy = shift
-        if dx == 0 and dy == 0:
-            continue
-        if isinstance(container.get('origin'), list) and len(container['origin']) == 2 and all(_finite_number(v) for v in container['origin']):
-            container['origin'] = [container['origin'][0] + dx, container['origin'][1] + dy]
-        if isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
-            container['box'] = [container['box'][0] + dx, container['box'][1] + dy, container['box'][2], container['box'][3]]
+        dx, dy = pending_shift.get(key, (0, 0))
+        outer_dx, outer_dy = frame_shift.get(key, (0, 0))
+        is_frame = container.get('kind') == 'frame'
+        own_dx, own_dy = (dx - outer_dx, dy - outer_dy) if is_frame else (dx, dy)
+        for field, length in (('origin', 2), ('box', 4)):
+            value = container.get(field)
+            if isinstance(value, list) and len(value) == length and all(_finite_number(v) for v in value):
+                container[field] = [value[0] + own_dx, value[1] + own_dy, *value[2:]]
         for child_id in container.get('children') or ():
+            if child_id in by_container:
+                frame_shift[child_id] = (dx, dy) if is_frame else (outer_dx, outer_dy)
             if child_id in by_layer:
                 row = by_layer[child_id]
                 if _finite_number(row.get('x')) and _finite_number(row.get('y')):
