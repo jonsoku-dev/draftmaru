@@ -120,6 +120,27 @@ class RefactorTests(unittest.TestCase):
         spaced = page(*(layer(f'2:{at}', kind='FRAME', layoutMode='HORIZONTAL', itemSpacing=8, boundVariables={'itemSpacing': {'id': 'V:1'}} if at == 0 else {}) for at in range(3)))
         self.assertEqual(refactor.diagnose(spaced)['variable_promotions'], [])
 
+    def test_cards_that_an_instance_cannot_show_are_not_extracted(self):
+        def cards(change=lambda rows, at: None):
+            nodes = [layer('4:0', kind='FRAME', box=(0, 0, 900, 300), layoutMode='HORIZONTAL')]
+            for at in range(3):
+                x, card, body = at * 220, f'4:{10 + at}', f'4:{20 + at}'
+                rows = {'card': layer(card, '4:0', 'FRAME', (x, 0, 200, 100), fills=[paint()]), 'body': layer(body, card, 'FRAME', (x, 0, 180, 80)),
+                        'label': layer(f'4:{30 + at}', card, 'TEXT', (x, 80, 60, 20), characters=f'Card {at}', fills=[paint()]), 'title': layer(f'4:{40 + at}', body, 'TEXT', (x, 0, 60, 20), characters='Title')}
+                rows.update({f'dot{dot}': layer(f'4:{50 + dot * 10 + at}', card, box=(x, 0, 8, 8)) for dot in range(6)})
+                change(rows, at)
+                nodes += rows.values()
+            return [row['template_node_id'] for row in refactor.diagnose(page(*nodes))['component_extractions'] if row['template_node_id'] == '4:10']
+        self.assertEqual(cards(), ['4:10'])
+        for name, change in (
+                ('nested text', lambda rows, at: rows['title'].update(characters=f'Title {at}')), ('nested visibility', lambda rows, at: rows['title'].update(visible=at != 1)),
+                ('nested size', lambda rows, at: rows['title'].update(width=20 + at * 40)), ('nested fill', lambda rows, at: rows['title'].update(fills=[paint(at / 4)])),
+                ('card fill', lambda rows, at: rows['card'].update(fills=[paint(at / 4)])), ('card radius', lambda rows, at: rows['card'].update(cornerRadius=at * 4)),
+                ('label fill', lambda rows, at: rows['label'].update(fills=[paint(at / 4)])), ('label case', lambda rows, at: rows['label'].update(textCase=('ORIGINAL', 'UPPER', 'LOWER')[at])),
+                ('nested component', lambda rows, at: rows['body'].update(type='INSTANCE', mainComponentId=f'9:{at}')), ('seventh child', lambda rows, at: rows['dot5'].update(fills=[paint(at / 4)]))):
+            with self.subTest(name):
+                self.assertEqual(cards(change), [])
+
     def test_two_labels_with_one_name_get_two_properties(self):
         source = full_page()
         for at in range(3):

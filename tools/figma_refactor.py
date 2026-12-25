@@ -385,6 +385,20 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     return text_style_promotions, effect_style_promotions, grid_style_promotions
 
 
+# An instance can only change the text and the visibility of a direct child. All else must be the same.
+_LOOK_FIELDS = (
+    *_NUMERIC_LAYOUT_FIELDS, 'type', 'fills', 'strokes', 'strokeWeight', 'effects', 'opacity', 'clipsContent', 'explicitVariableModes', 'mainComponentId',
+    'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'layoutMode', 'layoutWrap', 'primaryAxisAlignItems', 'counterAxisAlignItems',
+    'fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration', 'textAlignHorizontal', 'textAlignVertical',
+)
+
+
+def _look(node, children_map, depth=0):
+    fields = _LOOK_FIELDS if depth < 2 else (*_LOOK_FIELDS, 'characters', 'visible', 'textSegments')
+    size = [round(side / 8) for side in (_node_box(node) or (0, 0, 0, 0))[2:]] if depth else None
+    return [size, [node.get(field) for field in fields], [_look(child, children_map, depth + 1) for child in children_map.get(node['id'], [])]]
+
+
 def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_comps):
     pattern_buckets = {}
     for n in nodes:
@@ -398,9 +412,7 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
         box = _node_box(n)
         if not box or box[2] <= 0 or box[3] <= 0:
             continue
-        ch = children_map[n['id']]
-        child_sig = tuple((c.get('type', ''), int(round((_node_box(c) or (0, 0, 0, 0))[2] / 8.0) * 8), int(round((_node_box(c) or (0, 0, 0, 0))[3] / 8.0) * 8)) for c in ch[:6])
-        sig = (n.get('type'), n.get('layoutMode', 'NONE'), int(round(box[2] / 4.0) * 4), int(round(box[3] / 4.0) * 4), len(ch), child_sig)
+        sig = (n.get('type'), n.get('layoutMode', 'NONE'), int(round(box[2] / 4.0) * 4), int(round(box[3] / 4.0) * 4), len(children_map[n['id']]), json.dumps(_look(n, children_map), sort_keys=True))
         pattern_buckets.setdefault(sig, []).append((box[1], box[0], n))
 
     component_extractions = []
