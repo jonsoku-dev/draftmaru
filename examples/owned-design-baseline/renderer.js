@@ -30,7 +30,6 @@ function createChevron(isOpen) {
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', 'M4 6L8 10L12 6');
   path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', isOpen ? '#1d4ed8' : '#334155');
   path.setAttribute('stroke-width', '1.75');
   path.setAttribute('stroke-linecap', 'round');
   path.setAttribute('stroke-linejoin', 'round');
@@ -178,6 +177,7 @@ async function mountBaseline() {
       const refs = itemRefs.get(req.id);
       const isOpen = activeState.expanded_requirement === req.id;
       const stateToken = isOpen ? 'open' : 'closed';
+      refs.chevronPath.setAttribute('stroke', graph.design_tokens[isOpen ? 'ink-accent' : 'ink-secondary']);
       refs.itemEl.setAttribute('data-state', stateToken);
       refs.triggerEl.setAttribute('aria-expanded', String(isOpen));
       refs.triggerEl.setAttribute('data-state', stateToken);
@@ -185,11 +185,9 @@ async function mountBaseline() {
       if (isOpen) {
         refs.panelEl.removeAttribute('hidden');
         refs.chevronGroup.setAttribute('transform', 'rotate(180 8 8)');
-        refs.chevronPath.setAttribute('stroke', '#1d4ed8');
       } else {
         refs.panelEl.setAttribute('hidden', '');
         refs.chevronGroup.removeAttribute('transform');
-        refs.chevronPath.setAttribute('stroke', '#334155');
       }
     }
 

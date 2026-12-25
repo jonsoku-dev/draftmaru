@@ -25,7 +25,7 @@ function visit(name, path, steps, serve = ['examples/regression-program/server/s
         };
         const text = (selector) => evaluate(`${element(selector)}?.textContent`);
         const value = (selector) => evaluate(`${element(selector)}?.value`);
-        await command('Page.navigate', {url: `http://127.0.0.1:${line.match(/(\d+)\/?$/)[1]}${path}`});
+        await command('Page.navigate', {url: `http://127.0.0.1:${line.match(/(\d+)\D*$/)[1]}${path}`});
         await steps({server, command, evaluate, wait, click, type, text, value});
       });
     } finally {
@@ -297,3 +297,11 @@ for (const [query, page] of [['zzz', '#/queue/empty'], ['field', '#/queue']]) {
     assert.deepEqual([await value('#filter-search'), await text('.result-count')], [query, shown]);
   }, WORKSPACE);
 }
+
+visit('The disclosure icon of the design baseline has the colors of the graph', '/index.html', async ({evaluate, wait, click}) => {
+  const colors = "[...document.querySelectorAll('.disclosure-trigger')].map((trigger) => trigger.querySelector('path').getAttribute('stroke'))";
+  const [accent, secondary] = await evaluate("fetch('graph.json').then((response) => response.json()).then(({design_tokens: tokens}) => [tokens['ink-accent'], tokens['ink-secondary']])");
+  await click('.disclosure-trigger');
+  await wait("Boolean(document.querySelector('.disclosure-trigger[data-state=open]'))");
+  assert.deepEqual(await evaluate(colors), [accent, secondary]);
+}, ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', 'examples/owned-design-baseline']);
