@@ -93,7 +93,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       seen.add(prop);
       const raw = String(rootStyle.getPropertyValue(prop) || '').trim();
       if (!raw) return;
-      const hex = oneColor.test(raw) && color(raw);
+      const hex = oneColor(raw) && color(raw);
       if (hex) { out[prop] = { type: 'color', value: hex }; count++; return; }
       const dim = WEB_TOKEN_DIM_RE.exec(raw);
       if (dim) {
@@ -106,18 +106,18 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       for (let i = 0; inlineStyle && i < inlineStyle.length; i++) recordProp(inlineStyle[i]);
     } catch (_) {}
     try {
-      const sheets = document.styleSheets || [];
       // The computed value already follows @media, @supports and the order of layers. The rules only give the names.
-      const readRules = (group, inRoot) => {
+      // Outer rules come first, so that the many variables of a theme layer leave room for those of the page.
+      const groups = Array.from(document.styleSheets || [], sheet => [sheet, false]);
+      for (const [group, inRoot] of groups) {
         let rules;
-        try { rules = group?.cssRules || group?.styleSheet?.cssRules; } catch (_) { return; }
+        try { rules = group?.cssRules || group?.styleSheet?.cssRules; } catch (_) { continue; }
         for (const rule of rules || []) {
           const root = rule.selectorText ? WEB_TOKEN_ROOT_RE.test(rule.selectorText) : inRoot;
           for (let i = 0; root && rule.style && i < rule.style.length; i++) recordProp(rule.style[i]);
-          readRules(rule, root);
+          groups.push([rule, root]);
         }
-      };
-      for (const sheet of sheets) readRules(sheet, false);
+      }
     } catch (_) {}
     return out;
   }
@@ -217,7 +217,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     parts.push(value.slice(start).trim());return parts;
   }
-  const oneColor=/^(?:[a-z-]+\((?:[^()]|\([^()]*\))*\)|[#\w]+)$/i;
+  // One name, hex value or function. The brackets inside the function go first, however deep they are.
+  function oneColor(value) {
+    for(let last;last!==value;){last=value;value=value.replace(/(\([^()]*)\([^()]*\)/g,'$1');}
+    return /^(?:[a-z-]+\([^()]*\)|[#\w]+)$/i.test(value);
+  }
   // Without bounds only an angle and percentages are known; side names, corners and pixels need the size of the box.
   function linearGradient(value, bounds=null) {
     const list=/^linear-gradient\((.*)\)$/.exec(value);if(!list)return null;
@@ -234,7 +238,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const stops=[];
     for(const part of parts){
       const row=/^(.*?)(?:\s+(-?[\d.]+)(%|px))?$/.exec(part);if(!row||row[3]==='px'&&!length)return null;
-      const parsed=oneColor.test(row[1].trim())&&color(row[1].trim(),true);if(!parsed)return null;
+      const parsed=oneColor(row[1].trim())&&color(row[1].trim(),true);if(!parsed)return null;
       stops.push({position:row[2]===undefined?null:Number(row[2])/(row[3]==='px'?length:100),color:parsed});
     }
     if(stops.length<2||stops.length>16)return null;

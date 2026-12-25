@@ -601,6 +601,17 @@ test('variables count in every kind of rule, and a shadow is no color', async t 
     '--nested': { type: 'color', value: '#0000ff' }, '--wide': { type: 'color', value: '#00ff00' }, '--mix': { type: 'color', value: '#ff0000' } });
 });
 
+test('a large theme layer leaves room for the variables of the page, and a color may hold calculations', async t => {
+  const theme = Array.from({ length: 139 }, (_, i) => `--theme-${i}:#0000ff`).join(';');
+  const html = `<!doctype html><title>Theme</title><style>@layer theme{:root,:host{${theme}}} :root{--brand:#ff0000;--radius:8px;--h:200;
+    --soft:color-mix(in srgb, hsl(calc(var(--h)) 50% 50%) 20%, white);--deep:color-mix(in srgb, hsl(calc((var(--h) - 20) + 20) 50% 50%) 20%, white);--shadow:hsl(calc((1 + 2) * 1) 0% 0%) 0 1px 3px}</style>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-theme' });
+  if (!observed) return;
+  const tokens = plain(observed.capture.web_tokens), soft = { type: 'color', value: '#d9eaf2' };
+  assert.equal(Object.keys(tokens).length, 128);
+  assert.deepEqual([tokens['--brand'], tokens['--radius'], tokens['--soft'], tokens['--deep'], tokens['--shadow']], [{ type: 'color', value: '#ff0000' }, { type: 'dimension', value: 8 }, soft, soft, undefined]);
+});
+
 test('embedded files, audio players and image buttons keep their place', async t => {
   const picture = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/%3E";
   const html = `<!doctype html><title>Embeds</title><embed src="data:application/pdf,x" type="application/pdf" width="300" height="100">
