@@ -1086,6 +1086,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const behind=hostBehind(style,s,context);
       if(behind)({item:{path},context}=behind);
       currentStack=stackKey(style,s,context).key;
+      // One pixel or less is text for screen readers.
+      if(b.width>1&&b.height>1&&intersects({...b,x:b.x+turn.e,y:b.y+turn.f}))nameEffects(style,text,text);
       if(turn.is2D&&!turn.isIdentity&&(turn.b||turn.c||turn.a!==1||turn.d!==1)||cssTriangle(style,b)){
         pushTurnedBox(itemId,path,picture?{backgroundImage:style.content,backgroundSize:'100% 100%',opacity:style.opacity}:style,b.x,b.y,b.width,b.height,matrix,origin,!!text.trim());return;
       }
@@ -1434,6 +1436,26 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   function omitSvg(id, path, b, reason) {
     limitations.add('complex SVG');omitBox(id,path,b,reason,'svg');
   }
+  const hasLine=(s, name)=>!['none','hidden',undefined].includes(s[name+'Style'])&&numeric(s[name+'Width'])>0;
+  // The effects that the import leaves out. `own` is the text that the box itself writes, `all` also that of the boxes inside.
+  function nameEffects(s, own, all) {
+    const on=key=>!['none','normal','',undefined].includes(s[key]), lines=(s.textDecorationLine||'').split(' ');
+    if(on('backdropFilter'))limitations.add('CSS backdrop filter');
+    if(on('mixBlendMode'))limitations.add('CSS blend mode');
+    if(on('clipPath')&&!/^inset\(0(?:px|%)?\)$/.test(s.clipPath))limitations.add('CSS clip-path');
+    if(hasLine(s,'outline')&&color(s.outlineColor))limitations.add('CSS outline');
+    if(on('borderImageSource')&&['Top','Right','Bottom','Left'].some(side=>hasLine(s,'border'+side)))limitations.add('CSS border image');
+    if(own.trim()){
+      if(textShadow(s))limitations.add('CSS text shadow');
+      if(numeric(s.webkitTextStrokeWidth)>0&&color(s.webkitTextStrokeColor))limitations.add('CSS text stroke');
+      if(on('fontVariantCaps')&&/\p{L}/u.test(own))limitations.add('CSS small caps');
+      if(on('textEmphasisStyle')&&color(s.textEmphasisColor))limitations.add('CSS text emphasis');
+    }
+    if(all.trim()&&color(s.textDecorationColor)){
+      if(lines.includes('overline'))limitations.add('CSS overline');
+      if(on('textDecorationStyle')&&s.textDecorationStyle!=='solid'&&['underline','line-through'].some(line=>lines.includes(line)))limitations.add('CSS underline style');
+    }
+  }
   let serial=0;
   function visit(el, path, context = FLOW, parentStyle = null, exits = {}) {
     const tag=el.tagName.toLowerCase();
@@ -1489,20 +1511,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     if(visible){
       findCoveredSides(el,s);
-      if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
-      if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
-      if(s.clipPath&&!/^(?:none|inset\(0(?:px|%)?\))$/.test(s.clipPath))limitations.add('CSS clip-path');
+      nameEffects(s,[...(el.childNodes||[])].map(node=>node.nodeType===3?node.textContent:'').join(''),el.textContent);
       if(el.textContent.trim()&&(s.textOverflow==='ellipsis'&&s.overflowX!=='visible'&&el.scrollWidth>el.clientWidth
         ||Number(s.webkitLineClamp)>0&&el.scrollHeight>el.clientHeight))limitations.add('text cut off with an ellipsis');
-      const line=(name,side='')=>!['none','hidden',undefined].includes(s[name+side+'Style'])&&numeric(s[name+side+'Width'])>0;
-      if(legend?.width>1&&line('border','Top')&&color(s.borderTopColor))limitations.add('line behind a legend');
-      if(line('outline')&&color(s.outlineColor))limitations.add('CSS outline');
-      if(line('columnRule')&&color(s.columnRuleColor)&&(s.columnCount!=='auto'||s.columnWidth!=='auto'))limitations.add('CSS column rule');
-      if(s.borderImageSource&&s.borderImageSource!=='none'&&['Top','Right','Bottom','Left'].some(side=>line('border',side)))limitations.add('CSS border image');
-      if([...(el.childNodes||[])].some(node=>node.nodeType===3&&node.textContent.trim())){
-        if(textShadow(s))limitations.add('CSS text shadow');
-        if(numeric(s.webkitTextStrokeWidth)>0&&color(s.webkitTextStrokeColor))limitations.add('CSS text stroke');
-      }
+      if(legend?.width>1&&hasLine(s,'borderTop')&&color(s.borderTopColor))limitations.add('line behind a legend');
+      if(hasLine(s,'columnRule')&&color(s.columnRuleColor)&&(s.columnCount!=='auto'||s.columnWidth!=='auto'))limitations.add('CSS column rule');
       if(s.display!=='inline'&&el.textContent.trim()&&['::first-letter','::first-line'].some(part=>{
         const look=getComputedStyle(el,part), own=s.unscaled||s;return ['fontSize','color','fontWeight','fontFamily','fontStyle'].some(key=>look?.[key]!==own[key]);
       }))limitations.add('CSS first letter or line style');

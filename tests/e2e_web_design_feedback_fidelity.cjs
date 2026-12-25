@@ -919,6 +919,19 @@ test('each effect that the import drops is named', async t => {
   }
 });
 
+test('effects on ::before and text styles without a form in Figma are named', async t => {
+  const box = 'content:"";display:block;width:40px;height:40px;background:#3366cc;', pseudo = css => `<style>p::before{${css}}</style><p></p>`;
+  for (const [html, limitations] of [[pseudo(box + 'clip-path:circle(40%)'), ['CSS clip-path']], [pseudo(box + 'mix-blend-mode:multiply;outline:2px solid red'), ['CSS blend mode', 'CSS outline']],
+    [pseudo(box + 'clip-path:circle(40%);transform:rotate(45deg)'), ['CSS clip-path']], [pseudo('content:"Glow";text-shadow:0 0 6px red;-webkit-text-stroke:1px red;font-variant:small-caps'), ['CSS small caps', 'CSS text shadow', 'CSS text stroke']],
+    ['<p style="font-variant:small-caps">Small <b>1</b></p>', ['CSS small caps']], ['<p style="text-decoration:overline"><b>over</b></p>', ['CSS overline']], ['<p style="text-decoration:underline wavy red">wavy</p>', ['CSS underline style']],
+    ['<p style="text-emphasis:dot">marked</p>', ['CSS text emphasis']],
+    [pseudo('content:"Read aloud";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'), []], [pseudo(box) + '<u>under</u> <s>through</s><p style="text-decoration:overline wavy"></p><p style="text-decoration:wavy underline transparent">Clear</p>', []]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Looks</title>' + html), { screenId: 'WEB-looks' });
+    if (!observed) return;
+    assert.deepEqual(plain(observed.capture.limitations), limitations, html);
+  }
+});
+
 test('arrowheads of SVG lines are named when the page draws them', async t => {
   const marker = '<defs><marker id="tip" markerWidth="10" markerHeight="10" refX="5" refY="5"><path d="M0 0L10 5L0 10z"/></marker></defs>';
   for (const [shape, named] of [['<path d="M0 10L80 10" marker-end="url(#tip)"/>', true], ['<g style="marker-start:url(#tip)"><line x1="0" y1="10" x2="80" y2="10"/></g>', true],
