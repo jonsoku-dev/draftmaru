@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 
+STOP_SIGNALS = [getattr(signal, name) for name in ('SIGINT', 'SIGTERM', 'SIGHUP') if hasattr(signal, name)]  # Windows has no SIGHUP.
+STOP_SECONDS = 20  # Longer than run_tests.py needs to end its files.
+
 
 @contextmanager
 def private_test_config():
@@ -17,7 +20,30 @@ def private_test_config():
 
 
 def terminate(signum, _frame):
+    for number in STOP_SIGNALS:
+        signal.signal(number, lambda *_: None)  # A second signal must not interrupt the cleanup. A new process would inherit SIG_IGN.
     raise SystemExit(128 + signum)
+
+
+def clean_up_when_stopped():
+    for number in STOP_SIGNALS:
+        if signal.getsignal(number) != signal.SIG_IGN:  # As nohup sets it.
+            signal.signal(number, terminate)
+
+
+def run(command, **options):
+    """subprocess.run that lets the command end its own processes and remove its folders when this process is stopped."""
+    with subprocess.Popen(command, **options) as process:
+        try:
+            output = process.communicate()[0]
+        except BaseException:
+            process.terminate()
+            try:
+                process.communicate(timeout=STOP_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+    return subprocess.CompletedProcess(command, process.returncode, output)
 
 
 def warn_without_hooks():
@@ -60,5 +86,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    signal.signal(signal.SIGTERM, terminate)
+    clean_up_when_stopped()
     raise SystemExit(main(sys.argv[1:]))

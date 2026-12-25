@@ -1,12 +1,17 @@
 """The pre-push hook lets only commits through whose committed content passed every check."""
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import importlib.util
 import io
+import os
 from pathlib import Path
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -138,6 +143,62 @@ class PushTest(unittest.TestCase):
         self.assertEqual(len(runs), 1)
         self.assertEqual(folders[0], folders[1])
         self.assertTrue((folders[0] / 'tool').is_file())
+
+
+class StopTest(unittest.TestCase):
+    def test_a_step_shows_its_output_and_a_step_that_ignores_the_stop_is_killed(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertTrue(check.run('good', (sys.executable, '-c', 'print("text")'), ROOT, show=True))
+            self.assertFalse(check.run('bad', (sys.executable, '-c', 'raise SystemExit("reason")'), ROOT))
+        self.assertRegex(output.getvalue(), r'passed good .*\ntext\n\n===== FAILED bad\nreason')
+
+        def interrupted(process, timeout=None):
+            if timeout:
+                raise subprocess.TimeoutExpired('step', timeout)
+            process.stdout.readline()  # It ignores the signal from here on.
+            raise KeyboardInterrupt
+        step = 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print("ready", flush=True); time.sleep(60)'
+        with mock.patch.object(subprocess.Popen, 'communicate', autospec=True, side_effect=interrupted) as communicate, self.assertRaises(KeyboardInterrupt):
+            check.run('stubborn', (sys.executable, '-c', step), ROOT)
+        self.assertEqual(communicate.call_args.args[0].wait(10), -signal.SIGKILL)
+
+    @unittest.skipUnless(importlib.util.find_spec('coverage'), 'requirements-coverage.txt is not installed')
+    def test_a_check_that_is_stopped_ends_its_tests_and_removes_its_folders(self):
+        for number, group in ((signal.SIGTERM, False), (signal.SIGHUP, True), (signal.SIGINT, True)):  # A closed terminal and Ctrl+C reach the group.
+            with self.subTest(signal=number.name), tempfile.TemporaryDirectory() as folder:
+                self.stop(Path(folder).resolve(), number, os.killpg if group else os.kill)
+
+    def stop(self, folder, number, send):
+        root, temporary, started = folder / 'copy', folder / 'temporary', folder / 'started'
+        for path in (root / 'tests', root / 'tools', temporary):
+            path.mkdir(parents=True)
+        for name in ('coverage_check.py', 'host_versions.py', 'js_coverage.cjs', 'publish_guard.py', 'run_tests.py', 'test_env.py'):
+            shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
+        subprocess.run(['git', 'init', '-q', str(root)], check=True)
+        (root / 'tests/test_long.py').write_text('import os, time, unittest\n\n\nclass Case(unittest.TestCase):\n    def test_it(self):\n'
+                                                 f'        with open({str(started)!r}, "w") as file:\n            file.write(str(os.getpid()))\n        time.sleep(60)\n')
+        code = ('import check, sys; check.test_env.clean_up_when_stopped(); '
+                f'check.run("tests", (sys.executable, "-B", "tools/coverage_check.py"), {str(root)!r})')
+        process = subprocess.Popen([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   env={**os.environ, 'TMPDIR': str(temporary)})
+        try:
+            end = time.monotonic() + 60
+            while not (started.is_file() and started.read_text()):
+                self.assertLess(time.monotonic(), end, 'The test did not start')
+                time.sleep(0.05)
+            send(process.pid, number)
+            process.wait(30)
+            self.assertEqual(list(temporary.iterdir()), [])
+            for pid, check_gone in ((process.pid, os.killpg), (int(started.read_text()), os.kill)):
+                with self.assertRaises(ProcessLookupError):
+                    check_gone(pid, 0)
+        finally:
+            for pid in (process.pid, int(started.read_text() or 0) if started.is_file() else 0):
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    if pid:
+                        os.killpg(os.getpgid(pid), signal.SIGKILL)
+            process.wait()
 
 
 if __name__ == '__main__':

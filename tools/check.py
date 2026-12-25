@@ -22,7 +22,6 @@ from pathlib import Path
 import secrets
 import platform
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -30,6 +29,7 @@ import time
 
 from local_endpoint import BIND_HOST
 from private_io import locked_update
+import test_env
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'draftmaru/check'
@@ -47,8 +47,8 @@ def git(*args, check=True):
 def run(name, command, cwd, env=None, show=False):
     """Run one step. Its output is printed when it fails, or when SHOW asks for it."""
     start = time.monotonic()
-    done = subprocess.run([str(part) for part in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    done = test_env.run([str(part) for part in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
     if done.returncode:
         print(f'\n===== FAILED {name}\n{done.stdout.rstrip()}', flush=True)
     else:
@@ -224,10 +224,6 @@ def check_push(lines):
     return True
 
 
-def stop(signum, _frame):
-    raise SystemExit(128 + signum)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('commit', nargs='?', default='HEAD')
@@ -248,6 +244,5 @@ def main(argv=None):
 
 if __name__ == '__main__':
     # A closed terminal must not leave the temporary copy and the database behind.
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGHUP, stop)
+    test_env.clean_up_when_stopped()
     raise SystemExit(main())

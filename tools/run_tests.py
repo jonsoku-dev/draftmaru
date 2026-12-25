@@ -18,6 +18,8 @@ import sys
 import threading
 import time
 
+import test_env
+
 ROOT = Path(__file__).resolve().parents[1]
 FILE_SECONDS = 300
 STOP_SECONDS = 10
@@ -69,7 +71,7 @@ def run_files(root, paths, workers, no_skips=False):
                 if code:
                     failed.append(name)
                     print(f'\n===== FAILED {name}\n{output.rstrip()}', flush=True)
-        except BaseException:  # Ctrl+C: start nothing more and end what runs.
+        except BaseException:  # Ctrl+C or a signal: start nothing more and end what runs.
             stopped.set()
             pool.shutdown(wait=False, cancel_futures=True)
             raise
@@ -103,4 +105,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    test_env.clean_up_when_stopped()
     raise SystemExit(main())

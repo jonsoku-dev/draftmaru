@@ -20,6 +20,8 @@ import subprocess
 import sys
 import tempfile
 
+import test_env
+
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = 'tools/coverage-baseline.json'
 PYTHON = ('tools', 'skills', 'library/figma-recipes')
@@ -63,7 +65,7 @@ def measure(root, out):
     # One after the other: each run uses all processors, and the browser tests have short time limits.
     for kind in ([], ['--e2e']):
         command = [sys.executable, '-B', '-m', 'coverage', 'run', f'--rcfile={rc}', str(root / 'tools/run_tests.py'), *kind]
-        passed = subprocess.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL).returncode == 0 and passed
+        passed = test_env.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL).returncode == 0 and passed
     for command in (['combine', '-q'], ['json', '-q', '-o', str(out / 'python.json')]):
         subprocess.run([sys.executable, '-B', '-m', 'coverage', command[0], f'--rcfile={rc}', *command[1:]], cwd=root, check=True)
     files = {name: {'lines': file['summary']['num_statements'], 'missing': file['missing_lines']}
@@ -110,4 +112,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    test_env.clean_up_when_stopped()
     raise SystemExit(main())
