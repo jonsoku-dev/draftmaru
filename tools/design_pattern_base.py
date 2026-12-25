@@ -113,8 +113,9 @@ class Screen:
         return self.kit.use('avatar', {'Initials': initials}, Size=size)
 
     def segments(self, names, chosen=0, **props):
-        if self.phone and sum(max(56, self.kit.wide(name, 'label/md') + 24) + 2 for name in names) > self.width - 80:
-            return self.kit.use('select', {'Value': names[chosen], 'Show label': False, 'Show helper': False}, name_as='View', w='fill', Filled='On')
+        # The segmented control has four labels.
+        if len(names) > 4 or self.phone and sum(max(56, self.kit.wide(name, 'label/md') + 24) + 2 for name in names) > self.width - 80:
+            return self.kit.use('select', {'Value': names[chosen], 'Show label': False, 'Show helper': False}, name_as='View', w='fill' if self.phone else 240, Filled='On')
         values = {f'Label {at + 1}': name for at, name in enumerate(names)}
         return self.kit.use('segmented', {**values, 'Show item 3': len(names) > 2, 'Show item 4': len(names) > 3}, name_as='View', Size=self.kit.size, Selected=SPOTS[chosen], **props)
 

@@ -182,6 +182,16 @@ class PatternTest(unittest.TestCase):
                     document = patterns.build('dashboard', variant='plan', width=width, content={'dashboard': {'kilns': (kilns * 2)[:count], 'days': week}})
                     self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
 
+    def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
+        ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
+        documents = [patterns.build('dashboard', width=width, content={'dashboard': {'ranges': ranges}}) for width in patterns.WIDTHS]
+        documents += [patterns.build('pricing', width=width, content={'pricing': {'period': periods}}) for width in patterns.WIDTHS]
+        for done in run_twice(documents):
+            self.assertEqual((done['status'], done['failed'], done['mismatches']), ('applied', None, []))
+        for variant in patterns.PATTERNS['checkout']['variants']:
+            with self.assertRaisesRegex(ValueError, '^checkout.steps takes at most 4 steps$'):
+                patterns.build('checkout', variant=variant, content={'checkout': {'steps': ['Cart', 'Delivery', 'Payment', 'Review', 'Done']}})
+
     def test_empty_lists_and_sections_choose_the_parts_of_a_page(self):
         def parts(name, content):
             screen = next(op for op in patterns.build(name, content=content)['ops'] if op.get('as', '').startswith('screen/'))

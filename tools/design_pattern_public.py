@@ -446,6 +446,8 @@ def _delivery(s, title='heading/sm', wrong=False):
 
 def _steps(s, room=None):
     names = s.t['checkout']['steps']
+    if len(names) > 4:
+        raise ValueError('checkout.steps takes at most 4 steps')
     # 24 for the number, 8 before the label, 40 for the line to the next one.
     whole = sum(s.kit.wide(name, 'body/md-strong') + 32 for name in names) + 40 * (len(names) - 1)
     return s.kit.use('steps', {**{f'Step {at + 1}': name for at, name in enumerate(names)}, 'Show step 3': len(names) > 2, 'Show step 4': len(names) > 3, 'Show other labels': whole <= (room or s.width - 2 * s.side)}, name_as='Steps', Current='First')
