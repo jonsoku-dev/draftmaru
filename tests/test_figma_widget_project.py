@@ -1,6 +1,7 @@
 """Widget scaffolding and compilation are separate from native acceptance."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import errno
 import json
 import os
 from pathlib import Path
@@ -75,6 +76,12 @@ class WidgetProjectTests(unittest.TestCase):
         self.assertEqual((self.project / 'vendor/LICENSE-draftmaru.txt').read_bytes(), (ROOT / 'LICENSE').read_bytes())
         self.assertIn('useSyncedState<number>', (self.project / 'src/code.tsx').read_text())
         self.assertIn('AutoLayout', (self.project / 'src/code.tsx').read_text())
+
+    def test_a_full_disk_does_not_block_the_next_try(self):
+        with patch.object(widget.shutil, 'copyfile', side_effect=OSError(errno.ENOSPC, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            widget.initialize(self.project)
+        self.assertFalse(self.project.exists())
+        widget.initialize(self.project)
 
     def test_id_existing_directory_and_symlinks(self):
         with self.assertRaisesRegex(ValueError, 'numeric widget ID'):

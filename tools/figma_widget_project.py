@@ -14,6 +14,7 @@ import shutil
 import subprocess
 
 import figma_api_inventory as plugin_api
+import private_io
 from figma_sdk_project import OWN_LICENSE, ROOT, TYPESCRIPT, encoded, safe_path
 import private_io
 

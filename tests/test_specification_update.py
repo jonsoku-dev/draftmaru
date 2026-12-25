@@ -117,7 +117,11 @@ class SpecificationUpdate(unittest.TestCase):
         actual['nodes'][1]['annotations'].append(archived)
         with self.assertRaises(ValueError):api.plan(self.path,actual,[self.note+'=full.deliver'])
     def test_export_and_flat_general_tree_normalization(self):
-        out=Path(self.temp.name)/'export';api.export(self.path,out)
+        out=Path(self.temp.name)/'export'
+        with patch.object(api, 'render_screen_spec', side_effect=OSError('No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            api.export(self.path, out)
+        self.assertFalse(out.exists())
+        api.export(self.path,out)
         self.assertTrue((out/'screen-spec.md').exists())
         raw=self.raw;page=copy.deepcopy(raw['nodes'][0]);page['children']=copy.deepcopy(raw['nodes'][1:3]);page['children'][1]['children']=copy.deepcopy(raw['nodes'][3:]);page['declared_metadata']={'source_sha256':'b'*64}
         for node in [*page['children'],*page['children'][1]['children']]:

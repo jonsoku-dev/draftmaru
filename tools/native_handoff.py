@@ -1083,8 +1083,10 @@ def main():
                 pack = {'format_version': 'draftmaru-offline-handoff-v1', 'provenance': provenance, 'report': report}
                 (output / 'handoff.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n')
                 (output / 'handoff.html').write_text(offline_html(pack), encoding='utf-8')
+    except FileExistsError as exc:
+        parser.exit(2, f'new output directory required: {exc}\n')
     except OSError as exc:
-        parser.exit(2, 'new output directory required: ' + str(exc) + '\n')
+        parser.exit(2, f'output not written: {exc}\n')
     return 0 if report['passed'] else 1
 
 

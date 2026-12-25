@@ -180,7 +180,7 @@ def new_folder(path, *, parents: bool = False, mode: int = 0o777):
     path = Path(path)
     path.mkdir(mode=mode, parents=parents)
     try:
-        yield
+        yield path
     except BaseException:
         shutil.rmtree(path, ignore_errors=True)
         raise

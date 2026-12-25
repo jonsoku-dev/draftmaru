@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import errno
 import json
 import os
 from pathlib import Path
@@ -68,6 +69,12 @@ class SDKProjectTest(unittest.TestCase):
         self.assertIn('Figma, Inc.', (self.project / 'vendor/LICENSE').read_text())
         self.assertEqual((self.project / 'vendor/LICENSE-draftmaru.txt').read_bytes(), (ROOT / 'LICENSE').read_bytes())
         self.assertEqual(json.loads((self.project / 'package.json').read_text())['devDependencies'], {'typescript': '7.1.2'})
+
+    def test_a_full_disk_does_not_block_the_next_try(self):
+        with patch.object(sdk.shutil, 'copyfile', side_effect=OSError(errno.ENOSPC, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            sdk.initialize(self.project, 'figma')
+        self.assertFalse(self.project.exists())
+        sdk.initialize(self.project, 'figma')
 
     def test_existing_path_and_symlink_are_preserved(self):
         self.project.mkdir()

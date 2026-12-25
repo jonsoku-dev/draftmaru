@@ -1,13 +1,17 @@
 """Local fixtures test evidence validation, not live Figma provenance."""
+from contextlib import redirect_stderr
 import copy
+import errno
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -551,6 +555,18 @@ class NativeHandoffTest(unittest.TestCase):
             root = Path(tmp)
             (root / 'readback.json').write_text(json.dumps(data))
             (root / 'contract.json').write_text(json.dumps(expected))
+            write = Path.write_text
+
+            def full(path, *text, **options):
+                if path.name == 'screen-spec.md':
+                    raise OSError(errno.ENOSPC, 'No space left on device')
+                return write(path, *text, **options)
+            args = ['native_handoff.py', '--readback', str(root / 'readback.json'), '--contract', str(root / 'contract.json'), '--page-id', '1:1', '--out', str(root / 'out')]
+            with patch.object(Path, 'write_text', full), patch.object(sys, 'argv', args), redirect_stderr(io.StringIO()) as said, self.assertRaises(SystemExit) as stopped:
+                handoff.main()
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn('No space left on device', said.getvalue())
+            self.assertFalse((root / 'out').exists())
             args = [sys.executable, str(ROOT / 'tools/native_handoff.py'), '--readback', str(root / 'readback.json'),
                     '--contract', str(root / 'contract.json'), '--page-id', '1:1', '--out', str(root / 'out')]
             result = subprocess.run(args, capture_output=True, text=True)
