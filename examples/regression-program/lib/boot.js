@@ -97,7 +97,7 @@
     window.addEventListener('popstate', function (event) {
       if (!event.state) return;
       // Back changes what is shown, not the orders, drafts and other data that were stored since.
-      state = rules.withPath(state, appPath(location.pathname), { list: event.state.list });
+      state = rules.withPath(state, appPath(location.pathname), { list: event.state.list, notice: null, dialog: null, focus: null });
       draw(state);
     });
     document.getElementById('app').addEventListener('click', async function (event) {

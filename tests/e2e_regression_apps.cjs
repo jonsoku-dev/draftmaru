@@ -180,6 +180,15 @@ for (const [path, message] of [
   });
 }
 
+visit("The browser's Back removes the message of the last action", '/morrow/search', async ({evaluate, wait, click}) => {
+  await click('#primary-action');
+  await click('#save-product');
+  await wait("Boolean(document.querySelector('#notice'))");
+  await evaluate('history.go(-2)');
+  await wait("location.pathname === '/morrow/search' && Boolean(document.querySelector('#list-filter'))");
+  assert.equal(await evaluate("Boolean(document.querySelector('#notice'))"), false);
+});
+
 visit('The home page shows every product after a search', '/morrow/search', async ({evaluate, wait, click, type, text}) => {
   await type('#list-filter', '오크');
   await wait("!document.querySelector('#data-table').textContent.includes('리넨 냅킨')");
