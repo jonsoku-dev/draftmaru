@@ -573,6 +573,21 @@ class MatrixRunTests(unittest.TestCase):
         self.assertEqual(night, {'emulator-5554': 'no', 'emulator-5556': 'no'})
 
 
+    def test_the_first_step_finds_its_target_on_the_screen(self):
+        def tap(target, app={'package': 'com.example.shop'}):
+            command = _Command(self.PNG, replies={'exec-out uiautomator dump /dev/tty': HIERARCHY})
+            _run(_manifest(targets=[{'platform': 'android', 'app': app}], steps=[{'action': 'tap', 'target': target}]),
+                 lambda row: device_farm.AndroidPersistentDriver(row, runner=command))
+            return [call for call in command.calls if 'input' in call]
+        self.assertEqual(tap({'id': 'pay'}), [['shell', 'input', 'tap', '50', '30']])
+        for target, app in (({'id': 'refund'}, {'package': 'com.example.shop'}), ({'id': 'refund'}, {})):
+            with self.subTest(app=app), self.assertRaisesRegex(ValueError, "not found: {'id': 'refund'}"):
+                tap(target, app)
+        web = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        with self.assertRaisesRegex(ValueError, "not found: {'id': 'refund'}"):
+            web.perform('tap', {'target': {'id': 'refund'}}, None)
+
+
 class CommandDriverTests(unittest.TestCase):
     PNG = _make_png()
 

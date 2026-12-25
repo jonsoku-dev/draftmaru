@@ -54,6 +54,7 @@ ALLOWED_ACTIONS = (
     'trigger_keyboard',
     'capture',
 )
+TARGET_ACTIONS = ('tap', 'long_press', 'input_text')
 _SNAPSHOT_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 _ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 _LOCALE_RE = re.compile(r'[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*')
@@ -388,7 +389,8 @@ class AndroidPersistentDriver(BaseDeviceDriver):
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         payload = {k: v for k, v in step.items() if k != 'checks'}
-        if action in ('tap', 'long_press', 'input_text') and 'target' in step and current_nodes is not None:
+        # Without a tree an agent looks for the target itself.
+        if action in TARGET_ACTIONS and 'target' in step and (current_nodes is not None or not (self.agent_port or step.get('coords'))):
             node = native_app_tree.find_target_node(current_nodes, step['target'])
             x, y = _extract_node_coords(node, step.get('coords'))
             payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
@@ -536,7 +538,7 @@ class IosPersistentDriver(BaseDeviceDriver):
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         payload = {k: v for k, v in step.items() if k != 'checks'}
-        if action in ('tap', 'long_press', 'input_text') and 'target' in step and current_nodes is not None:
+        if action in TARGET_ACTIONS and 'target' in step and current_nodes is not None:
             node = native_app_tree.find_target_node(current_nodes, step['target'])
             x, y = _extract_node_coords(node, step.get('coords'))
             payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
@@ -762,7 +764,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
             return self._cdp_call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': scheme}]})
         if action in ('tap', 'long_press') or (action == 'input_text' and (step.get('coords') or 'target' in step)):
             x, y = step.get('coords') or (0, 0)
-            if 'target' in step and current_nodes is not None:
+            if 'target' in step and (current_nodes is not None or not step.get('coords')):
                 node = native_app_tree.find_target_node(current_nodes, step['target'])
                 density = self.target.get('density') or 1.0
                 x, y = (value / density for value in _extract_node_coords(node))
@@ -850,6 +852,15 @@ def _physical_device(target: dict) -> tuple:
     return target['platform'], target['agent_port'] or target['serial'] or target['udid'] or target['device']
 
 
+def _read_tree(observation: dict, target: dict) -> tuple[str, list[dict] | None]:
+    return framework_adapters.normalize_tree(
+        observation.get('nodes'),
+        platform=target['platform'],
+        framework=target.get('framework'),
+        density=target.get('density', 1.0),
+    )
+
+
 def _execute_single_run(
     workspace: Path | None,
     run_entry: dict,
@@ -868,17 +879,13 @@ def _execute_single_run(
     try:
         driver.apply_axis(axis)
         for index, step in enumerate(steps):
+            if current_nodes is None and step['action'] in TARGET_ACTIONS and 'target' in step:
+                _, current_nodes = _read_tree(driver.observe(), target)
             action_meta = driver.perform(step['action'], step, current_nodes)
             if step['wait_sec'] > 0:
                 time.sleep(step['wait_sec'])
             obs = driver.observe()
-            raw_nodes = obs.get('nodes')
-            detected_framework, normalized_nodes = framework_adapters.normalize_tree(
-                raw_nodes,
-                platform=target['platform'],
-                framework=target.get('framework'),
-                density=target.get('density', 1.0),
-            )
+            detected_framework, normalized_nodes = _read_tree(obs, target)
             current_nodes = normalized_nodes
             eval_step = {
                 **step,

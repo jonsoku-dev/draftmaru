@@ -217,21 +217,23 @@ def _matches_selector(node: dict, selector: dict) -> bool:
     return True
 
 
-def find_target_node(nodes: list[dict], selector: dict) -> dict:
+def find_target_node(nodes: list[dict] | None, selector: dict) -> dict:
     """Resolve one visible target node matching ``selector``."""
     if not isinstance(selector, dict) or not any(
             key in selector for key in ('id', 'text', 'label', 'text_contains')):
         raise ValueError('Target selector requires at least one matching key')
+    if nodes is None:
+        raise ValueError(f'Target element not found: {selector}. The device gave no view tree.')
     matches = [node for node in nodes if node.get('visible', True) and _matches_selector(node, selector)]
     if 'occurrence' in selector:
         occurrence = selector['occurrence']
         if type(occurrence) is not int or occurrence < 0:
             raise ValueError('Selector occurrence must be a non-negative integer')
         if occurrence >= len(matches):
-            raise ValueError('Target element not found')
+            raise ValueError(f'Target element not found: {selector}')
         return matches[occurrence]
     if not matches:
-        raise ValueError('Target element not found')
+        raise ValueError(f'Target element not found: {selector}')
     if len(matches) > 1:
         raise ValueError('Ambiguous target selector')
     return matches[0]
