@@ -321,46 +321,12 @@ def layout_errors(authored):
 def _native_shadow_findings(node, authored, layer):
     if "shadows" not in authored:
         return []
-    shadows = authored["shadows"]
-    effects = node.get("effects")
-    message = "Read and restore declared native DROP_SHADOW effects in authored order, including geometry, visibility and RGBA color."
-    finding = {"code": "shadow-drift", "layer": layer, "message": message}
-    if not isinstance(effects, list) or len(effects) != len(shadows):
-        return [finding]
-    for effect, shadow in zip(effects, shadows):
-        if not isinstance(effect, dict):
-            return [finding]
-        if (
-            effect.get("type") != "DROP_SHADOW"
-            or effect.get("visible") is not True
-            or effect.get("blendMode") != "NORMAL"
-            or effect.get("showShadowBehindNode") is not True
-        ):
-            return [finding]
-        offset = effect.get("offset")
-        color = effect.get("color")
-        if not isinstance(offset, dict) or not isinstance(color, dict):
-            return [finding]
-        geometry = (
-            (offset.get("x"), shadow["x"]),
-            (offset.get("y"), shadow["y"]),
-            (effect.get("radius"), shadow["blur"]),
-            (effect.get("spread"), shadow["spread"]),
-        )
-        rgba = {
-            channel: int(shadow["color"][start : start + 2], 16) / 255
-            for channel, start in (("r", 1), ("g", 3), ("b", 5))
-        }
-        rgba["a"] = shadow["opacity"]
-        if any(
-            not _finite(actual) or abs(actual - expected) > 0.001 for actual, expected in geometry
-        ):
-            return [finding]
-        if any(
-            not _finite(color.get(channel)) or abs(color[channel] - expected) > 0.0001
-            for channel, expected in rgba.items()
-        ):
-            return [finding]
+    specs = [{"type": "DROP_SHADOW", "offset": {"x": shadow["x"], "y": shadow["y"]}, "radius": shadow["blur"],
+              "spread": shadow["spread"], "color": shadow["color"], "opacity": shadow["opacity"]} for shadow in authored["shadows"]]
+    # A readback of authored shadows names every field; only general effects may leave out a default.
+    if (_native_effect_findings(node, {"effects": specs}, layer)
+            or any(not {"visible", "blendMode", "showShadowBehindNode"} <= set(effect) or not _finite(effect.get("spread")) for effect in node["effects"])):
+        return [{"code": "shadow-drift", "layer": layer, "message": "Read and restore declared native DROP_SHADOW effects in authored order, including geometry, visibility and RGBA color."}]
     return []
 
 
@@ -396,7 +362,8 @@ def _native_effect_findings(node, authored, layer):
             if (not isinstance(offset, dict) or not _finite(offset.get("x")) or not _finite(offset.get("y"))
                     or abs(offset["x"] - spec_off["x"]) > 0.001 or abs(offset["y"] - spec_off["y"]) > 0.001):
                 return [finding]
-            if abs((observed.get("spread") or 0) - spec.get("spread", 0)) > 0.001:
+            spread = observed.get("spread") or 0
+            if not _finite(spread) or abs(spread - spec.get("spread", 0)) > 0.001:
                 return [finding]
             obs_color = observed.get("color")
             if not isinstance(obs_color, dict):
