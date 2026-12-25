@@ -11,9 +11,9 @@ import json
 from pathlib import Path
 import math
 import re
-import zlib
 
 from graph_document import read_json
+import native_app_tree
 import private_io
 from platform_verify import GRAPH, judgment, sha, steps
 from platform_setup import PLATFORMS
@@ -24,26 +24,9 @@ def validate_screen(image, bounds):
     if not isinstance(bounds, list) or len(bounds) != 4 or not all(
             type(v) in (int,float) and math.isfinite(v) for v in bounds):
         raise ValueError('Missing total bounds')
-    if not image.startswith(b'\x89PNG\r\n\x1a\n') or image[12:16] != b'IHDR':
-        raise ValueError('Invalid screen')
-    width = int.from_bytes(image[16:20])
-    height = int.from_bytes(image[20:24])
+    width, height = native_app_tree.validate_png(image)
     if not (0 <= bounds[0] < bounds[2] <= width and 0 <= bounds[1] < bounds[3] <= height):
         raise ValueError('Observed bounds outside screen')
-    cursor = 8
-    pixels = False
-    while cursor + 12 <= len(image):
-        size = int.from_bytes(image[cursor:cursor+4])
-        chunk = image[cursor+4:cursor+8+size]
-        crc = image[cursor+8+size:cursor+12+size]
-        if len(crc) != 4 or zlib.crc32(chunk) != int.from_bytes(crc):
-            raise ValueError('Damaged screen data')
-        cursor += size + 12
-        if chunk.startswith(b'IDAT') and size:
-            pixels = True
-        if chunk == b'IEND' and pixels and cursor == len(image):
-            return
-    raise ValueError('Incomplete PNG')
 
 
 def checked(path, graph, digest):

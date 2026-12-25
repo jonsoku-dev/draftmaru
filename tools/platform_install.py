@@ -17,7 +17,7 @@ import private_io
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ('platform_target','platform_install','platform_setup','platform_verify','platform_report','platform_android','platform_ios',
          'platform_browser','private_io','graph_document','browser_access','local_endpoint','relay_limits',
-         'runtime_limits','schema_ids')
+         'runtime_limits','schema_ids','native_app_tree')
 FILES = ['LICENSE', *('tools/'+name+'.py' for name in TOOLS),
          'library/runtime-limits.json','library/schema-ids.json','library/figma-profile/policy.json',
          'library/figma-profile/read-limits.json','skills/draftmaru/scripts/graph.py',

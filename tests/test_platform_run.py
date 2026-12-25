@@ -355,9 +355,9 @@ class Evidence(Project):
     def test_damaged_png_table(self):
         image, bounds = fakes.png(), [0, 0, 1, 1]
         platform_report.validate_screen(image, bounds)
-        for raw, reason in ((b'GIF89a' + image, 'Invalid screen'), (image[:-20], 'Damaged'), (image[:-2], 'Incomplete PNG'),
-                            (image[:45] + b'\xff' + image[46:], 'Damaged'), (image + b'\0' * 4, 'Incomplete PNG'),
-                            (image[:33] + image[-12:], 'Incomplete PNG')):
+        for raw, reason in ((b'GIF89a' + image, 'Invalid PNG'), (image[:-20], 'Truncated'), (image[:-2], 'Incomplete PNG'),
+                            (image[:45] + b'\xff' + image[46:], 'Damaged'), (image + b'\0' * 4, 'Malformed PNG end'),
+                            (image[:33] + image[-12:], 'Malformed PNG end')):
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
                 platform_report.validate_screen(raw, bounds)
 
