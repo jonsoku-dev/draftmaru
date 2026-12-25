@@ -463,11 +463,15 @@ class RefusalTest(unittest.TestCase):
             ('.duration', 'an instant change has no transition', {'duration': 200}),
             ('.duration', 'milliseconds as a number', {'animate': 'smart', 'duration': -1}),
             ('.animate', 'is not a transition', {'animate': 'push-inwards'}),
-            ('.actions', 'non-empty list', {'actions': []}),
-            ('.actions[0]', 'needs an object, got 3', {'actions': [3]}))])
+            ('.actions', 'non-empty list', {'actions': []}))])
         self.table((
             ('ops[0].props.reactions[0]', 'needs one of "to", "url"', frame(reactions={'on': 'click'})),
             ('ops[0].props.reactions[0].value', 'needs a boolean, number', frame(reactions={'set': 'S/a', 'value': [1]})),
+            ('ops[0].props.reactions[0].actions[0]', 'needs an object, got 3', frame(reactions={'actions': [3]})),
+            ('ops[0].props.reactions[0].actions[0].animte', "did you mean 'animate'", frame(reactions={'actions': [{**go, 'animte': 'smart'}]})),
+            ('ops[0].props.reactions[0].animate', 'inside an item of "actions"', frame(reactions={'actions': [go], 'animate': 'smart'})),
+            ('ops[0].props.reactions[0].url', 'give each its own item', frame(reactions={**go, 'url': 'https://example.com'})),
+            ('ops[0].props.reactions[0].actions[0].newTab', 'does nothing beside "to"', frame(reactions={'actions': [{**go, 'newTab': True}]})),
         ))
 
     def test_size_stroke_and_text_notation(self):

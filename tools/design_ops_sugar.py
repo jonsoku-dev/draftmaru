@@ -265,11 +265,25 @@ def _transition(value, path, error):
     raise Skip
 
 
+# What names an action -> the keys that go with it.
+_ACTIONS = {'to': ('navigation', 'offset', 'animate', 'duration', 'easing', 'matchLayers', 'preserveScrollPosition',
+                   'resetScrollPosition', 'resetVideoPosition', 'resetInteractiveComponents'),
+            'url': ('newTab',), 'set': ('value',), 'collection': ('mode',), 'action': ()}
+_ACTION_KEYS = tuple(key for name, keys in _ACTIONS.items() for key in (name, *keys))
+_REACTION_KEYS = ('on', 'delay', 'keys', 'device', 'time', 'actions', *_ACTION_KEYS)
+
+
 def _action(value, path, error):
     """Build the one action that the sugar describes."""
     if not isinstance(value, dict):
         error(path, f'needs an object, got {show(value)}')
         raise Skip
+    name = next((name for name in _ACTIONS if name in value), None)
+    for key in value:
+        if key not in _ACTION_KEYS:
+            error(f'{path}.{key}', f'unknown action key; allowed: {listing(_ACTION_KEYS)}{nearest(key, _ACTION_KEYS)}')
+        elif name and key not in (name, *_ACTIONS[name]) and value[key] is not None:
+            error(f'{path}.{key}', f'does nothing beside "{name}"; an item of "actions" holds one action, so give each its own item')
     if 'to' in value:
         action = {'type': 'NODE', 'destinationId': as_ref(value['to']),
                   'navigation': _choice(value.get('navigation', 'navigate'), NAVIGATION, f'{path}.navigation', error),
@@ -313,11 +327,6 @@ def as_ref(value, key='$ref'):
     return {key: value} if isinstance(value, str) else value
 
 
-_REACTION_KEYS = ('on', 'to', 'url', 'newTab', 'set', 'value', 'collection', 'mode', 'action', 'actions', 'animate', 'duration',
-                  'easing', 'matchLayers', 'navigation', 'offset', 'delay', 'keys', 'device', 'time', 'preserveScrollPosition',
-                  'resetScrollPosition', 'resetVideoPosition', 'resetInteractiveComponents')
-
-
 def reaction(value, path, error):
     """Expand one interaction. Sugar times are milliseconds; the Plugin API takes seconds."""
     if not isinstance(value, dict) or 'trigger' in value:
@@ -341,10 +350,14 @@ def reaction(value, path, error):
             error(f'{path}.keys', 'the key trigger needs "keys": a list of key codes')
     if kind == 'ON_MEDIA_HIT':
         trigger['mediaHitTime'] = _seconds(value.get('time', 0), f'{path}.time', error)
-    actions = value['actions'] if 'actions' in value else [value]
+    own = {key: value[key] for key in _ACTION_KEYS if key in value}
+    actions = value['actions'] if 'actions' in value else [own]
     if not isinstance(actions, list) or not actions:
         error(f'{path}.actions', 'needs a non-empty list')
         raise Skip
+    for key in own if 'actions' in value else ():
+        if own[key] is not None:
+            error(f'{path}.{key}', 'belongs inside an item of "actions"')
     return {'trigger': trigger, 'actions': [
         item if isinstance(item, dict) and 'type' in item else _action(item, f'{path}.actions[{index}]' if 'actions' in value else path, error)
         for index, item in enumerate(actions)]}
