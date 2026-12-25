@@ -435,8 +435,14 @@ echo "$@" >> "{log}"; cp "{parts}/adb" "{self.adb}"; cp "{parts}/emulator" "{sel
         fakes.executable(self.sdk / 'cmdline-tools/latest/bin/avdmanager', f'#!/bin/sh\ncp "{saved}" "{ini}"\n')
         for arch in ('arm64-v8a', 'x86_64'):
             (self.sdk / 'system-images/android-36/google_apis' / arch).mkdir(parents=True)
-        # An approved run remembers its device.
-        platform_target.remember('android', {**setup.android_environment(), 'DRAFTMARU_AVD': setup.AVD, 'DRAFTMARU_ANDROID_SERIAL': setup.SERIAL})
+        # An approved run remembers its device. One that the user chose is not replaced by a default one with its name.
+        approved = {**setup.android_environment(), 'DRAFTMARU_ANDROID_SERIAL': setup.SERIAL}
+        platform_target.remember('android', {**approved, 'DRAFTMARU_AVD': 'MyTablet'})
+        missing = setup.inspect('android', True)
+        self.assertEqual(missing['state'], 'missing-device')
+        self.assertIn('MyTablet', missing['next_action'])
+        self.assertFalse(ini.exists(), 'avdmanager was called')
+        platform_target.remember('android', {**approved, 'DRAFTMARU_AVD': setup.AVD})
         with patch.dict(os.environ, DRAFTMARU_AVD=setup.AVD):
             self.assertEqual(setup.inspect('android', True)['state'], 'missing-device')
         self.assertEqual(setup.inspect('android', True)['state'], 'ready')

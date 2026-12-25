@@ -270,7 +270,7 @@ def android(prepare):
             manager = sdk / 'cmdline-tools/latest/bin/avdmanager'
             arch = 'arm64-v8a' if platform.machine() == 'arm64' else 'x86_64'
             images = sorted(sdk.glob('system-images/android-*/google_apis/' + arch),key=lambda p:release_order(p.parent.parent.name))
-            if manager.is_file() and images and 'DRAFTMARU_AVD' not in os.environ:
+            if manager.is_file() and images and name == AVD and 'DRAFTMARU_AVD' not in os.environ:
                 image = ';'.join(images[-1].relative_to(sdk).parts)
                 result = command(str(manager), 'create', 'avd', '-n', name, '-k', image, env=env)
                 if not result.returncode:
