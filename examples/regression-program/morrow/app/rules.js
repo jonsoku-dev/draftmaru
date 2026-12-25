@@ -63,14 +63,14 @@
   function payloadFor(state, action, fields) {
     fields = fields || {};
     if (action === 'ACT-MORROW-10') {
-      const signature = signatureOf(state.cart);
-      const existing = state.orders.find(function (order) { return order.signature === signature; });
+      // An order empties the cart, so an empty cart after an order is the same order sent twice.
+      const repeated = state.cart.length ? null : state.orders[state.orders.length - 1];
       return {
         fault: state.faults.stock ? 'stock' : state.faults.price ? 'price' : '',
         existing: state.orders.map(function (order) { return order.id; }),
-        existingSignatures: state.orders.map(function (order) { return order.signature; }),
-        existingOrderId: existing ? existing.id : '',
-        signature: signature,
+        existingSignatures: repeated ? [repeated.signature] : [],
+        existingOrderId: repeated ? repeated.id : '',
+        signature: repeated ? repeated.signature : signatureOf(state.cart),
         nextOrderId: 'order-' + (state.orders.length + 1),
         priceSeen: !!state.checkout.priceSeen,
         nextPrice: 18000,
@@ -164,7 +164,8 @@
       return shell(state, route, { prose: '확인할 금액 ' + price + '원', secondary: state.faults.price ? [{ id: 'ack-price', label: '바뀐 가격 확인', focus: 'ack-price' }] : [] });
     }
     if (route.id === 'SCR-MORROW-12' || route.id === 'SCR-MORROW-13' || route.id === 'SCR-MORROW-11') {
-      return shell(state, route, { prose: state.orders.map(function (order) { return order.id; }).join(', ') || '접수한 주문이 없습니다.' });
+      const orders = state.orders.filter(function (order) { return !located.params.orderId || order.id === located.params.orderId; });
+      return shell(state, route, { prose: orders.map(function (order) { return order.id; }).join(', ') || '접수한 주문이 없습니다.' });
     }
     if (route.id === 'SCR-MORROW-14') {
       return shell(state, route, { fields: [{ id: 'return-reason', label: '반품 사유', value: state.form.reason }, { id: 'return-note', label: '설명', value: state.form.note, multiline: true }] });
@@ -216,7 +217,7 @@
       }
       if (decision.body.duplicate) return remember(state, '/orders/complete/' + decision.body.orderId, { notice: { kind: 'info', text: '이미 접수된 주문입니다.' } });
       const order = { id: decision.body.orderId, signature: body.signature, cart: router.copy(state.cart), price: state.faults.price ? 18000 : state.cart.reduce(function (sum, item) { return sum + item.price * item.qty; }, 0) };
-      return remember(router.patch(state, { orders: state.orders.concat([order]) }), '/orders/complete/' + order.id);
+      return remember(router.patch(state, { orders: state.orders.concat([order]), cart: [] }), '/orders/complete/' + order.id);
     }
     if (action === 'ACT-MORROW-14') {
       const body = payloadFor(state, action, payload);

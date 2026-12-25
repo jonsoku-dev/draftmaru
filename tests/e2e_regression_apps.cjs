@@ -64,6 +64,32 @@ for (const reload of [true, false]) {
   });
 }
 
+visit('An order empties the cart, and the next one is a new order', '/morrow/products/linen', async ({evaluate, wait, click, text}) => {
+  const order = async (page) => {
+    for (const next of ['/morrow/cart', '/morrow/checkout/contact', '/morrow/checkout/delivery', '/morrow/checkout/review', page]) {
+      await click('#primary-action');
+      await wait(`location.pathname === ${JSON.stringify(next)}`);
+      if (next === '/morrow/checkout/review') assert.match(await text('#prose'), / 12000원/);
+    }
+    assert.equal(await text('#prose'), page.split('/').at(-1));
+  };
+  await order('/morrow/orders/complete/order-1');
+  await evaluate('history.back()');
+  await wait("location.pathname === '/morrow/checkout/review'");
+  await click('#primary-action');
+  await wait("location.pathname === '/morrow/orders/complete/order-1'");
+  assert.equal(await text('#notice'), '이미 접수된 주문입니다.');
+  await click('a[href="/morrow/cart"]');
+  await wait("location.pathname === '/morrow/cart'");
+  assert.doesNotMatch(await text('#data-table'), /linen/);
+  await evaluate("window.old = true; setTimeout(() => { location.href = '/morrow/products/linen'; })");
+  await wait('!window.old');
+  await order('/morrow/orders/complete/order-2');
+  await click('a[href="/morrow/orders"]');
+  await wait("location.pathname === '/morrow/orders'");
+  assert.equal(await text('#prose'), 'order-1, order-2');
+});
+
 for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '할 일 1'], ['/morrow/search', '리넨 냅킨'], ['/paper/search', '책상 위의 램프']]) {
   visit(`A filter without a match can be changed on ${path}`, path, async ({wait, type}) => {
     const shown = `document.querySelector('main').textContent.includes(${JSON.stringify(match)})`;
