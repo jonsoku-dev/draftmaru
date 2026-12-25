@@ -440,6 +440,16 @@ test('SVG patterns without one-to-one PNG geometry are omitted with reasons inst
   }
 });
 
+test('spaces and tabs stay where the page keeps them', async t => {
+  const html = `<!doctype html><title>Code</title><style>body{font:16px Arial} pre,p{font-family:Courier New}</style>
+    <pre>if (a) {\n    b;\n\tc;\nab\td;   \n}</pre><pre>  one\t2</pre><pre style="tab-size:2">\tx</pre>
+    <p style="white-space:pre-wrap">    wrap</p><p style="white-space:pre-line">  a   line\n  next</p><p>  plain   words </p>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-code' });
+  if (!observed) return;
+  const lines = observed.capture.screen.elements.map(element => element.text.characters);
+  assert.deepEqual(lines, ['if (a) {', '    b;', '        c;', 'ab      d;   ', '}', '  one   2', '  x', '    wrap', 'a line', 'next', 'plain words']);
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {

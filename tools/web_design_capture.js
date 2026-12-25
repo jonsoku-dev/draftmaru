@@ -1115,17 +1115,19 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     // Browser line boxes supply the wrap positions. Group adjacent characters on
     // the same baseline so inline links, weights and wrapped runs stay editable.
     let segment, serial=0, lastEnd;
+    const preserved=/^(pre|pre-wrap|break-spaces)$/.test(style.whiteSpace)
+      || /^(preserve|break-spaces)$/.test(style.whiteSpaceCollapse);
+    // Figma has tab stops of its own, so a tab becomes as many spaces as it is wide.
+    const spaces=tab=>{if(canMeasure())ruler.font=canvasFont(style);return ' '.repeat(Math.max(1,Math.round(canMeasure()?tab.width/(ruler.measureText(' ').width+numeric(style.letterSpacing)):numeric(style.tabSize,8))));};
     function finish(){
       if(!segment)return;
-      const value=segment.characters.replace(/\s+/g,' ');
+      const value=preserved?segment.characters.replace(/[\r\n]+/g,'').replace(/\u00a0/g,' '):segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
         const run=typography(style,value,node.parentElement);
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){
           const gap=text.slice(lastEnd,segment.start);
-          const preserved=/^(pre|pre-wrap|break-spaces)$/.test(style.whiteSpace)
-            || /^(preserve|break-spaces)$/.test(style.whiteSpaceCollapse);
           run.breakBefore=preserved || /[\r\n]/.test(gap) ? 'hard'
             : /^[ \t]+$/.test(gap) ? 'space' : 'none';
         }
@@ -1134,7 +1136,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
       segment=null;
     }
-    if(runs.length===1){
+    if(runs.length===1&&!(preserved&&text.includes('\t'))){
       // The browser gives no width to the spaces around the text of a block. In Figma they would push the text and carry its underline.
       const drawn=(from,to)=>{range.setStart(node,from);range.setEnd(node,to);return [...range.getClientRects()].some(r=>r.width>0);};
       const lead=text.length-text.trimStart().length, tail=text.trimEnd().length;
@@ -1146,8 +1148,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       // The letter after an automatic hyphen also has the rectangle of that hyphen, on the line before.
       const rects=[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0), split=rects.length===2&&rects[1].y-rects[0].y>1;
       if(split&&segment)segment.characters=segment.characters.replace(/\u00ad$/,'')+'-';
-      const r=box(split?rects[1]:range.getBoundingClientRect()),ch=text.slice(i,i+len); i+=len;
+      const r=box(split?rects[1]:range.getBoundingClientRect()); i+=len;
       if(!r.width||!r.height)continue;
+      const ch=preserved&&text[i-1]==='\t'?spaces(r):text.slice(i-len,i);
       if(!segment||Math.abs(r.y-segment.box.y)>1||r.x>segment.box.x+segment.box.width+1){
         finish();segment={characters:ch,box:r,start:i-len,end:i};
       }else{
