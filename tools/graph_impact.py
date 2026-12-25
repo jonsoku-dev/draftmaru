@@ -4,6 +4,7 @@ from collections import defaultdict, deque
 import schema_ids
 from contextlib import contextmanager
 from functools import lru_cache
+import glob
 from graphlib import CycleError, TopologicalSorter
 from hashlib import sha256
 import json
@@ -91,88 +92,11 @@ def _has_glob(path):
     return any(mark in path for mark in ('*', '?', '['))
 
 
-def _segment_regex(segment):
-    """Translate one fnmatch path segment to a regex that never crosses '/'."""
-    i, n = 0, len(segment)
-    parts = []
-    while i < n:
-        ch = segment[i]
-        i += 1
-        if ch == '*':
-            while i < n and segment[i] == '*':
-                i += 1
-            parts.append('[^/]*')
-        elif ch == '?':
-            parts.append('[^/]')
-        elif ch == '[':
-            j = i
-            if j < n and segment[j] == '!':
-                j += 1
-            if j < n and segment[j] == ']':
-                j += 1
-            while j < n and segment[j] != ']':
-                j += 1
-            if j >= n:
-                parts.append(r'\[')
-            else:
-                stuff = segment[i:j]
-                if '--' not in stuff:
-                    stuff = stuff.replace('\\', r'\\')
-                else:
-                    chunks = []
-                    k = i + 2 if segment[i] == '!' else i + 1
-                    while True:
-                        k = segment.find('-', k, j)
-                        if k < 0:
-                            break
-                        chunks.append(segment[i:k])
-                        i = k + 1
-                        k = k + 3
-                    chunk = segment[i:j]
-                    if chunk:
-                        chunks.append(chunk)
-                    else:
-                        chunks[-1] += '-'
-                    for k in range(len(chunks) - 1, 0, -1):
-                        if chunks[k - 1][-1] > chunks[k][0]:
-                            chunks[k - 1] = chunks[k - 1][:-1] + chunks[k][1:]
-                            del chunks[k]
-                    stuff = '-'.join(s.replace('\\', r'\\').replace('-', r'\-') for s in chunks)
-                stuff = re.sub(r'([&~|])', r'\\\1', stuff)
-                i = j + 1
-                if not stuff:
-                    parts.append('(?!)')
-                elif stuff == '!':
-                    parts.append('[^/]')
-                else:
-                    if stuff[0] == '!':
-                        stuff = '^' + stuff[1:]
-                    elif stuff[0] in ('^', '['):
-                        stuff = '\\' + stuff
-                    parts.append(f'(?!/)[{stuff}]')
-        else:
-            parts.append(re.escape(ch))
-    return ''.join(parts)
-
-
 @lru_cache(maxsize=512)
 def _compile_glob(pattern):
-    collapsed = []
-    for segment in pattern.split('/'):
-        if segment == '**' and collapsed and collapsed[-1] == '**':
-            continue
-        collapsed.append(segment)
-    if collapsed == ['**']:
-        return re.compile(r'\A.*\Z', re.DOTALL)
-    regex = []
-    for index, segment in enumerate(collapsed):
-        if segment == '**':
-            regex.append('(?:.*/)?' if index == 0 else '(?:/.*)?')
-        else:
-            if index > 0 and (collapsed[index - 1] != '**' or index > 1):
-                regex.append('/')
-            regex.append(_segment_regex(segment))
-    return re.compile(r'\A' + ''.join(regex) + r'\Z', re.DOTALL)
+    # A folder with /** also names the folder itself.
+    rows = {pattern, pattern.removesuffix('/**')}
+    return re.compile('|'.join(glob.translate(row, recursive=True, include_hidden=True, seps='/') for row in rows))
 
 
 def matches_path(path, pattern):
