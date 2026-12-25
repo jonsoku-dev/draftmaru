@@ -301,6 +301,14 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     return ['underline','line-through'].find(line=>lines.has(line));
   }
+  // The color of the letters, or null when nobody sees them. Without a fill, an outline or a shadow can still show the words.
+  function ink(style, el) {
+    const fill=style.webkitTextFillColor||style.color, seen=color(fill);
+    if(seen||color(fill,true)!=='#00000000')return seen||'#000000';
+    // The background of any element around the words can shine through them.
+    for(let s=style;s;s=el&&getComputedStyle(el),el=el?.parentElement||el?.getRootNode?.().host)if([s.backgroundClip,s.webkitBackgroundClip].includes('text'))return '#000000';
+    return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||color(/^[a-z-]+\([^)]*\)/.exec(style.textShadow||'')?.[0]);
+  }
   function typography(style, characters, el) {
     characters = textTransform(style, characters);
     const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
@@ -310,7 +318,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       fontWeight:numeric(style.fontWeight,400),fontSize:numeric(style.fontSize,16),
       lineHeight:numeric(style.lineHeight,numeric(style.fontSize,16)*1.2),
       textAlignHorizontal:({center:'center',right:'right',end:'right'})[style.textAlign]||'left',
-      color:gradient?undefined:color(style.color)||'#000000'};
+      color:gradient?undefined:ink(style)||'#000000'};
     const measuredSpacing=/^(-?(?:\d+\.?\d*|\.\d+))px$/.exec(typeof style.letterSpacing==='string'?style.letterSpacing.trim():'');
     if(measuredSpacing){const value=Number(measuredSpacing[1]);if(Number.isFinite(value))text.letterSpacing=value;}
     if(/^(?:italic|oblique)/.test(style.fontStyle||''))text.italic=true;
@@ -1099,7 +1107,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   function textRuns(node, style, id, path) {
     const text=node.textContent;
-    if(!text.trim())return;
+    if(!text.trim()||!ink(style,node.parentElement))return;
     const range=document.createRange(); range.selectNodeContents(node);
     const runs=Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
     if(!runs.some(r=>intersects(box(r))))return;
@@ -1267,7 +1275,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(node.textContent.trim()&&textLine(node)!==textLine(node.parentElement))return false;
     // MUI and Ant Design put an empty box for the click effect into each button.
     return !node.textContent.trim()||own.display!=='none'&&own.visibility!=='hidden'&&!['absolute','fixed'].includes(own.position)
-      &&['color','fontFamily','fontSize','fontStyle','fontWeight','letterSpacing','textTransform'].every(key=>own[key]===s[key]);
+      &&['color','webkitTextFillColor','fontFamily','fontSize','fontStyle','fontWeight','letterSpacing','textTransform'].every(key=>own[key]===s[key]);
   }
   function omit(id, reason) {
     if(omissions.length<64)omissions.push({elementId:id,reason});
@@ -1424,7 +1432,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const mediaChild=canLabelButton ? el.querySelector('svg,img,picture,input,select,textarea,video,button') : null;
       const ownIcon=canLabelButton && !mediaChild && drawsIcon(el);
       let labelBox=null;
-      if(canLabelButton && el.getClientRects().length===1 && !mediaChild && !ownIcon && el.children.length<=1
+      if(canLabelButton && ink(s,el) && el.getClientRects().length===1 && !mediaChild && !ownIcon && el.children.length<=1
         && [...(el.querySelectorAll?.('*')||[])].every(node=>plainLabel(node,s))){
         // An empty box for the click effect fills the button. It is no part of the label.
         const words=[...(el.childNodes||[])].filter(node=>node.textContent?.trim()), labelRange=document.createRange();
@@ -1519,7 +1527,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       else if(caption){
         const line=numeric(s.lineHeight,numeric(s.fontSize)*1.2),left=numeric(s.paddingLeft)+numeric(s.borderLeftWidth),right=numeric(s.paddingRight)+numeric(s.borderRightWidth);
         if(childrenPath!==path)currentStack=[1,0];
-        push({id:id+'-label',path:childrenPath,kind:'text',box:{x:round(b.x+left),y:round(b.y+(b.height-line)/2),width:round(Math.max(1,b.width-left-right)),height:round(line)},text:typography(s,caption,el)});
+        if(ink(s,el))push({id:id+'-label',path:childrenPath,kind:'text',box:{x:round(b.x+left),y:round(b.y+(b.height-line)/2),width:round(Math.max(1,b.width-left-right)),height:round(line)},text:typography(s,caption,el)});
       }
       else if(tag==='select'||tag==='input'&&['submit','button','reset','file','date','datetime-local','month','week','time'].includes(el.type))omit(id,'text of a form control is not read');
       if(tag==='input'||tag==='textarea'){
@@ -1533,7 +1541,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         try{if(typeof el.matches==='function')shown=el.matches(':placeholder-shown');}catch(_){}
         const hint=typography(ps,el.placeholder||''), fade=numeric1(ps.opacity);
         if(fade<1&&hint.color){const [solid,alpha]=opaque(hint.color);hint.color=solid+Math.round(alpha*fade*255).toString(16).padStart(2,'0');}
-        if(el.placeholder&&shown)push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:b.y+(b.height-lineHeight)/2,height:lineHeight,width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:hint});
+        if(el.placeholder&&shown&&ink(ps))push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:b.y+(b.height-lineHeight)/2,height:lineHeight,width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:hint});
         return;
       }
     }

@@ -527,6 +527,21 @@ test('values that Figma cannot hold change one layer and never stop the import o
   }
 });
 
+test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
+  const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
+    <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>
+    <input class="float" placeholder="Email"><input type="submit" value="Send" style="color:transparent">
+    <p style="color:#000;-webkit-text-fill-color:#ff0000">Filled</p><button style="-webkit-text-fill-color:#00ff00">Go</button>
+    <p style="color:transparent;-webkit-text-stroke:1px #0000ff">Outlined</p><p style="color:transparent;text-shadow:0 0 0 #123456">Shadowed</p>
+    <p style="background:linear-gradient(90deg,#ff0000,#0000ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Gradient <b>inside</b></p>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-ink' });
+  if (!observed) return;
+  const elements = observed.capture.screen.elements;
+  assert.deepEqual(elements.filter(element => element.text).map(element => [element.text.characters, element.text.color]),
+    [['Filled', '#ff0000'], ['Go', '#00ff00'], ['Outlined', '#0000ff'], ['Shadowed', '#123456'], ['Gradient ', undefined], ['inside', '#000000']]);
+  assert.equal(elements.find(element => element.name === 'button').paint.background, '#0066cc');
+});
+
 test('each effect that the import drops is named', async t => {
   const server = await serve();
   try {
