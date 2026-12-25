@@ -571,22 +571,24 @@ class PromoteTests(unittest.TestCase):
     def test_an_interrupt_stops_the_generator_and_is_recorded(self):
         import signal
         import time
-        started = self.root / 'generator-pid'
-        process = subprocess.Popen([sys.executable, '-B', str(PROMOTE), '--catalog', str(self.catalog), '--idea', 'Counter',
-                                    '--graph', str(self.draft), '--brief', str(self.brief), '--intent', 'technical', '--out', str(self.out)],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=dict(self.env, FAKE_WAIT=str(started)))
-        deadline = time.monotonic() + 20
-        while not (started.is_file() and started.read_text()) and time.monotonic() < deadline:
-            time.sleep(.02)
-        pid = int(started.read_text())
-        self.addCleanup(lambda: subprocess.run(['kill', '-9', str(pid)], capture_output=True))
-        process.send_signal(signal.SIGINT)
-        _, errors = process.communicate(timeout=20)
-        self.assertEqual((process.returncode, errors), (130, 'Promotion failed: interrupted\n'))
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)
-        status = json.loads((self.out / 'promotion-status.json').read_text())
-        self.assertEqual((status['phase'], status['error'], status['recoverable']), ('partial-failed', 'interrupted', False))
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=number.name):
+                started, out = self.root / f'generator-{number.name}', self.root / f'project-{number.name}'
+                process = subprocess.Popen([sys.executable, '-B', str(PROMOTE), '--catalog', str(self.catalog), '--idea', 'Counter',
+                                            '--graph', str(self.draft), '--brief', str(self.brief), '--intent', 'technical', '--out', str(out)],
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=dict(self.env, FAKE_WAIT=str(started)))
+                deadline = time.monotonic() + 20
+                while not (started.is_file() and started.read_text()) and time.monotonic() < deadline:
+                    time.sleep(.02)
+                pid = int(started.read_text())
+                self.addCleanup(lambda pid=pid: subprocess.run(['kill', '-9', str(pid)], capture_output=True))
+                process.send_signal(number)
+                _, errors = process.communicate(timeout=20)
+                self.assertEqual((process.returncode, errors), (130, 'Promotion failed: interrupted\n'))
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+                status = json.loads((out / 'promotion-status.json').read_text())
+                self.assertEqual((status['phase'], status['error'], status['recoverable']), ('partial-failed', 'interrupted', False))
 
     def test_changed_pinned_copy_missing_output_and_external_reference_fail(self):
         (self.fixture / 'brief.md').write_text('Replaced brief')

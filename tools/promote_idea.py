@@ -841,5 +841,15 @@ def main():
         return 130 if interrupted else 1
 
 
+def stop(number, frame):
+    for name in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(name, signal.SIG_IGN)  # A second one must not cut off the record of the first.
+    raise KeyboardInterrupt
+
+
 if __name__ == '__main__':
+    # The generator has its own session, so a closed terminal or a host timeout reaches only this process.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) != signal.SIG_IGN:  # nohup ignores SIGHUP on purpose.
+            signal.signal(number, stop)
     sys.exit(main())
