@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .secrets import SecretResolver
@@ -26,28 +26,9 @@ _SLACK_PATH = re.compile(r'/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+')
 _OPENER = None  # Built on first use by _opener().
 
 
-def __getattr__(name: str) -> Any:
-    if name == 'feedback':
-        from . import feedback as _feedback
-        globals()['feedback'] = _feedback
-        return _feedback
-    if name == 'SecretResolver':
-        from .secrets import SecretResolver as _SecretResolver
-        globals()['SecretResolver'] = _SecretResolver
-        return _SecretResolver
-    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
-
-
-def _resolve_attr(name: str) -> Any:
-    value = globals().get(name)
-    if value is None:
-        return __getattr__(name)
-    return value
-
-
 def _opener():
     import urllib.request
-    feedback = _resolve_attr('feedback')
+    from . import feedback
     return feedback._opener(globals(), urllib.request.ProxyHandler({}), feedback._NoRedirect)
 
 
@@ -93,7 +74,7 @@ def _load_config(path: Path) -> dict:
     except FileNotFoundError:
         return {}
     try:
-        feedback = _resolve_attr('feedback')
+        from . import feedback
         raw = feedback._private_bytes(path, _MAX_CONFIG_BYTES, 'Destination settings')
         settings = json.loads(raw)
     except (ValueError, RecursionError):
@@ -113,7 +94,7 @@ def _public_destination(name: str, row: dict) -> dict:
 
 def _load_report(path: Path) -> tuple[bytes, dict]:
     try:
-        feedback = _resolve_attr('feedback')
+        from . import feedback
         raw = feedback._private_bytes(path.expanduser(), feedback.MAX_REPORT_BYTES, 'Report')
         value = json.loads(raw)
         if isinstance(value, dict) and value.get('schema') == feedback.SCHEMA:
@@ -164,7 +145,7 @@ def _validate_url(url: str, kind: str) -> None:
 
 
 def _slack_text(report: dict) -> str:
-    feedback = _resolve_attr('feedback')
+    from . import feedback
     if report['schema'] == feedback.SCHEMA:
         counts = dict.fromkeys(feedback.OUTCOMES, 0)
         for row in report['operations']:
@@ -185,7 +166,7 @@ def _slack_text(report: dict) -> str:
 
 def _send_slack(url: str, payload: bytes, headers: dict[str, str]) -> dict:
     from .registry import load_schema
-    feedback = _resolve_attr('feedback')
+    from . import feedback
     timeout = float(load_schema()['defaults']['sinkTimeoutSec'])
     status, error, retry_after = feedback._post_json(_opener(), url, payload, headers, timeout)
     result = {'status': 'failed', 'attempts': 1, 'http_status': status}
@@ -203,8 +184,9 @@ def _send_slack(url: str, payload: bytes, headers: dict[str, str]) -> dict:
 
 
 def _send_report(args: argparse.Namespace, row: dict) -> dict:
+    from .secrets import SecretResolver
     raw, report = _load_report(args.report)
-    resolver = _resolve_attr('SecretResolver')()
+    resolver = SecretResolver()
     url = _resolve(row['url_ref'], resolver)
     _validate_url(url, row['type'])
     headers = {'Content-Type': 'application/json'}
@@ -230,7 +212,7 @@ def _send_report(args: argparse.Namespace, row: dict) -> dict:
     elif row['type'] == 'slack':
         result.update(_send_slack(url, payload, headers))
     else:
-        feedback = _resolve_attr('feedback')
+        from . import feedback
         result.update(feedback._submit_bytes(_opener(), url, payload, report['report_id'], headers))
     return result
 

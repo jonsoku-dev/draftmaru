@@ -85,7 +85,7 @@ class DestinationTests(unittest.TestCase):
         other = self.root / 'other'
         other.mkdir()
         with (patch.object(destinations, '_OPENER') as opener,
-              patch.object(destinations, 'SecretResolver') as resolver):
+              patch('metrics.secrets.SecretResolver') as resolver):
             self.assertEqual(self.command('list'), (0, {'destinations': []}))
             self.assertFalse(self.config.exists())
             self.configure('slack')
