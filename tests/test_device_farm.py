@@ -297,6 +297,7 @@ class DeviceFarmTest(unittest.TestCase):
         android_srv, _, android_calls = _start_android_mock_agent(png, delay_sec=0.05, tracker=tracker)
         ios_srv, _, ios_calls = _start_ios_mock_runner(png, delay_sec=0.05, tracker=tracker)
         cdp_srv, _, cdp_calls = _start_cdp_mock_server(png, delay_sec=0.05, tracker=tracker)
+        self.enterContext(patch.object(device_farm.WebViewCdpDriver, '_wait_page', return_value='complete'))  # The mock page sends no events.
         try:
             manifest = {
                 'schema': schema_ids.ID['deviceMatrix'],
@@ -323,6 +324,7 @@ class DeviceFarmTest(unittest.TestCase):
                         'device': 'chromium-390',
                         'cdp_port': cdp_srv.server_address[1],
                         'viewport': [390, 844],
+                        'app': {'url': 'http://127.0.0.1/shop'},
                     },
                 ],
                 'axes': {
@@ -531,6 +533,18 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 device_farm.plan_matrix(manifest)
 
+    def test_a_launch_that_would_open_nothing_is_refused_before_approval(self):
+        launch, page = {'action': 'launch'}, 'http://127.0.0.1/shop'
+        for platform, key in (('ios', 'bundle_id'), ('android', 'package'), ('web', 'url')):
+            with self.subTest(platform):
+                with self.assertRaisesRegex(ValueError, f'The step launch would open nothing on {platform}-0. Name its app.{key}'):
+                    device_farm.plan_matrix(_manifest(targets=[{'platform': platform}], steps=[{'action': 'capture'}, launch]))
+                device_farm.plan_matrix(_manifest(targets=[{'platform': platform, 'app': {key: page}}], steps=[launch]))
+        for target, step in (({'platform': 'ios', 'agent_port': 8200}, launch), ({'platform': 'android', 'agent_port': 8200}, launch),
+                             ({'platform': 'web'}, {**launch, 'url': page}), ({'platform': 'ios'}, {'action': 'capture'})):
+            with self.subTest(target=target, step=step):
+                device_farm.plan_matrix(_manifest(targets=[target], steps=[step]))
+
     def test_every_check_that_a_step_reads_is_accepted(self):
         checks = {'expect_text': ['Pay'], 'expect_id': [], 'forbid_text': ['Error'], 'require_tree': True, 'check_offscreen': True,
                   'check_clipping': True, 'check_overlap': True, 'allow_ellipsis': ['Pay...'], 'edge_tolerance_px': 1, 'clip_tolerance_px': None,
@@ -640,7 +654,14 @@ class MatrixRunTests(unittest.TestCase):
                                 steps=[{'action': 'launch'}, {'action': 'capture'}, {'action': 'back'}, {'action': 'capture', 'checks': {'require_tree': False}}]),
                       lambda target: device_farm.AndroidPersistentDriver(target, runner=command))
         self.assertEqual((report['status'], [(step['failures'], [item['code'] for item in step['unobserved']]) for step in report['runs'][0]['steps']]),
-                         ('failed', [(['app-not-visible'], ['view-tree'])] * 2 + [([], ['view-tree']), ([], [])]))
+                         ('failed', [(['app-not-visible'], ['view-tree'])] * 2 + [([], ['touch-effect', 'view-tree']), ([], [])]))
+        # A step that needs no view tree can end on the home screen, but not one that opens the app.
+        look = {'checks': {'require_tree': False}}
+        for step in ({'action': 'launch'}, {'action': 'open_url', 'url': 'shop://home'}):
+            with self.subTest(step):
+                report = _run(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop'}}], steps=[{**step, **look}]),
+                              lambda target: device_farm.AndroidPersistentDriver(target, runner=command))
+                self.assertEqual((report['status'], report['exit_code'], report['runs'][0]['steps'][0]['failures']), ('failed', 1, ['app-not-visible']))
 
     def test_an_ios_app_that_crashed_does_not_pass(self):
         running = b'PID\tStatus\tLabel\n77\t0\tUIKitApplication:com.example.shop[fecf][rb-legacy]\n'
@@ -653,6 +674,36 @@ class MatrixRunTests(unittest.TestCase):
                               lambda target: device_farm.IosPersistentDriver(target, command=command))
                 step, = report['runs'][0]['steps']
                 self.assertEqual((report['status'], step['failures'], [item['code'] for item in step['unobserved']]), expected)
+
+    def test_an_agent_without_a_view_tree_does_not_hide_an_app_that_stopped(self):
+        look = [{'action': 'capture', 'checks': {'require_tree': False}}]
+        picture = {'png_base64': base64.b64encode(self.PNG).decode(), 'nodes': None}
+
+        class Ios(device_farm.IosPersistentDriver):
+            def _http_json(self, method, path, body=None):
+                return picture
+
+        class Android(device_farm.AndroidPersistentDriver):
+            def _rpc(self, method, params=None):
+                return picture
+        ios_list, android_list = 'spawn emulator-5554 launchctl list', 'shell ps -A -o NAME'
+        gone, unknown, runs = ('failed', ['app-not-visible'], []), ('unverified', [], ['app']), ('passed', [], [])
+        for driver, app, answers, expected in (
+                (Ios, 'com.example.shop', {ios_list: b'PID\tStatus\tLabel\n'}, gone), (Ios, 'com.example.shop', {ios_list: b''}, unknown), (Ios, '', {}, unknown),
+                (Ios, 'com.example.shop', {ios_list: b'PID\tStatus\tLabel\n7\t0\tUIKitApplication:com.example.shop[1]\n'}, runs),
+                (Android, 'com.example.shop', {android_list: b'NAME\ncom.example.shopping\n'}, gone), (Android, 'com.example.shop', {}, unknown), (Android, '', {}, unknown),
+                (Android, 'com.example.shop', {android_list: b'NAME\ninit\ncom.example.shop:push\n'}, runs)):
+            with self.subTest(driver=driver.__name__, app=app, answers=answers):
+                command = _Command(self.PNG, replies=answers)
+                platform, option, key = ('ios', 'command', 'bundle_id') if driver is Ios else ('android', 'runner', 'package')
+                target = {'platform': platform, 'device': 'emulator-5554', 'agent_port': 8200, 'app': {key: app} if app else {}}
+                report = _run(_manifest(targets=[target], steps=look), lambda row: driver(row, **{option: command}))
+                step, = report['runs'][0]['steps']
+                self.assertEqual((report['status'], step['failures'], [item['code'] for item in step['unobserved']]), expected)
+        # A device that cannot be asked, and an agent that does not say whether a keyboard is open.
+        for driver, option in ((Ios, 'command'), (Android, 'runner')):
+            seen = driver({'device': 'x', 'agent_port': 8200, 'app': {'bundle_id': 'a', 'package': 'a'}}, **{option: _Command(self.PNG, fail='launchctl' if driver is Ios else 'ps')}).observe()
+            self.assertEqual((seen['app_gone'], seen['keyboard_bounds']), ('unknown', 'unknown'))
 
     def run_shop(self, *steps, replies=(), **target):
         command = _Command(_make_png(100, 120), replies={'exec-out uiautomator dump /dev/tty': HIERARCHY, **dict(replies)})
@@ -667,6 +718,17 @@ class MatrixRunTests(unittest.TestCase):
                 self.run_shop(*steps)
         report, lacks = self.run_shop({'action': 'tap', 'coords': [1, 1]}, {'action': 'capture'})
         self.assertEqual((report['status'], report['exit_code'], lacks), ('unverified', 3, [['touch-effect'], []]))
+        for step in ({'action': 'scroll'}, {'action': 'swipe', 'from_coords': [50, 90], 'to_coords': [50, 10]}, {'action': 'back'}):
+            with self.subTest(step):
+                report, lacks = self.run_shop(step)
+                self.assertEqual((report['status'], lacks), ('unverified', [['touch-effect']]))
+        for action in ('scroll', 'swipe'):
+            with self.subTest(action), self.assertRaisesRegex(RuntimeError, 'A touch at 9000, 9000 is outside the screen of 100 x 120'):
+                self.run_shop({'action': action, 'from_coords': [9000, 9000], 'to_coords': [9000, 0]})
+
+    def test_a_check_of_the_page_status_needs_a_page_of_a_web_server(self):
+        report, lacks = self.run_shop({'action': 'capture', 'checks': {'page_status': 404}})
+        self.assertEqual((report['status'], lacks), ('unverified', [['page-status']]))
 
     def test_a_touch_that_works_late_is_seen(self):
         looks = iter([HIERARCHY] * 3)
@@ -713,6 +775,7 @@ class MatrixRunTests(unittest.TestCase):
                 (200, {}, ('passed', 0, [], [])), (None, {}, ('passed', 0, [], [])), (404, {}, ('failed', 1, ['page-error:404'], [])),
                 (500, {}, ('failed', 1, ['page-error:500'], [])), ('no-page', {}, ('failed', 1, ['page-error:no-page'], [])),
                 (404, {'page_status': 404}, ('passed', 0, [], [])), (200, {'page_status': 404}, ('failed', 1, ['page-error:200'], [])),
+                (None, {'page_status': 404}, ('unverified', 3, [], ['page-status'])),
                 (0, {}, ('unverified', 3, [], ['page-status']))):
             with self.subTest(status=status, checks=checks):
                 report = _run(_manifest(targets=[{'platform': 'web', 'cdp_port': 9222}], steps=[{'action': 'capture', 'checks': checks}]), web(status))

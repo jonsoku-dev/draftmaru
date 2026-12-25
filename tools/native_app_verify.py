@@ -550,7 +550,7 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
                     xml_raw = xml_future.result()
                     png = png_future.result()
                     current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
-                    if action not in native_app_tree.TOUCH_ACTIONS or before != (current_nodes, png) or time.monotonic() > answer_until:
+                    if action not in native_app_tree.EFFECT_ACTIONS or before != (current_nodes, png) or time.monotonic() > answer_until:
                         break
                 capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action,
                                                     'app_gone': native_app_tree.android_app_gone(xml_raw, current_nodes)})
@@ -684,9 +684,9 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
 
 
 def _unchanged(earlier: list[dict], action: str, nodes: list[dict] | None, digest: str) -> bool:
-    """Whether a touch left the screen as the step before it did."""
+    """Whether a step that should change the screen left it as the step before did."""
     # shortcut: a clock or an animation that moves in between also counts as an answer, until a touch can be traced in the app.
-    return action in native_app_tree.TOUCH_ACTIONS and bool(earlier) and (earlier[-1]['nodes'], earlier[-1]['sha256']) == (nodes, digest)
+    return action in native_app_tree.EFFECT_ACTIONS and bool(earlier) and (earlier[-1]['nodes'], earlier[-1]['sha256']) == (nodes, digest)
 
 
 def _build_request(spec: dict, spec_bytes: bytes, readiness: dict, identity: dict, large: bool) -> dict:

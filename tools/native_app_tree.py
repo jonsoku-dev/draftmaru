@@ -22,8 +22,10 @@ CHECK_KEYS = {
     'check_touch_targets', 'min_touch_target_pt', 'platform',
     'check_keyboard_occlusion', 'keyboard_height_px', 'check_safe_area', 'safe_area_insets', 'page_status',
 }
-# A touch at a place or an element. When nothing changes after it, nothing shows that it arrived.
+# A touch at a place or an element.
 TOUCH_ACTIONS = ('tap', 'long_press', 'input_text')
+# When nothing changes after one of these, nothing shows that it did anything.
+EFFECT_ACTIONS = (*TOUCH_ACTIONS, 'scroll', 'swipe', 'back')
 # The one rule for a result: "failed" when a check found something, "unverified" when a check that the plan asked for could not run,
 # and "passed" only when all of them ran.
 EXIT_CODES = {'passed': 0, 'failed': 1, 'unverified': 3}
@@ -33,9 +35,12 @@ UNOBSERVED = {
                  'agent_port in a device matrix. Android: name app.package, and close the window that covers the app. Web: the page is empty, so open another address or raise wait_sec. When the step needs no '
                  'content, for example because it closes the app, set the check "require_tree": false and look at the screenshot.',
     'whole-tree': f'The screen has more than {MAX_TREE_NODES} elements, and the rest was not checked. Check a screen with less content.',
-    'touch-effect': 'The screen was the same after the touch, so nothing shows that it reached anything. Name the element with target, scroll to it first, '
-                    'or raise wait_sec when the app answers later.',
-    'page-status': 'The browser did not say with which HTTP status the page answered. Use Chrome or a WebView of version 109 or later.',
+    'app': 'Nothing shows that the app still runs. Name it with app.bundle_id (iOS) or app.package (Android), and make sure that simctl or adb reaches the '
+           'device, or use an agent that gives the view tree.',
+    'touch-effect': 'The screen was the same after the step, so nothing shows that it did anything. For a touch, name the element with target, or scroll to it '
+                    'first. For a scroll or a swipe, start on content that can still move. Raise wait_sec when the app answers later.',
+    'page-status': 'There is no HTTP status of the page. Only a page of a web server has one, and only Chrome or a WebView of version 109 or later tells it. '
+                   'Remove the check page_status when the step is not about such a page.',
     'page': 'The browser did not open this address, for example because it is a download or a link to another app. The step shows the page from before.',
     'keyboard': 'A keyboard can be open, but its place is not known. Use an agent_port, or give keyboard_height_px.',
     'safe-area': 'The safe area of the device is not known. Give safe_area_insets.',
@@ -188,9 +193,21 @@ def android_app_gone(raw: bytes, nodes: list[dict]) -> str | None:
 
 
 def ios_app_gone(services: bytes | str, bundle_id: str) -> str | None:
-    """``stopped`` when the services of a simulator (``launchctl list``) do not have the app. A running app is there also behind another one."""
+    """``stopped`` when the services of a simulator (``launchctl list``) do not have the app, ``unknown`` when this is no list of them.
+
+    A running app is there also behind another one."""
     text = services if isinstance(services, str) else services.decode('utf-8', 'replace')
-    return 'stopped' if text.startswith('PID') and f'UIKitApplication:{bundle_id}[' not in text else None
+    if not text.startswith('PID'):
+        return 'unknown'
+    return None if f'UIKitApplication:{bundle_id}[' in text else 'stopped'
+
+
+def android_process_gone(processes: bytes, package: str) -> str | None:
+    """The same for the processes of an Android device (``ps -A -o NAME``)."""
+    names = processes.decode('utf-8', 'replace').split()
+    if names[:1] != ['NAME']:
+        return 'unknown'
+    return None if any(name.split(':')[0] == package for name in names) else 'stopped'
 
 
 def verdict(steps: list[dict]) -> str:
@@ -323,14 +340,14 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
         if len(issues) < MAX_STEP_ISSUES:
             issues.append(_issue(code, **detail))
 
-    # Back can close the app on purpose, and another window, such as a permission request, can cover it.
-    if step.get('app_gone') == 'stopped' or (
-            step.get('app_gone') == 'home' and step.get('action') != 'back' and checks.get('require_tree') is not False):
+    # Another window, such as a permission request, can cover the app. Back can close it on purpose, and so can a later step that needs no view tree.
+    if step.get('app_gone') == 'stopped' or step.get('app_gone') == 'home' and (
+            step.get('action') in ('launch', 'open_url') or step.get('action') != 'back' and checks.get('require_tree') is not False):
         fail('app-not-visible', detail='The app is not on the screen. It stopped, or it needs a longer wait_sec.')
 
     page_status = step.get('page_status')
     expected_status = checks.get('page_status')
-    if page_status == 0:
+    if page_status == 0 or expected_status and page_status is None:
         missing('page-status')
     elif page_status is not None and (page_status != expected_status if expected_status else page_status == 'no-page' or page_status >= 400):
         fail(f'page-error:{page_status}', detail='The web server answered with an error, or not at all. If the step is about an error page, '
@@ -345,6 +362,8 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
         'check_touch_targets', 'check_keyboard_occlusion', 'check_safe_area'))
     if not nodes and (content_checks or checks.get('require_tree') is not False):
         missing('view-tree')
+    elif not nodes and step.get('app_gone') == 'unknown':
+        missing('app')
     if nodes is None:
         if checks.get('expect_text') or checks.get('expect_id') or checks.get('forbid_text') or checks.get('require_tree') is True:
             fail('tree-unobserved', detail='Native view hierarchy was not observed for tree assertions.')

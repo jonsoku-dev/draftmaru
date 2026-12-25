@@ -221,6 +221,16 @@ class AndroidRuns(NativeTarget):
                 self.assertEqual((code, result['judged']), (1 if expected else 3, 'screenshots-only'))
                 record = native_app_verify.verify_report(self.out / 'result.json', self.home / 'spec.json')
                 self.assertEqual([row['warnings'] for row in record['steps']], [['empty-tree']] * len(steps))
+        # A step that needs no view tree can end on the home screen, but not one that opens the app. Every release said so.
+        self.put(tree=f'<hierarchy>{home}</hierarchy>')
+        look = {'checks': {'require_tree': False}}
+        code, result = self.run_spec(self.spec('android', steps=[{**LAUNCH, **look}, {**link, **look}, {**back, **look}]))
+        self.assertEqual((code, [item['step'] for item in result['failures']]), (1, ['Open', 'Link']))
+        old = json.loads((self.out / 'result.json').read_text())
+        for row in old['steps']:
+            del row['unobserved']
+        self.put(**{f'{self.out.relative_to(self.home)}/result.json': json.dumps(old)})
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'failed')
         # An earlier release passed these steps, with only a warning for the app that was gone. Its results stay readable, but nothing in them was judged.
         for row in record['steps']:
             row.update(failures=[], warnings=[], meta={'mode': 'uiautomator', 'action': row['action'], 'app_gone': 'home' if row['action'] == 'tap' else None})
@@ -252,6 +262,9 @@ class IosRuns(NativeTarget):
         self.enterContext(patch.object(native_app_verify, 'BLANK_WAIT_SEC', 0))
         code, result = self.run_spec(self.spec(steps=look))
         self.assertEqual((code, result['status'], result['unobserved']), (0, 'passed', []))
+        self.put(services='Could not list the services\n')
+        code, result = self.run_spec(self.spec(steps=look))
+        self.assertEqual((code, [item['code'] for item in result['unobserved']]), (3, ['app']))
         self.put(services='PID\tStatus\tLabel\n9\t0\tUIKitApplication:com.example.shop.beta[1][rb-legacy]\n')
         code, result = self.run_spec(self.spec(steps=look))
         self.assertEqual((code, result['failures']), (1, [{'step': 'Open', 'failures': ['app-not-visible']}]))

@@ -244,6 +244,12 @@ def validate_matrix_manifest(manifest: dict) -> dict:
     if len(targets) * len(axis_combos) > max_runs:
         raise ValueError(f'Expanded device matrix runs exceed limit ({max_runs})')
     steps = _validate_steps(manifest.get('steps'))
+    for target in targets:
+        # An agent and a step with its own url know what to open.
+        key = {'ios': 'bundle_id', 'android': 'package', 'web': 'url'}[target['platform']]
+        if not target['app'].get(key) and (target['platform'] == 'web' or target['agent_port'] is None) and any(
+                step['action'] == 'launch' and not (target['platform'] == 'web' and step.get('url')) for step in steps):
+            raise ValueError(f"The step launch would open nothing on {target['id']}. Name its app.{key}, or use the step capture for what is already open")
     return {
         'schema': schema_ids.ID['deviceMatrix'],
         'name': str(manifest.get('name') or 'device-matrix'),
@@ -530,6 +536,12 @@ class AndroidPersistentDriver(BaseDeviceDriver):
             raise ValueError(f'Android action {action} requires a persistent agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
+    def _process_gone(self) -> str | None:
+        try:
+            return native_app_tree.android_process_gone(self._adb('shell', 'ps', '-A', '-o', 'NAME'), self._package) if self._package else 'unknown'
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            return 'unknown'
+
     def observe(self) -> dict:
         if self.agent_port is not None:
             result = self._rpc('snapshot', {'package': self._package})
@@ -537,9 +549,10 @@ class AndroidPersistentDriver(BaseDeviceDriver):
             screen = tuple(result.get('screen') or native_app_tree.validate_png(png))
             return {
                 'nodes': result.get('nodes'),
+                'app_gone': None if result.get('nodes') else self._process_gone(),
                 'png': png,
                 'screen': screen,
-                'keyboard_bounds': result.get('keyboard_bounds'),
+                'keyboard_bounds': result.get('keyboard_bounds', 'unknown'),
                 'density': self.target.get('density') or self._read_density(),
                 'safe_area_insets': result.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
                 'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
@@ -653,6 +666,12 @@ class IosPersistentDriver(BaseDeviceDriver):
             raise ValueError(f'iOS action {action} requires a persistent XCUITest runner agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
+    def _app_gone(self) -> str | None:
+        try:
+            return native_app_tree.ios_app_gone(self._simctl('spawn', self._udid, 'launchctl', 'list'), self._bundle_id) if self._bundle_id else 'unknown'
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            return 'unknown'
+
     def observe(self) -> dict:
         if self.agent_port is not None:
             state = self._http_json('GET', '/state')
@@ -660,9 +679,10 @@ class IosPersistentDriver(BaseDeviceDriver):
             screen = tuple(state.get('screen') or native_app_tree.validate_png(png))
             return {
                 'nodes': state.get('nodes'),
+                'app_gone': self._app_gone(),
                 'png': png,
                 'screen': screen,
-                'keyboard_bounds': state.get('keyboard_bounds'),
+                'keyboard_bounds': state.get('keyboard_bounds', 'unknown'),
                 'safe_area_insets': state.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
                 'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
             }
@@ -672,10 +692,9 @@ class IosPersistentDriver(BaseDeviceDriver):
             self._simctl('io', self._udid, 'screenshot', '--type=png', str(image))
             png = image.read_bytes()
         screen = native_app_tree.validate_png(png)
-        services = self._simctl('spawn', self._udid, 'launchctl', 'list') if self._bundle_id else b''
         return {
             'nodes': None,
-            'app_gone': native_app_tree.ios_app_gone(services, self._bundle_id),
+            'app_gone': self._app_gone() if self._bundle_id else None,  # Without a name, the plan asks only for the picture.
             'png': png,
             'screen': screen,
             'keyboard_bounds': None,
@@ -1015,8 +1034,8 @@ def _read_tree(observation: dict, target: dict) -> tuple[str, list[dict] | None]
     )
 
 
-def _refuse_touch_outside(step: dict, screen, density: float) -> None:
-    x, y = step['coords']
+def _refuse_touch_outside(coords, screen, density: float) -> None:
+    x, y = coords
     width, height = (side / density for side in screen)
     if not (0 <= x < width and 0 <= y < height):
         raise ValueError(f'A touch at {x}, {y} is outside the screen of {width:g} x {height:g}. Scroll first, or name the element with target')
@@ -1045,12 +1064,15 @@ def _execute_single_run(
         for index, step in enumerate(steps):
             _check_stopped()
             touch = step['action'] in native_app_tree.TOUCH_ACTIONS
-            if touch and obs is None:
+            needs_effect = step['action'] in native_app_tree.EFFECT_ACTIONS
+            if needs_effect and obs is None:
                 obs = driver.observe()
                 _, current_nodes = _read_tree(obs, target)
             if touch and step.get('coords') and ('target' not in step or current_nodes is None):
-                _refuse_touch_outside(step, obs['screen'], density if target['platform'] == 'web' else 1.0)
-            before = (current_nodes, obs['png']) if touch else None
+                _refuse_touch_outside(step['coords'], obs['screen'], density if target['platform'] == 'web' else 1.0)
+            if step['action'] in ('scroll', 'swipe') and step.get('from_coords') and target['platform'] != 'web':  # On a web page the driver moves the start inside.
+                _refuse_touch_outside(step['from_coords'], obs['screen'], 1.0)
+            before = (current_nodes, obs['png']) if needs_effect else None
             action_meta = driver.perform(step['action'], step, current_nodes)
             if step['wait_sec'] > 0:
                 _STOPPED.wait(step['wait_sec'])
