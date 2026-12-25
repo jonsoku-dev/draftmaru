@@ -581,14 +581,13 @@ test('web_design_capture & web_design.js handle web_tokens, GRID layoutHints, an
 
   const root = makeBaseNode('FRAME', seqRef, { width: 400, height: 200 });
   const hintedFrame = makeBaseNode('FRAME', seqRef, { width: 320, height: 80 });
-  hintedFrame.setPluginData('draftmaru-web-element-id', sectionEl.id);
   const k1 = makeBaseNode('RECTANGLE', seqRef, { x: 8, y: 8, width: 140, height: 60 });
   const k2 = makeBaseNode('RECTANGLE', seqRef, { x: 164, y: 8, width: 140, height: 60 });
   hintedFrame.appendChild(k1);
   hintedFrame.appendChild(k2);
   root.appendChild(hintedFrame);
   await bctx.webResolveLayoutGrids(figma, root, captured.screen, { auto_layout_grids: true });
-  bctx.webApplyAutoLayoutHints(root, captured.screen);
+  bctx.webApplyAutoLayoutHints(captured.screen, new Map([[sectionEl.id, { frame: hintedFrame }]]));
   assert.equal(root.layoutGrids[0].count, 4);
   assert.equal(hintedFrame.layoutMode, 'GRID');
   assert.equal(hintedFrame.gridColumnCount, 2);

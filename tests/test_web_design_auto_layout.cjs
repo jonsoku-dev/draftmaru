@@ -18,7 +18,7 @@ function layOut(size, hints, boxes) {
     frame.appendChild(node);
     return node;
   });
-  context.webApplyAutoLayoutHints(frame, { elements: [{ id: 'f', kind: 'frame', layoutHints: { mode: 'FLEX', direction: 'HORIZONTAL', wrap: false, gap: 0, padding: [0, 0, 0, 0], ...hints } }] },
+  context.webApplyAutoLayoutHints({ elements: [{ id: 'f', kind: 'frame', layoutHints: { mode: 'FLEX', direction: 'HORIZONTAL', wrap: false, gap: 0, padding: [0, 0, 0, 0], ...hints } }] },
     new Map([['f', { frame }]]));
   assert.deepEqual([frame.width, frame.height], size);
   assert.deepEqual(nodes.map(node => [node.x, node.y, node.width, node.height]), boxes);

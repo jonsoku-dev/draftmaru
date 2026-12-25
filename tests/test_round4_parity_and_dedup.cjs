@@ -238,7 +238,6 @@ test('web_design binds TextStyle typography without detaching TEXT nodes & appli
   assert.equal(rangeBindCalls.length, 0, 'TEXT node must not overwrite TextStyle font bindings and detach');
 
   ctx.webApplyAutoLayoutHints(
-    gridFrame,
     {
       elements: [{
         id: 'f:grid',
@@ -255,7 +254,7 @@ test('web_design binds TextStyle typography without detaching TEXT nodes & appli
         },
       }],
     },
-    new Map([['f:grid', gridFrame]])
+    new Map([['f:grid', { frame: gridFrame }]])
   );
   assert.equal(gridFrame.layoutMode, 'GRID');
   assert.equal(gridFrame.gridColumnCount, 2);

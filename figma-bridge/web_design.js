@@ -56,22 +56,12 @@ function webKeepMeasuredLayout(node, items, width, height) {
   }
 }
 
-function webApplyAutoLayoutHints(root, screen, framesMap) {
+function webApplyAutoLayoutHints(screen, frames) {
   const hinted = (screen.elements || []).filter(el => el && el.kind === 'frame' && el.layoutHints && !el.mask && !el.paint?.alphaMask && !el.paint?.alphaMasks);
-  if (!hinted.length) return;
-  let framesById = null;
-  if (!framesMap) {
-    framesById = new Map();
-    for (const node of root.findAll(n => n && n.type === 'FRAME')) {
-      const eid = typeof node.getPluginData === 'function' ? node.getPluginData(WEB_ELEMENT_ID) : '';
-      if (eid) framesById.set(eid, node);
-    }
-  }
   for (let h = hinted.length - 1; h >= 0; h--) {
     const element = hinted[h];
-    const entry = framesMap ? framesMap.get(element.id) : framesById.get(element.id);
-    const node = entry && 'frame' in entry ? entry.frame : entry;
-    if (!node || node.layoutMode !== 'NONE') continue;
+    const node = frames.get(element.id).frame;
+    if (node.layoutMode !== 'NONE') continue;
     const rawKids = node.children;
     if (!Array.isArray(rawKids) || !rawKids.length) continue;
     const items = [];
@@ -592,16 +582,28 @@ function webSolid(value) {
   return { type: 'SOLID', color: parsed.color, opacity: parsed.opacity };
 }
 
+function webGradientStops(stops) {
+  return stops.map(stop => {
+    const value = webColor(stop.color);
+    return { position: stop.position, color: { ...value.color, a: value.opacity } };
+  });
+}
+
+// CSS's default ellipse touches the farthest corner. Figma maps
+// normalized layer coordinates into gradient space, centered at (½, ½).
+function webRadialGradientPaint({ centerX, centerY, stops }) {
+  const scaleX = 0.5 / (Math.SQRT2 * Math.max(centerX, 1 - centerX)), scaleY = 0.5 / (Math.SQRT2 * Math.max(centerY, 1 - centerY));
+  return { type: 'GRADIENT_RADIAL', gradientTransform: [[scaleX, 0, 0.5 - centerX * scaleX], [0, scaleY, 0.5 - centerY * scaleY]],
+    gradientStops: webGradientStops(stops) };
+}
+
 function webTextGradientPaint(gradient) {
   const angle = (gradient.angle - 90) * Math.PI / 180;
   const cosine = Math.cos(angle), sine = Math.sin(angle);
   return { type: 'GRADIENT_LINEAR',
     gradientTransform: [[cosine, sine, 0.5 - (cosine + sine) / 2],
       [-sine, cosine, 0.5 + (sine - cosine) / 2]],
-    gradientStops: gradient.stops.map(stop => {
-      const value = webColor(stop.color);
-      return { position: stop.position, color: { ...value.color, a: value.opacity } };
-    }) };
+    gradientStops: webGradientStops(gradient.stops) };
 }
 
 function webValidateSvgReferences(svg) {
@@ -1188,21 +1190,7 @@ function webSceneMatches(node) {
 function webNodePaint(node, element) {
   const paint = element.paint || {};
   if (paint.radialGradient) {
-    const { centerX, centerY, stops } = paint.radialGradient;
-    // CSS's default ellipse touches the farthest corner. Figma maps
-    // normalized layer coordinates into gradient space, centered at (½, ½).
-    const radiusX = Math.SQRT2 * Math.max(centerX, 1 - centerX);
-    const radiusY = Math.SQRT2 * Math.max(centerY, 1 - centerY);
-    const scaleX = 0.5 / radiusX;
-    const scaleY = 0.5 / radiusY;
-    const fill = {
-      type: 'GRADIENT_RADIAL',
-      gradientTransform: [[scaleX, 0, 0.5 - centerX * scaleX], [0, scaleY, 0.5 - centerY * scaleY]],
-      gradientStops: stops.map(stop => {
-        const value = webColor(stop.color);
-        return { position: stop.position, color: { ...value.color, a: value.opacity } };
-      }),
-    };
+    const fill = webRadialGradientPaint(paint.radialGradient);
     node.fills = paint.background ? [webSolid(paint.background), fill] : [fill];
   }
   else if (paint.linearGradient) {
@@ -1731,12 +1719,9 @@ function webCreateElement(figma, element, fallbackReport, assets, videos, imageM
     if (video.mode === 'fallback') fallbackReport.push({ element_id: element.id, type: 'video', status: 'poster-fallback', reason: video.reason });
     return node;
   }
-  if (element.kind === 'vector') {
-    const node = figma.createNodeFromSvg(element.svg);
-    node.clipsContent = true; // A browser clips an SVG at its box.
-    return node;
-  }
-  return figma.createRectangle();
+  const node = figma.createNodeFromSvg(element.svg);
+  node.clipsContent = true; // A browser clips an SVG at its box.
+  return node;
 }
 
 const WEB_TEXT_EDGE_TOL = 0.5;
@@ -1772,30 +1757,18 @@ function webTextSlot(element, parentElement, screen, measured, siblingIndex) {
   let min = 0, max = parent.width, hardMin = 0, hardMax = parent.width;
   let before = left, after = parent.width - right;
   const following = [];
-  const bucket = siblingIndex?.get(parentElement?.id);
-  const candidates = bucket ? bucket.list : screen.elements;
-  let start = 0;
-  if (bucket) {
-    let lo = 0, hi = candidates.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (bucket.maxBottom[mid] <= box.y) lo = mid + 1;
-      else hi = mid;
-    }
-    start = lo;
+  const { list, maxBottom } = siblingIndex.get(parentElement?.id);
+  let start = 0, end = list.length;
+  while (start < end) {
+    const mid = (start + end) >> 1;
+    if (maxBottom[mid] <= box.y) start = mid + 1;
+    else end = mid;
   }
-  for (let i = start; i < candidates.length; i++) {
-    const sibling = candidates[i];
+  for (let i = start; i < list.length; i++) {
+    const sibling = list[i];
     if (sibling === element) continue;
-    if (!bucket) {
-      const path = sibling.path || [];
-      if (path[path.length - 1] !== parentElement?.id) continue;
-    }
     const other = sibling.box;
-    if (other.y >= box.y + box.height) {
-      if (bucket) break;
-      continue;
-    }
+    if (other.y >= box.y + box.height) break;
     if (other.y + other.height <= box.y) continue;
     const peer = measured?.get(sibling) || null;
     const inParentPeer = peer && other.x >= parent.x && other.x + other.width <= parent.x + parent.width + 0.01;
@@ -2314,16 +2287,8 @@ function webLayoutText(measured, screen, layoutDrifts, layoutAdjustments) {
 
 function webPosition(node, element, parentElement) {
   const box = element.box;
-  const x = box.x - (parentElement?.box.x || 0), y = box.y - (parentElement?.box.y || 0);
-  if (node.type === 'TEXT') {
-    const alignment = webTextAlignment(element);
-    const drift = node.width - box.width;
-    node.x = x - (alignment === 'center' ? drift / 2 : alignment === 'right' ? drift : 0);
-    node.y = y;
-    return;
-  }
-  node.x = x;
-  node.y = y;
+  node.x = box.x - (parentElement?.box.x || 0);
+  node.y = box.y - (parentElement?.box.y || 0);
   node.resize(Math.max(0.01, box.width), Math.max(0.01, box.height));
 }
 
@@ -2344,12 +2309,8 @@ function webCreateTextOverride(instance, element, fonts, fallbackReport, layoutD
   if (Math.abs(difference) > 1) layoutDrifts.push({ element_id: element.id, observed_width: observedWidth, native_width: labels[0].width, drift: difference });
 }
 
-function webTextInput(element) {
-  return element.text || {};
-}
-
 function webTextStyleSpec(element) {
-  const text = webTextInput(element);
+  const text = element.text || {};
   const spec = {
     fontFamily: text.fontFamily || 'Inter', fontStyle: webFontStyle(text),
     fontSize: Number.isFinite(text.fontSize) ? text.fontSize : null,
@@ -2392,7 +2353,7 @@ function webVerifyTextTypography(textNode, element, expectedFont) {
   if (font === figma.mixed || font.family !== expectedFont.family || font.style !== expectedFont.style) {
     throw Error(`Imported component text font differs from the captured typography for ${element.id}`);
   }
-  const expectedText = webTextInput(element);
+  const expectedText = element.text || {};
   if (Number.isFinite(expectedText.fontSize)) {
     const fontSize = textNode.getRangeFontSize(start, end);
     if (fontSize === figma.mixed || Math.abs(fontSize - expectedText.fontSize) > 0.01) {
@@ -2524,20 +2485,8 @@ function webCreateMaskWrapper(figma, element, created, content) {
     mask.name = `Alpha mask ${index + 1} · ${element.id}`;
     mask.x = 0; mask.y = 0;
     mask.resize(element.box.width, element.box.height);
-    const radial = maskData.kind === 'radial';
-    let gradientTransform;
-    if (radial) {
-      const radiusX = Math.SQRT2 * Math.max(maskData.centerX, 1 - maskData.centerX);
-      const radiusY = Math.SQRT2 * Math.max(maskData.centerY, 1 - maskData.centerY);
-      const scaleX = 0.5 / radiusX, scaleY = 0.5 / radiusY;
-      gradientTransform = [[scaleX, 0, 0.5 - maskData.centerX * scaleX], [0, scaleY, 0.5 - maskData.centerY * scaleY]];
-    } else gradientTransform = maskData.angle === 180
-      ? [[0, 1, 0], [-1, 0, 1]] : [[1, 0, 0], [0, 1, 0]];
-    mask.fills = [{ type: radial ? 'GRADIENT_RADIAL' : 'GRADIENT_LINEAR', gradientTransform,
-      gradientStops: maskData.stops.map(stop => {
-      const value = webColor(stop.color);
-      return { position: stop.position, color: { ...value.color, a: value.opacity } };
-      }) }];
+    mask.fills = [maskData.kind === 'radial' ? webRadialGradientPaint(maskData) : { type: 'GRADIENT_LINEAR',
+      gradientTransform: maskData.angle === 180 ? [[0, 1, 0], [-1, 0, 1]] : [[1, 0, 0], [0, 1, 0]], gradientStops: webGradientStops(maskData.stops) }];
     mask.strokes = [];
     mask.isMask = true;
     mask.maskType = 'ALPHA';
@@ -2722,7 +2671,7 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     }
     else parent.appendChild(node);
   }
-  webApplyAutoLayoutHints(root, screen, frames);
+  webApplyAutoLayoutHints(screen, frames);
   const sceneHash = webSceneHash(root);
   root.setPluginData(WEB_SCENE_HASH, sceneHash);
   baselines.set(root, sceneHash);
