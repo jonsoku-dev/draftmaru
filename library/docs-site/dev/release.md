@@ -2,7 +2,7 @@
 
 > Set the version, build the ZIP and checksum, and check the installed copy.
 
-This page is a summary for maintainers with permission to publish. The full steps and commands are in [Versions and GitHub Releases](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#versions-and-github-releases).
+This page is a summary for maintainers with permission to publish. The full steps and commands are in [Versions and GitHub Releases](https://github.com/jonsoku-dev/draftmaru/blob/v4.2.1/CONTRIBUTING.md#versions-and-github-releases).
 
 1. Write the changes in `CHANGELOG.md` under `## Unreleased`. Then run `python3 -B tools/set_version.py X.Y.Z`. It sets the version in `plugin.json`, the derived manifests and `CHANGELOG.md`, and rebuilds these docs. `--check` lists places that disagree.
 2. Run `python3 -B tools/check.py` on the final commit and test a clean install.
@@ -18,4 +18,4 @@ Never move a published tag or replace a published file. Changed files get a new 
 3. Start the control server from the new `installedPath`. Compare `version`, `implementation` and `generation` of the running plugin with the release.
 4. Read one selected layer and compare it with the open Figma document.
 
-[Replace an install or roll back](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#install-replacement)
+[Replace an install or roll back](https://github.com/jonsoku-dev/draftmaru/blob/v4.2.1/docs/installation.md#install-replacement)
