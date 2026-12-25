@@ -59,36 +59,22 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       resolvedBindings.push({ promo, b, node });
     }
   }
-  const resolvedTextPromos = [];
-  for (const tp of textStylePromos) {
-    const targets = [];
-    for (const nid of tp.node_ids) {
-      const node = await figma.getNodeByIdAsync(nid);
-      if (!node || node.removed || node.type !== 'TEXT') throw Error(`Missing refactor text style target node: ${nid}`);
-      targets.push(node);
+  const styleTargets = async (promos, kind, type) => {
+    const resolved = [];
+    for (const promo of promos) {
+      const nodes = [];
+      for (const nid of promo.node_ids) {
+        const node = await figma.getNodeByIdAsync(nid);
+        if (!node || node.removed || (type && node.type !== type)) throw Error(`Missing refactor ${kind} style target node: ${nid}`);
+        nodes.push(node);
+      }
+      resolved.push({ promo, nodes });
     }
-    resolvedTextPromos.push({ promo: tp, nodes: targets });
-  }
-  const resolvedEffectPromos = [];
-  for (const ep of effectStylePromos) {
-    const targets = [];
-    for (const nid of ep.node_ids) {
-      const node = await figma.getNodeByIdAsync(nid);
-      if (!node || node.removed) throw Error(`Missing refactor effect style target node: ${nid}`);
-      targets.push(node);
-    }
-    resolvedEffectPromos.push({ promo: ep, nodes: targets });
-  }
-  const resolvedGridPromos = [];
-  for (const gp of gridStylePromos) {
-    const targets = [];
-    for (const nid of gp.node_ids) {
-      const node = await figma.getNodeByIdAsync(nid);
-      if (!node || node.removed || node.type !== 'FRAME') throw Error(`Missing refactor grid style target node: ${nid}`);
-      targets.push(node);
-    }
-    resolvedGridPromos.push({ promo: gp, nodes: targets });
-  }
+    return resolved;
+  };
+  const resolvedTextPromos = await styleTargets(textStylePromos, 'text', 'TEXT');
+  const resolvedEffectPromos = await styleTargets(effectStylePromos, 'effect');
+  const resolvedGridPromos = await styleTargets(gridStylePromos, 'grid', 'FRAME');
   const resolvedExtractions = [];
   for (const ext of ref.component_extractions) {
     const template = await figma.getNodeByIdAsync(ext.template_node_id);
