@@ -324,7 +324,11 @@ async function webBindScreenVariables(figma, rootFrame, bindings, explicitMode =
             changed = true;
             return nativeBindSolidPaint(figma, paint, variable);
           });
-          if (changed) node[field] = next;
+          if (!changed) continue;
+          node[field] = next;
+          // Figma can drop the opacity of a paint with a variable. Writing it again could apply the alpha of the variable twice, so such a paint keeps its color without the variable.
+          const faded = paints.map((paint, index) => paint !== next[index] && Math.abs((node[field][index]?.opacity ?? 1) - (paint.opacity ?? 1)) > 0.001);
+          if (faded.includes(true)) node[field] = next.map((paint, index) => faded[index] ? paints[index] : paint);
         }
       }
       if (floatVars && floatVars.size && typeof node.setBoundVariable === 'function') {
