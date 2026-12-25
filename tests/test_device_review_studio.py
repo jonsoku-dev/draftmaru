@@ -721,6 +721,22 @@ class StudioRequestTests(unittest.TestCase):
         self.assertIn(f'"device_src": "api/blob/{self.sha}"'.encode(), raw)
         self.assertEqual(self.ask('GET', self.page + 'api/blob/' + self.sha), (200, _png_bytes()))
 
+    def test_decisions_count_for_the_sign_off_and_after_a_reload(self):
+        issues = [{'fingerprint': name, 'verdict': 'fix-required'} for name in ('a', 'b')]
+        report = {'figma_file_key': 'KEY', 'figma_page_id': '0:1', 'figma_revision': 'r1', 'graph_sha256': 'g1', 'platform': 'web',
+                  'tree_observed': True, 'status': 'failed', 'counts': {'fix-required': 2}, 'issues': issues}
+        self.serve(report)
+        for name, gate in (('a', 'blocked'), ('b', 'approved')):
+            self.assertEqual(self.ask('POST', '/api/verdict', json.dumps({'fingerprint': name, 'status': 'approved'}).encode())[0], 200)
+            receipt = json.loads(self.ask('POST', '/api/signoff', b'{}')[1])
+            self.assertEqual(receipt['release_gate'], gate)
+        self.assertEqual((receipt['targets'][0]['status'], receipt['targets'][0]['counts']['approved']), ('passed', 2))
+        path, page = self.base / 'report.json', self.base / 'page.html'
+        path.write_text(json.dumps(report))
+        self.assertEqual(self.main('render', '--workspace', self.ws, '--report', path, '--out', page)[0], 0)
+        for text in (self.ask('GET', self.page)[1].decode(), page.read_text()):
+            self.assertEqual(text.count('"verdict": "approved"'), 2)
+
     def test_overlay_falls_back_and_explains_a_plan_that_did_not_run(self):
         self.serve({'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
         plan = {'state': 'expired'}

@@ -54,6 +54,15 @@ def _data_uri_or_route(blob_map: dict[str, bytes] | None, sha: str | None) -> st
     return f'api/blob/{sha}' if _SHA256_HEX_RE.fullmatch(sha) else ''
 
 
+def _report_diffs(report: dict) -> list[dict]:
+    """The rows of a report on several devices, or the report on one device itself."""
+    return list(report.get('diffs') or []) or ([report] if report.get('issues') is not None else [])
+
+
+def _with_verdicts(workspace: Path, report: dict) -> dict:
+    return {**report, 'diffs': [design_device_diff.apply_verdicts(workspace, row) for row in _report_diffs(report)]}
+
+
 def _report_pictures(workspace: Path, report: dict) -> dict[str, bytes]:
     """Stored pictures that a standalone page needs, because it has no server to ask."""
     pictures = {}
@@ -76,9 +85,7 @@ def render_studio_html(
     """Render an offline-safe CSP-hardened HTML Verification Companion Studio."""
     if not isinstance(report, dict):
         raise ValueError('Verification studio requires a report object')
-    diffs = list(report.get('diffs') or [])
-    if not diffs and report.get('issues') is not None:
-        diffs = [report]
+    diffs = _report_diffs(report)
 
     title = html.escape(str(report.get('name') or 'Draftmaru Verification Companion Studio'), quote=True)
     figma_frame_id = html.escape(str(report.get('figma_frame_id') or (diffs[0].get('figma_frame_id') if diffs else '') or ''), quote=True)
@@ -356,7 +363,12 @@ class DeviceReviewStudioServer:
                     self._send_json(404, {'error': 'not-found'})
                     return
                 if not name or name.startswith('?'):
-                    self._send_html(200, render_studio_html(studio.report, api_token=studio._token))
+                    try:
+                        report = _with_verdicts(studio.workspace, studio.report)
+                    except (OSError, ValueError) as exc:
+                        self._send_json(500, {'error': str(exc)})
+                        return
+                    self._send_html(200, render_studio_html(report, api_token=studio._token))
                     return
                 if name.startswith('api/blob/'):
                     digest = name[len('api/blob/'):].strip()
@@ -440,16 +452,13 @@ class DeviceReviewStudioServer:
                         return
 
                     if self.path == '/api/signoff':
-                        diffs = list(studio.report.get('diffs') or [])
-                        if not diffs and studio.report.get('issues') is not None:
-                            diffs = [studio.report]
                         receipt = design_device_diff.create_signoff(
                             studio.workspace,
                             figma_file_key=body.get('figma_file_key') or studio.report['figma_file_key'],
                             figma_page_id=body.get('figma_page_id') or studio.report['figma_page_id'],
                             figma_revision=body.get('figma_revision') or studio.report['figma_revision'],
                             graph_sha256=body.get('graph_sha256') or studio.report['graph_sha256'],
-                            target_diffs=diffs,
+                            target_diffs=_report_diffs(studio.report),
                             reviewer=body.get('reviewer', 'codex-user'),
                             notes=body.get('notes', ''),
                         )
@@ -495,7 +504,10 @@ def main(argv=None) -> int:
     try:
         report = json.loads(args.report.read_bytes())
         if args.command == 'render':
-            pictures = _report_pictures(args.workspace, report) if args.workspace and isinstance(report, dict) else {}
+            pictures = {}
+            if args.workspace and isinstance(report, dict):
+                report = _with_verdicts(args.workspace, report)
+                pictures = _report_pictures(args.workspace, report)
             html_out = render_studio_html(report, blobs=pictures)
             private_io.atomic_write(args.out, html_out.encode('utf-8'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
             print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))

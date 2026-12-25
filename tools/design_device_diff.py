@@ -434,6 +434,20 @@ def apply_variance_policy(
     return classified, counts
 
 
+def apply_verdicts(workspace, report: dict) -> dict:
+    """The report with the verdicts that were stored after it was made."""
+    if not report.get('issues'):
+        return report
+    issues, counts = apply_variance_policy(
+        report['issues'], verdicts=load_verdicts(workspace), platform=report.get('platform', ''), axis=report.get('axis'))
+    for row in issues:
+        row['attribution'] = _classify_attribution(row, tree_observed=bool(report.get('tree_observed')))
+    status = report.get('status')
+    if status != 'unverified':
+        status = 'failed' if counts['fix-required'] else 'passed'
+    return {**report, 'status': status, 'counts': counts, 'issues': issues}
+
+
 _VERIFICATION_VERDICT_KEYS = (
     'overlay_placed',
     'overlay_toggled',
@@ -716,6 +730,7 @@ def create_signoff(
         raise ValueError('Sign-off requires graph_sha256')
     if not isinstance(target_diffs, list) or not target_diffs:
         raise ValueError('Sign-off requires at least one target diff')
+    target_diffs = [apply_verdicts(workspace, row) for row in target_diffs]
 
     total_fix_required = sum(int((row.get('counts') or {}).get('fix-required', 0)) for row in target_diffs)
     observed_any = any(
