@@ -461,6 +461,19 @@ test('vertical text stays one layer and is named', async t => {
   assert.ok(box.width > 40 && box.height > 50 && box.height <= 60, JSON.stringify(box));
 });
 
+test('upright letters of vertical text stay in their columns', async t => {
+  for (const [text, look] of [['吾輩は猫である。名前はまだ無い。どこで生れたか', ''], ['MENUANDWORDS', 'text-orientation:upright;word-break:break-all']]) {
+    const html = `<!doctype html><title>Columns</title><style>body{margin:0;font:16px Arial} p{writing-mode:vertical-rl;margin:0;height:130px;${look}}</style><p>${text}</p>`;
+    const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-columns' });
+    if (!observed) return;
+    const { elements } = observed.capture.screen;
+    assert.deepEqual(elements.map(element => element.text.characters), [...text]);
+    assert.ok(elements.every(element => element.box.width < 30 && element.box.height < 30), JSON.stringify(elements.map(element => element.box)));
+    assert.ok(elements.at(-1).box.x < elements[0].box.x && elements[1].box.y > elements[0].box.y, 'columns run down and to the left');
+    assert.deepEqual(plain(observed.capture.limitations), ['vertical text drawn horizontally']);
+  }
+});
+
 test('text that the browser cuts with an ellipsis is named', async t => {
   const cut = 'width:100px;overflow:hidden;', line = cut + 'white-space:nowrap;text-overflow:ellipsis', lines = cut + 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2';
   for (const [style, words, named] of [[line, 'A long title that does not fit', true], [line, 'Fits', false], [lines, 'A long title that needs more than two lines', true], [lines, 'Two short lines', false]]) {

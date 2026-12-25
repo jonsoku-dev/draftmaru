@@ -1154,7 +1154,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
       segment=null;
     }
-    const whole=vertical(style)&&box(range.getBoundingClientRect());
+    // Turned letters read as one line. Upright ones, as in Japanese, stand in columns that only single letters can keep.
+    const upright=style.textOrientation==='upright'||/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
+    const whole=vertical(style)&&!upright&&box(range.getBoundingClientRect());
     if(whole||runs.length===1&&!(preserved&&text.includes('\t'))){
       // The browser gives no width to the spaces around the text of a block. In Figma they would push the text and carry its underline.
       const drawn=(from,to)=>{range.setStart(node,from);range.setEnd(node,to);return [...range.getClientRects()].some(r=>r.width>0);};
