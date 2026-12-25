@@ -254,6 +254,7 @@ class Round4ParityAndDedupTests(unittest.TestCase):
             'nodes': [
                 {'id': '1:1', 'type': 'FRAME', 'boundVariables': {'minWidth': {'type': 'VARIABLE_ALIAS', 'id': 'v:minW'}}},
                 {'id': '1:2', 'type': 'FRAME', 'layoutMode': 'HORIZONTAL', 'itemSpacing': 8,
+                 'paddingTop': 0, 'paddingRight': 0, 'paddingBottom': 0, 'paddingLeft': 0,
                  'boundVariables': {'minWidth': {'type': 'VARIABLE_ALIAS', 'id': 'v:minW'}}},
                 {'id': '1:3', 'type': 'FRAME', 'boundVariables': {'minWidth': {'type': 'VARIABLE_ALIAS', 'id': 'v:minW'}}},
             ],

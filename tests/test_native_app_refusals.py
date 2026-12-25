@@ -22,7 +22,7 @@ import platform_setup
 
 LAUNCH = {'name': 'Open', 'action': 'launch'}
 TREE = '''<hierarchy><node package="com.example.shop" text="Pay" resource-id="com.example.shop:id/pay" bounds="[0,0][100,60]"
- clickable="true" enabled="true" visible-to-user="true"/></hierarchy>'''
+ clickable="true" enabled="true" visible-to-user="true"/><node package="com.example.shop" text="TAPS taps" bounds="[0,70][100,90]"/></hierarchy>'''
 
 # A line of $HOME/fail that is part of the command makes that command fail.
 FAIL = '''#!/bin/sh
@@ -35,7 +35,7 @@ ADB = FAIL + '''case "$*" in
   *" pm path "*) cat "$HOME/package"; [ -s "$HOME/package" ];;
   *" sha256sum "*) [ -e "$HOME/digest" ] && cat "$HOME/digest" || echo "sha256sum: not found";;
   *" exec-out cat "*) cat "$HOME/installed";;
-  *" uiautomator "*) cat "$HOME/tree";;
+  *" uiautomator "*) sed "s/TAPS/$(grep -c ' input ' "$HOME/calls")/" "$HOME/tree";;
   *" screencap "*) cat "$HOME/screen.png";;
 esac
 '''
@@ -43,6 +43,7 @@ XCRUN = FAIL + '''case "$*" in
   *" get_app_container "*) cat "$HOME/container";;
   *" io "*) [ -e "$HOME/edit" ] && echo ' ' >> "$(cat "$HOME/edit")"; cp "$HOME/screen.png" "$6";;
   *" content_size") cat "$HOME/size";;
+  *" launchctl list") cat "$HOME/services";;
   *"export attachments"*) cp -R "$HOME/attachments" "$7";;
 esac
 '''
@@ -54,7 +55,7 @@ class NativeTarget(Target):
         for name, text in (('xcrun', XCRUN), ('xcodebuild', FAIL + 'echo "Xcode 26.0"\n'), ('adb', ADB)):
             executable(self.bin / name, text)
         self.put(calls='', fail='', avd='Review\n', package='package:/data/app/shop-1/base.apk\n', installed='apk', tree=TREE,
-                 size='small\n', container=str(self.app()))
+                 size='small\n', services='PID\tStatus\tLabel\n77\t0\tUIKitApplication:com.example.shop[fecf][rb-legacy]\n', container=str(self.app()))
         (self.home / 'screen.png').write_bytes(png(390, 844))
 
     def put(self, **files):
@@ -167,6 +168,16 @@ class AndroidRuns(NativeTarget):
         record = json.loads((self.out / 'result.json').read_text())
         self.assertEqual(record['request']['environment']['build'], native_app_verify.sha(b'apk'))
 
+    def test_a_touch_needs_a_place_on_the_screen_and_an_effect(self):
+        tap = {'name': 'Tap', 'action': 'tap', 'coords': [389, 843]}
+        self.refuses('outside the screen of 390 x 844: Tap', self.run_spec, self.spec('android', steps=[LAUNCH, {**tap, 'coords': [390, 1]}]))
+        self.put(tree=TREE.replace('TAPS', 'No'))
+        with patch.object(native_app_verify, 'TOUCH_ANSWER_SEC', 0):
+            code, result = self.run_spec(self.spec('android', steps=[LAUNCH, tap]))
+        self.assertEqual((code, result['status'], [(item['code'], item['steps']) for item in result['unobserved']]), (3, 'unverified', [('touch-effect', ['Tap'])]))
+        self.assertIn('data-result="unverified"', (self.out / 'report.html').read_text())
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'unverified')
+
     def test_a_nested_activity_is_the_one_that_starts(self):
         self.run_spec(self.spec('android', {'activity': '.Settings$Wifi'}))
         start, = self.calls('am start')
@@ -201,19 +212,31 @@ class AndroidRuns(NativeTarget):
         link = {'name': 'Link', 'action': 'open_url', 'url': 'shop://pay'}
         for window, steps, expected in ((home, [LAUNCH], ['Open']), (home, [LAUNCH, link], ['Open', 'Link']), (stopped, [LAUNCH, tap], ['Open', 'Tap']),
                                         # The app asks for a permission, or the user left it.
-                                        (asked, [LAUNCH, tap], []), (home, [LAUNCH, back, tap], ['Open'])):
+                                        (asked, [LAUNCH, tap], []), (home, [LAUNCH, back], ['Open']), (home, [LAUNCH, back, tap], ['Open', 'Tap'])):
             with self.subTest(window=window, steps=len(steps)):
                 self.put(tree=f'<hierarchy>{window}</hierarchy>')
-                code, result = self.run_spec(self.spec('android', steps=steps))
+                with patch.object(native_app_verify, 'TOUCH_ANSWER_SEC', 0):
+                    code, result = self.run_spec(self.spec('android', steps=steps))
                 self.assertEqual(result['failures'], [{'step': name, 'failures': ['app-not-visible']} for name in expected])
-                self.assertEqual((code, result['judged']), (int(bool(expected)), 'screenshots-only'))
+                self.assertEqual((code, result['judged']), (1 if expected else 3, 'screenshots-only'))
                 record = native_app_verify.verify_report(self.out / 'result.json', self.home / 'spec.json')
                 self.assertEqual([row['warnings'] for row in record['steps']], [['empty-tree']] * len(steps))
-        # An earlier release passed these steps. Its results stay valid.
+        # A step that needs no view tree can end on the home screen, but not one that opens the app. Every release said so.
+        self.put(tree=f'<hierarchy>{home}</hierarchy>')
+        look = {'checks': {'require_tree': False}}
+        code, result = self.run_spec(self.spec('android', steps=[{**LAUNCH, **look}, {**link, **look}, {**back, **look}]))
+        self.assertEqual((code, [item['step'] for item in result['failures']]), (1, ['Open', 'Link']))
+        old = json.loads((self.out / 'result.json').read_text())
+        for row in old['steps']:
+            del row['unobserved']
+        self.put(**{f'{self.out.relative_to(self.home)}/result.json': json.dumps(old)})
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'failed')
+        # An earlier release passed these steps, with only a warning for the app that was gone. Its results stay readable, but nothing in them was judged.
         for row in record['steps']:
-            row.update(failures=[], warnings=[], meta={'mode': 'uiautomator', 'action': row['action']})
+            row.update(failures=[], warnings=[], meta={'mode': 'uiautomator', 'action': row['action'], 'app_gone': 'home' if row['action'] == 'tap' else None})
+            del row['unobserved']
         self.put(**{f'{self.out.relative_to(self.home)}/result.json': json.dumps({**record, 'status': 'passed'})})
-        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'passed')
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'unverified')
 
     def test_a_failed_device_command_says_why(self):
         self.put(**{'local.apk': 'apk'})
@@ -230,19 +253,32 @@ class AndroidRuns(NativeTarget):
 class IosRuns(NativeTarget):
     def test_installed_app_is_checked_and_text_size_returns(self):
         steps = [LAUNCH, {'name': 'Link', 'action': 'open_url', 'url': 'shop://cart', 'wait_sec': 0.001}]
-        code, _ = self.run_spec(self.spec(steps=steps), large_override=True)
-        self.assertEqual(code, 0)
+        code, result = self.run_spec(self.spec(steps=steps), large_override=True)
+        self.assertEqual((code, result['status'], [(item['code'], item['steps']) for item in result['unobserved']]), (3, 'unverified', [('view-tree', ['Open', 'Link'])]))
         self.assertEqual([call.rsplit(' ', 1)[1] for call in self.calls('content_size ')], ['accessibility-extra-large', 'small'])
+
+    def test_an_app_that_crashed_does_not_pass(self):
+        look = [{**LAUNCH, 'checks': {'require_tree': False}}]
+        self.enterContext(patch.object(native_app_verify, 'BLANK_WAIT_SEC', 0))
+        code, result = self.run_spec(self.spec(steps=look))
+        self.assertEqual((code, result['status'], result['unobserved']), (0, 'passed', []))
+        self.put(services='Could not list the services\n')
+        code, result = self.run_spec(self.spec(steps=look))
+        self.assertEqual((code, [item['code'] for item in result['unobserved']]), (3, ['app']))
+        self.put(services='PID\tStatus\tLabel\n9\t0\tUIKitApplication:com.example.shop.beta[1][rb-legacy]\n')
+        code, result = self.run_spec(self.spec(steps=look))
+        self.assertEqual((code, result['failures']), (1, [{'step': 'Open', 'failures': ['app-not-visible']}]))
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'failed')
 
     def test_app_in_the_simulator_must_be_the_approved_one(self):
         spec = self.spec(app={'app_path': 'Shop.app'})
-        self.assertEqual(self.run_spec(spec)[0], 0)
+        self.assertEqual(self.run_spec(spec)[0], 3)
         old = self.home / 'old'
         old.mkdir()
         self.put(container=str(self.app('old/Shop.app')))
         (old / 'Shop.app/Shop').write_bytes(b'old binary')
         self.refuses('Installed app does not match local spec app_path', self.run_spec, spec)
-        self.assertEqual(self.run_spec(self.spec(app={'app_path': 'Shop.app', 'install': True}))[0], 0)
+        self.assertEqual(self.run_spec(self.spec(app={'app_path': 'Shop.app', 'install': True}))[0], 3)
 
     def test_unknown_text_size_returns_to_the_default(self):
         self.put(size='unknown\n')
@@ -256,7 +292,8 @@ class IosRuns(NativeTarget):
                 ('content_size accessibility', 'Failed to set iOS Dynamic Type', self.spec(), True),
                 ('simctl launch', 'Failed to launch iOS app in simulator: com.example.shop: refused', self.spec(), False),
                 ('simctl openurl', 'Failed to open deep link .*: refused', self.spec(steps=link), False),
-                (' screenshot ', 'Failed to capture', self.spec(), False)):
+                (' screenshot ', 'Failed to capture', self.spec(), False),
+                (' launchctl list', 'Failed to ask the iOS Simulator which apps run: refused', self.spec(), False)):
             self.put(fail=fail + '\n')
             self.refuses(message, self.run_spec, spec, large_override=large)
             record = json.loads((self.out / 'result.json').read_text())
@@ -337,7 +374,8 @@ class RecordTampering(NativeTarget):
                 (step(index=1), 'Corrupt step metadata at index 0', None), (step(sha256='x'), 'Screenshot checksum mismatch', None),
                 (step(screen=[1, 1]), 'Screen dimension mismatch', None), (step(nodes=None), 'requires node list', None),
                 (step(tree_status='unobserved'), 'must not carry node list', None), (step(tree_status='x'), 'Unknown tree_status', None),
-                (step(failures=['small']), 'evaluation mismatch at index 0', None)):
+                (step(failures=['small']), 'evaluation mismatch at index 0', None),
+                (step(unobserved=[{'code': 'view-tree', 'how': ''}]), 'evaluation mismatch at index 0', None)):
             (out / 'result.json').write_text(json.dumps({**clean, **change}))
             self.refuses(message, verify, out / 'result.json', spec)
         (out / 'result.json').write_text(json.dumps(clean))

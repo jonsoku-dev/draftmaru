@@ -208,6 +208,20 @@ class NativeAppTreeTests(unittest.TestCase):
         self.assertEqual(shot_only['tree_status'], 'unobserved')
         self.assertEqual(shot_only['failures'], [])
         self.assertEqual(shot_only['warnings'], ['tree-unobserved'])
+        rows = native_app_tree.normalize_ios_tree([{'text': 'Pay', 'bounds': [0, 0, 99, 99]}])
+        for nodes, checks, step, expected in (
+                (None, {}, {}, ['view-tree']), ([], {}, {}, ['view-tree']), (rows, {}, {}, []),
+                # A step that opts out of the tree cannot ask for a check of the content.
+                (None, {'require_tree': False}, {}, []), (None, {'require_tree': False, 'check_overlap': True}, {}, ['view-tree']),
+                (rows, {'check_keyboard_occlusion': True}, {}, ['keyboard']), (rows, {'check_keyboard_occlusion': True}, {'keyboard_bounds': None}, []),
+                (rows, {'check_keyboard_occlusion': True, 'keyboard_height_px': 0}, {}, []),
+                (rows, {'check_safe_area': True}, {}, ['safe-area']), (rows, {'check_safe_area': True}, {'safe_area_insets': {'top': 0}}, []),
+                (rows, {'check_touch_targets': True}, {'density': None}, ['density']),
+                (rows * native_app_tree.MAX_TREE_NODES, {'check_overlap': False}, {}, ['whole-tree'])):
+            with self.subTest(checks=checks, step=step, expected=expected):
+                found = native_app_tree.evaluate_step(nodes, (390, 844), {**step, 'checks': checks})
+                self.assertEqual((found['failures'], [item['code'] for item in found['unobserved']]), ([], expected))
+                self.assertEqual(native_app_tree.verdict([found]), 'unverified' if expected else 'passed')
 
     def test_parse_android_hierarchy_handles_deep_nesting_and_nested_text_leaves(self):
         depth = 1200
@@ -449,7 +463,8 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
                     font_scale_history.append(args[5])
                     return b''
                 if args == ('exec-out', 'uiautomator', 'dump', '/dev/tty'):
-                    return ANDROID_SAMPLE_XML
+                    taps = sum(call[:2] == ('shell', 'input') for call in calls)
+                    return ANDROID_SAMPLE_XML.replace('다음 단계'.encode(), f'다음 단계 {taps}'.encode())
                 if args == ('exec-out', 'screencap', '-p'):
                     return png
                 return b''
@@ -559,8 +574,8 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
                 _, dry = native_app_verify.run_spec(spec_path, large_override=True)
                 out_dir = root / 'ios-out'
                 code, res = native_app_verify.run_spec(spec_path, approve=dry['approve'], out=out_dir, large_override=True)
-                self.assertEqual(code, 0)
-                self.assertEqual(res['status'], 'passed')
+                self.assertEqual(code, 3)
+                self.assertEqual(res['status'], 'unverified')
 
             argv_list = [argv for argv, _ in cmds]
             self.assertIn(('xcrun', 'simctl', 'install', 'SIM-UDID-1', str(app_dir.resolve())), argv_list)
@@ -787,7 +802,7 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
                 _, dry = native_app_verify.run_spec(spec_path)
                 out_dir = root / 'once-out'
                 code, res = native_app_verify.run_spec(spec_path, approve=dry['approve'], out=out_dir)
-            self.assertEqual(code, 0)
+            self.assertEqual(code, 3)
             self.assertEqual(res['steps'], 3)
             self.assertEqual(write_targets, ['result.json'])
 

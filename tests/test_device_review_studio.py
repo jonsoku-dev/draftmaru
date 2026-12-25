@@ -792,6 +792,13 @@ class StudioRequestTests(unittest.TestCase):
         for text in (self.ask('GET', self.page)[1].decode(), page.read_text()):
             self.assertEqual(text.count('"verdict": "approved"'), 2)
 
+    def test_a_target_names_what_was_not_observed(self):
+        for report in ({'platform': 'ios', 'status': 'passed', 'tree_observed': False}, {'platform': 'ios', 'status': 'unverified', 'unobserved': [{'code': 'view-tree', 'how': 'Use "agent_port"'}]}):
+            page = device_review_studio.render_studio_html({'issues': [], **report})
+            self.assertIn('ios · unverified · Fix 0 / Var 0', page)
+            self.assertIn('Not observed: view-tree', page)
+        self.assertIn('title="Use &quot;agent_port&quot;"', page)
+
     def test_a_comparison_has_what_the_page_needs(self):
         node = {'id': '1:3', 'text': 'Pay', 'bounds': [0, 0, 100, 40]}
         frame = {'id': '1:2', 'nodes': [node], 'screen': [8, 8], 'screenshot_sha256': self.sha, 'fileKey': 'designfile1', 'pageId': '1:1',

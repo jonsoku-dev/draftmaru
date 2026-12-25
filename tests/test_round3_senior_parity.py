@@ -23,6 +23,7 @@ import schema_ids
 import web_design
 
 from test_draft_foundation_audit import modeled_fixture
+from test_figma_refactor import converted
 
 
 class Round3SeniorParityTests(unittest.TestCase):
@@ -242,7 +243,8 @@ class Round3SeniorParityTests(unittest.TestCase):
             post = copy.deepcopy(rb)
             post['styles'] = [
                 {'id': 'ts:1', 'name': pdoc['refactor']['text_style_promotions'][0]['style_name']},
-                {'id': 'es:1', 'name': pdoc['refactor']['effect_style_promotions'][0]['style_name']},
+                {'id': 'es:1', 'name': pdoc['refactor']['effect_style_promotions'][0]['style_name'],
+                 'effects': pdoc['refactor']['effect_style_promotions'][0]['effects']},
                 {'id': 'gs:1', 'name': pdoc['refactor']['grid_style_promotions'][0]['style_name']},
             ]
             for tp in pdoc['refactor']['text_style_promotions']:
@@ -263,7 +265,7 @@ class Round3SeniorParityTests(unittest.TestCase):
                     'componentProperties': {f'{k}#{idx}:0': {'type': 'BOOLEAN' if isinstance(v, bool) else 'TEXT', 'value': v} for k, v in pvals.items()},
                 })
             for conv in pdoc['refactor']['auto_layout_conversions']:
-                next(n for n in post['nodes'] if n['id'] == conv['frame_id'])['layoutMode'] = conv['direction']
+                converted(next(n for n in post['nodes'] if n['id'] == conv['frame_id']), conv)
             ver = figma_refactor.verify(pdoc, post)
             self.assertTrue(ver['passed'], ver['errors'])
 
