@@ -17,6 +17,7 @@ PATTERNS = {
     'launch-reveal': r'launch[ -]?reveal|출시[·\s-]?(?:공개|형|예고|발표)|출시.*공개|공개형|사전등록|사전예약|신작\s*공개|preregistration|pre.registration|reveal|事前登録',
     'participation-promotion': r'participation[ -]?promotion|참여[·\s-]?(?:프로모션|형|이벤트)|참여.*프로모션|프로모션형|participation|promotional|参加',
 }
+LEFT_OUT = r'(?:제외|말고|없이|금지|빼(?:고|\s*[줘주]))'
 
 
 def load(path=DATA):
@@ -34,8 +35,8 @@ def select(prompt, context=None, data=None):
         for key, pattern in PATTERNS.items():
             for hit in re.finditer(pattern, text, re.I):
                 before, after = text[max(0, hit.start() - 16):hit.start()], text[hit.end():hit.end() + 16]
-                denied = (re.search(r'(?:not|without|exclude)\s*$', before, re.I) or
-                          re.match(r'(?:형|캠페인|은|는|을|를|\s)*(?:제외|말고|없이|금지)', after))
+                denied = (re.search(r'(?:not|without|exclude)(?:\s+(?:the|an?))?\s*$', before, re.I) or
+                          re.match(r'(?:형|캠페인|은|는|을|를|\s)*' + LEFT_OUT, after))
                 (excluded if denied else positive).add(key)
         return positive - excluded, excluded
     current, excluded = mentions(prompt)
@@ -45,7 +46,7 @@ def select(prompt, context=None, data=None):
     explicit_type = re.search(r'(?<!\d)[123]\s*번\s*(?:유형|형태)', prompt)
     menu_answer = historical and re.match(r'^\s*[123]\s*번(?:으로|만|을|은|\s)', prompt)
     combined_answer = historical and re.search(r'^\s*[123]\s*[,/+·]\s*[123].*(?:모두|전부|all|both)', prompt, re.I)
-    excluded_numbers = {int(n) for n in re.findall(r'(?<!\d)([123])\s*번(?:은|을|는|\s)*(?:제외|말고)', prompt)}
+    excluded_numbers = {int(n) for n in re.findall(r'(?<!\d)([123])\s*번(?:은|을|는|\s)*' + LEFT_OUT, prompt)}
     excluded.update(row['id'] for row in data['forms'] if row['number'] in excluded_numbers)
     # Natural-language form names win; arbitrary counts and anniversary dates are never menu answers.
     if current:

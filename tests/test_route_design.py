@@ -231,6 +231,15 @@ class RouteDesignTests(unittest.TestCase):
         selected = router.route('출시·공개형은 제외', registry(), context=context)
         self.assertEqual([f['id'] for f in selected['campaign_forms']], ['commemorative-event', 'participation-promotion'])
 
+    def test_every_way_to_leave_a_campaign_form_out_leaves_it_out(self):
+        context = '1 기념·행사형, 2 출시·공개형, 3 참여·프로모션형 중 선택한다.'
+        for text in ('2번 빼고 만들어줘', '2번 없이 만들어줘', '2번은 빼 줘', '2번은 금지', '2번은 제외', '출시·공개형 빼고 만들어줘', '출시·공개형 없이 만들어줘'):
+            with self.subTest(text=text):
+                self.assertEqual([f['number'] for f in router.route(text, registry(), context=context)['campaign_forms']], [1, 3])
+        for text in ('launch reveal, not the participation promotion', 'launch reveal without a participation promotion', 'launch reveal, not participation promotion'):
+            with self.subTest(text=text):
+                self.assertEqual([f['number'] for f in self.plan(text)['campaign_forms']], [2])
+
     def test_research_only_is_recommendation_without_dispatch(self):
         result = self.plan('Research only: recommend cinematic KV image generation, logo and typography for Japanese launch campaign')
         self.assertEqual(result['mode'], 'research')
