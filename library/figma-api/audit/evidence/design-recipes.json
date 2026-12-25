@@ -30,7 +30,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The current-page example produced a distinct UNION BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read."
         }
       ],
@@ -54,7 +54,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The current-page example produced a distinct SUBTRACT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read."
         }
       ],
@@ -78,7 +78,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The current-page example produced a distinct INTERSECT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read."
         }
       ],
@@ -102,7 +102,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The current-page example produced a distinct EXCLUDE BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read."
         }
       ],
@@ -126,7 +126,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The alpha-mask group and its ellipse and rectangle appeared together in Design layers and the full page read."
         }
       ],
@@ -150,7 +150,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "Figma marked the ellipse as a mask in the layer tree after the example ran."
         }
       ],
@@ -174,7 +174,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The named grid frame appeared on the existing page. The fresh page read returned FRAME, GRID, 420 × 280."
         }
       ],
@@ -198,7 +198,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "All four rectangle children named Cell 1 through Cell 4 were present under the created grid frame."
         }
       ],
@@ -222,7 +222,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The actual frame getter reported GRID on the 420 × 280 example with four named cells."
         }
       ],
@@ -246,7 +246,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The created grid contains the four rectangle children, visible in the layers tree; the full page read identifies their parent."
         }
       ],
@@ -270,7 +270,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The page read returned the named SECTION with the two prototype frames; clicking each dot in Present navigated between them."
         }
       ],
@@ -294,7 +294,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The named section measured 840 × 300 in the native full page read."
         }
       ],
@@ -318,7 +318,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The Moving dot was present as an ELLIPSE in each prototype frame. Both were clickable in Present."
         }
       ],
@@ -342,7 +342,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "The cloned Finish frame contained its Moving dot and accepted the return reaction; both distinct frame IDs appeared in Present."
         }
       ],
@@ -366,7 +366,7 @@
       "runtime_evidence": [
         {
           "source": "docs/figma-recipes.md",
-          "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+          "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
           "observed_result": "Both ellipses exposed ON_CLICK SMART_ANIMATE navigation with opposite destination IDs; the user-visible dots navigated in both directions."
         }
       ],
