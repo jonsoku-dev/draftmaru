@@ -216,44 +216,27 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
             gsig = json.dumps(n['layoutGrids'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
             grid_style_buckets.setdefault(gsig, {'layoutGrids': graph_document.clone_json(n['layoutGrids']), 'nodes': []})['nodes'].append(n)
 
-    text_style_promotions = []
-    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in text_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
+    def promotions(buckets, cap, entry):
+        """The buckets with enough nodes, the largest first."""
+        rows = sorted(((k, v) for k, v in buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0]))
+        return [{**entry(bucket, idx), 'node_ids': [row['id'] for row in bucket['nodes']]} for idx, (_sig, bucket) in enumerate(rows[:cap], start=1)]
+
+    def text_style(bucket, idx):
         fam_slug = re.sub(r'[^A-Za-z0-9_-]+', '', bucket['fontName']['family']) or 'Type'
         size_val = bucket['fontSize']
         size_slug = str(int(size_val)) if float(size_val).is_integer() else str(size_val).replace('.', '_')
-        entry = {
-            'style_name': f'Refactored/Type/{fam_slug}_{size_slug}_{idx}',
-            'fontName': bucket['fontName'],
-            'fontSize': bucket['fontSize'],
-            'node_ids': [row['id'] for row in bucket['nodes']],
+        return {
+            'style_name': f'Refactored/Type/{fam_slug}_{size_slug}_{idx}', 'fontName': bucket['fontName'], 'fontSize': size_val,
+            **{key: graph_document.clone_json(bucket[key]) for key in ('lineHeight', 'letterSpacing') if bucket[key] is not None},
         }
-        if bucket['lineHeight'] is not None:
-            entry['lineHeight'] = graph_document.clone_json(bucket['lineHeight'])
-        if bucket['letterSpacing'] is not None:
-            entry['letterSpacing'] = graph_document.clone_json(bucket['letterSpacing'])
-        text_style_promotions.append(entry)
-    text_style_promotions = text_style_promotions[:cap_text_styles]
 
-    effect_style_promotions = []
-    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in effect_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
-        effect_type = str(bucket['effects'][0].get('type') or 'EFFECT')
-        effect_style_promotions.append({
-            'style_name': f'Refactored/Effect/{effect_type}_{idx}',
-            'effects': bucket['effects'],
-            'node_ids': [row['id'] for row in bucket['nodes']],
-        })
-    effect_style_promotions = effect_style_promotions[:cap_effect_styles]
-
-    grid_style_promotions = []
-    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in grid_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
-        pattern = str(bucket['layoutGrids'][0].get('pattern') or 'GRID')
-        grid_style_promotions.append({
-            'style_name': f'Refactored/Grid/{pattern}_{idx}',
-            'layoutGrids': bucket['layoutGrids'],
-            'node_ids': [row['id'] for row in bucket['nodes']],
-        })
-    grid_style_promotions = grid_style_promotions[:cap_grid_styles]
-    return text_style_promotions, effect_style_promotions, grid_style_promotions
+    return (
+        promotions(text_style_buckets, cap_text_styles, text_style),
+        promotions(effect_style_buckets, cap_effect_styles, lambda bucket, idx: {
+            'style_name': f"Refactored/Effect/{bucket['effects'][0].get('type') or 'EFFECT'}_{idx}", 'effects': bucket['effects']}),
+        promotions(grid_style_buckets, cap_grid_styles, lambda bucket, idx: {
+            'style_name': f"Refactored/Grid/{bucket['layoutGrids'][0].get('pattern') or 'GRID'}_{idx}", 'layoutGrids': bucket['layoutGrids']}),
+    )
 
 
 # An instance can only change the text and the visibility of a direct child. All else must be the same.
@@ -512,24 +495,17 @@ def validate_refactor_plan(refactor):
     if not isinstance(refactor, dict) or refactor.get('schema') != schema_ids.ID['nativeRefactorPlan']:
         raise ValueError('Explicit native refactor schema required')
     limits = _limits()
-    promotions = refactor.get('variable_promotions')
-    extractions = refactor.get('component_extractions')
-    conversions = refactor.get('auto_layout_conversions')
-    text_promos = refactor.get('text_style_promotions', [])
-    effect_promos = refactor.get('effect_style_promotions', [])
-    grid_promos = refactor.get('grid_style_promotions', [])
-    if not isinstance(promotions, list) or len(promotions) > limits['maxVariablePromotions']:
-        raise ValueError('Bounded variable_promotions list required')
-    if not isinstance(extractions, list) or len(extractions) > limits['maxComponentExtractions']:
-        raise ValueError('Bounded component_extractions list required')
-    if not isinstance(conversions, list) or len(conversions) > limits['maxAutoLayoutConversions']:
-        raise ValueError('Bounded auto_layout_conversions list required')
-    if not isinstance(text_promos, list) or len(text_promos) > limits['maxTextStylePromotions']:
-        raise ValueError('Bounded text_style_promotions list required')
-    if not isinstance(effect_promos, list) or len(effect_promos) > limits['maxEffectStylePromotions']:
-        raise ValueError('Bounded effect_style_promotions list required')
-    if not isinstance(grid_promos, list) or len(grid_promos) > limits['maxGridStylePromotions']:
-        raise ValueError('Bounded grid_style_promotions list required')
+    lists = []
+    for key, cap, default in (
+        ('variable_promotions', 'maxVariablePromotions', None), ('component_extractions', 'maxComponentExtractions', None),
+        ('auto_layout_conversions', 'maxAutoLayoutConversions', None), ('text_style_promotions', 'maxTextStylePromotions', []),
+        ('effect_style_promotions', 'maxEffectStylePromotions', []), ('grid_style_promotions', 'maxGridStylePromotions', []),
+    ):
+        rows = refactor.get(key, default)
+        if not isinstance(rows, list) or len(rows) > limits[cap]:
+            raise ValueError(f'Bounded {key} list required')
+        lists.append(rows)
+    promotions, extractions, conversions, text_promos, effect_promos, grid_promos = lists
     if not any((promotions, extractions, conversions, text_promos, effect_promos, grid_promos)):
         raise ValueError('Refactor plan must include at least one refactor operation')
     if not local_endpoint.SHA256_RE.fullmatch(str(refactor.get('readback_sha256', ''))):
