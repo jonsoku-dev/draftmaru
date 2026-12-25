@@ -351,9 +351,9 @@ async function designOpsCategory(ctx, value) {
 
 function designOpsSaveTrack(ctx, node, field) {
   if (ctx.created.has(node.id)) return;
-  const prior = designOpsMotionTrack(node, field);
+  const prior = designOpsMotionTrack(node, field), part = [field.name, field.collection, field.index, field.propertyId, field.field].filter(value => value !== undefined).join(' ');
   designOpsJournal(ctx, {
-    target: node.id, what: 'motion track', prior, read: () => ({value: designOpsMotionTrack(node, field)}),
+    target: node.id, what: 'motion track ' + part, prior, read: () => ({value: designOpsMotionTrack(node, field)}),
     undo: async () => prior ? node.applyManualKeyframeTrack(field, prior) : node.removeManualKeyframeTrack(field),
     check: () => designOpsSame(prior, designOpsMotionTrack(node, field)),
   });
@@ -705,7 +705,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
   },
   async 'mode-rename'(ctx, op) {
     const collection = designOpsCollection(ctx, op.collection), id = designOpsMode(collection, op.mode);
-    designOpsChange(ctx, collection.id, 'mode name', () => collection.modes.find(mode => mode.modeId === id).name, name => collection.renameMode(id, name), op.name);
+    designOpsChange(ctx, collection.id, 'mode name ' + id, () => collection.modes.find(mode => mode.modeId === id).name, name => collection.renameMode(id, name), op.name);
   },
   async 'mode-remove'(ctx, op) {
     const collection = designOpsCollection(ctx, op.collection);
@@ -835,7 +835,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
   }); },
   async 'data-set'(ctx, op) {
     const holder = designOpsAny(ctx, op.target), text = op.value === null ? '' : typeof op.value === 'string' ? op.value : JSON.stringify(op.value);
-    designOpsChange(ctx, holder.id, 'shared data', () => holder.getSharedPluginData(op.namespace, op.key), value => holder.setSharedPluginData(op.namespace, op.key, value || ''), text);
+    designOpsChange(ctx, holder.id, `shared data ${op.namespace}/${op.key}`, () => holder.getSharedPluginData(op.namespace, op.key), value => holder.setSharedPluginData(op.namespace, op.key, value || ''), text);
     if (holder.type !== undefined && holder.parent !== undefined) ctx.touched.set(holder.id, holder);
   },
   async thumbnail(ctx, op) {

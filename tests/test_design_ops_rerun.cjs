@@ -153,6 +153,28 @@ test('a value that someone else changes while the batch runs is kept and reporte
   }
 });
 
+test('two modes, two shared data keys or two motion tracks of one object that a batch changes all go back', async () => {
+  const track = value => ({keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value}}]});
+  const pairs = {
+    'mode-rename': [['Light', 'Day'], ['Dark', 'Night']].map(([mode, name]) => () => ({op: 'mode-rename', collection: 'Theme', mode, name})),
+    'data-set': ['role', 'kind'].map(key => (f, value) => ({op: 'data-set', target: f.box.id, namespace: 'acme', key, value: String(value)})),
+    'motion-track': ['OPACITY', 'ROTATION'].map(name => (f, value) => ({op: 'motion-track', target: f.box.id, field: name, track: track(value)})),
+    'motion-track of two paints': [0, 1].map(index => (f, value) => ({op: 'motion-track', target: f.box.id, field: {type: 'INDEXED_ITEM', collection: 'fills', index}, track: {keyframes: [{timelinePosition: 0, value: {type: 'COLOR', value: {r: value, g: 0, b: 0, a: 1}}}]}})),
+  };
+  for (const [name, pair] of Object.entries(pairs)) {
+    const f = await file(), theme = f.figma.variables.createVariableCollection('Theme');
+    theme.renameMode(theme.modes[0].modeId, 'Light');
+    theme.addMode('Dark');
+    f.box.fills = [RED, RED];
+    if (name !== 'mode-rename') applied(await runOps(f.fake, pair.map(make => make(f, 1))));
+    // A track that goes back gets new ids.
+    const now = () => JSON.stringify([theme.modes, f.box.getSharedPluginData('acme', 'role'), f.box.getSharedPluginData('acme', 'kind'), f.box.manualKeyframeTracks], (key, value) => key === 'id' ? undefined : value), before = now();
+    const result = await runOps(f.fake, [...pair.map(make => make(f, 0.5)), BROKEN(f.title.id)]);
+    assert.deepEqual([result.status, result.rollback.conflicts], ['rolled-back', []], name);
+    assert.equal(now(), before, name);
+  }
+});
+
 test('an edit between two operations on the same layer is kept', async () => {
   const f = await file(), edit = {op: 'text-edit', target: f.title.id, edits: [{at: 0, insert: 'X'}]};
   let edited = false;
