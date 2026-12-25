@@ -397,6 +397,7 @@ class RefusalTest(unittest.TestCase):
             ('.linear[1]', 'expected [colour, position]', {'linear': ['#fff', 3]}),
             ('', 'angle needs degrees', {'linear': ['#fff', '#000'], 'angle': 'down'}),
             ('', 'radius needs a positive number', {'radial': ['#fff', '#000'], 'radius': [0, 1]}),
+            ('s[0].opacity', 'expected number, got "50%"', {'color': '#ffffff80', 'opacity': '50%'}),
             ('.angel', "did you mean 'angle'", {'linear': ['#fff', '#000'], 'angel': 90}),
             ('', 'unknown paint', {'colour': '#fff'}))])
         self.assertIn(('ops[0].props.fills[0].color', "unknown field for ImagePaint"), [(path, text.split(';')[0]) for path, text in self.problems(*frame(fill={'type': 'IMAGE', 'color': '#fff'}))])

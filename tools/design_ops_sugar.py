@@ -94,7 +94,7 @@ def solid(value, path, error, extra=None):
     parsed = _color(value, path, error)
     alpha = parsed.pop('a')
     result['color'] = parsed
-    if alpha != 1:
+    if alpha != 1 and number(result.get('opacity', 1)):  # the typings check names an opacity of another type
         result['opacity'] = round(alpha * result.get('opacity', 1), 6)
     return result
 
