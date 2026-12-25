@@ -18,6 +18,7 @@ import schema_ids
 
 _SUPPORTED_TRIGGERS = {'ON_CLICK', 'ON_DRAG', 'MOUSE_DOWN', 'ON_PRESS', 'AFTER_TIMEOUT'}
 _BACK_NAV_TYPES = {'BACK', 'CLOSE'}
+_SAME_SCREEN_NAV_TYPES = {'CHANGE_TO', 'SCROLL_TO'}
 
 
 def _farm_limits():
@@ -133,19 +134,22 @@ def _screen_summary(node: dict | None, screen_id: str) -> dict:
     }
 
 
-def _collect_reactions(root_node: dict) -> list[tuple[dict, dict]]:
-    found: list[tuple[dict, dict]] = []
+def _collect_reactions(root_node: dict) -> list[tuple[dict, dict, dict | None]]:
+    """Each reaction with its layer and the nearest instance that holds the layer."""
+    found: list[tuple[dict, dict, dict | None]] = []
 
-    def walk(node: dict) -> None:
+    def walk(node: dict, instance: dict | None) -> None:
         if not isinstance(node, dict):
             return
+        if node.get('type') == 'INSTANCE':
+            instance = node
         for reaction in node.get('reactions') or ():
             if isinstance(reaction, dict):
-                found.append((node, reaction))
+                found.append((node, reaction, instance))
         for child in node.get('children') or ():
-            walk(child)
+            walk(child, instance)
 
-    walk(root_node)
+    walk(root_node, None)
     return found
 
 
@@ -248,19 +252,21 @@ def compile_journey(
         }
     ]
 
-    visited_screens = {start_id}
+    visited = {start_id}
     visited_edges: set[tuple[str, str, str]] = set()
     # Each screen waits with the screens and the steps that lead to it from the start.
-    queue = deque([(start_id, [start_id], steps[:])])
-    app_trail = [start_id]
+    # A variant waits the same way, with the instance that shows it: it changes that instance, not the screen.
+    queue = deque([(start_id, [start_id], steps[:], None)])
+    app_place = (start_id, [start_id])
     skipped_cycles = 0
 
     while queue and len(steps) < step_limit:
-        screen_id, stack_trail, path = queue.popleft()
-        screen_node = nodes_by_id.get(screen_id)
-        if screen_node is None:
+        place_id, stack_trail, path, shown_by = queue.popleft()
+        screen_id = stack_trail[-1]
+        place_node = nodes_by_id.get(place_id)
+        if place_node is None:
             continue
-        for source_node, reaction in _collect_reactions(screen_node):
+        for source_node, reaction, instance in _collect_reactions(place_node):
             if len(steps) >= step_limit:
                 break
             trigger = (reaction.get('trigger') or {}).get('type') or 'ON_CLICK'
@@ -279,7 +285,7 @@ def compile_journey(
             if edge_key in visited_edges:
                 continue
             # One device runs the steps one after another, so bring the app back to this screen first.
-            replay = [] if app_trail == stack_trail else path
+            replay = [] if app_place == (place_id, stack_trail) else path
             if len(steps) + len(replay) >= step_limit:
                 break
             visited_edges.add(edge_key)
@@ -287,9 +293,13 @@ def compile_journey(
                          for index, step in enumerate(replay, len(steps)))
 
             step_action = _reaction_to_action(trigger, nav)
-            target_screen_id = owner_frame.get(dest_id, dest_id) if dest_id else screen_id
+            target_screen_id = owner_frame.get(dest_id, dest_id) if dest_id and nav not in _SAME_SCREEN_NAV_TYPES else screen_id
             dest_node = nodes_by_id.get(target_screen_id)
             dest_summary = _screen_summary(dest_node, target_screen_id)
+            variant = dest_id if nav == 'CHANGE_TO' else ''
+            next_id = variant or target_screen_id
+            next_trail = stack_trail if target_screen_id == screen_id else [*stack_trail, target_screen_id]
+            shown = _screen_summary(nodes_by_id.get(next_id), next_id)
             step_entry: dict = {
                 'step_id': f'step-{len(steps)}',
                 'action': step_action,
@@ -301,8 +311,8 @@ def compile_journey(
                 'figma_frame_id': target_screen_id,
                 'figma_frame_name': dest_summary['name'],
                 'checks': {
-                    'expect_text': dest_summary['expect_text'],
-                    'expect_id': dest_summary['expect_id'],
+                    'expect_text': shown['expect_text'],
+                    'expect_id': shown['expect_id'],
                     'check_touch_targets': True,
                     'check_keyboard_occlusion': True,
                 },
@@ -310,23 +320,24 @@ def compile_journey(
             if step_action == 'open_url':
                 step_entry['url'] = str(action_obj.get('url') or 'https://example.invalid')
             elif step_action not in ('back', 'wait_idle'):
-                step_entry['target'] = _selector_for_node(source_node)
+                step_entry['target'] = _selector_for_node(shown_by if shown_by and source_node is place_node else source_node)
             if in_branch or action_obj.get('type') == 'CONDITIONAL':
                 step_entry['branch_note'] = 'Compiled default primary branch'
 
             steps.append(step_entry)
             if nav in _BACK_NAV_TYPES:
                 app_trail = stack_trail[:-1] or stack_trail
+                app_place = (app_trail[-1], app_trail)
             elif nav == 'URL':
-                app_trail = None
-            elif target_screen_id == screen_id:
-                app_trail = stack_trail
+                app_place = None
+            elif next_id == screen_id:
+                app_place = (place_id, stack_trail)
             else:
-                app_trail = [*stack_trail, target_screen_id]
-            if dest_id and target_screen_id not in visited_screens:
-                visited_screens.add(target_screen_id)
-                queue.append((target_screen_id, [*stack_trail, target_screen_id], [*path, step_entry]))
-            elif dest_id and target_screen_id in visited_screens:
+                app_place = (next_id, next_trail)
+            if dest_id and next_id not in visited:
+                visited.add(next_id)
+                queue.append((next_id, next_trail, [*path, step_entry], (instance or shown_by or source_node) if variant else None))
+            elif dest_id:
                 skipped_cycles += 1
 
     return {
@@ -334,7 +345,7 @@ def compile_journey(
         'flow_id': start_id,
         'flow_name': str(chosen.get('name') or start_summary['name']),
         'step_count': len(steps),
-        'screen_count': len(visited_screens),
+        'screen_count': len({step['target_screen_id'] for step in steps}),
         'skipped_cycles': skipped_cycles,
         'steps': steps,
     }

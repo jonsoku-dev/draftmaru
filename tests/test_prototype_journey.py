@@ -236,6 +236,27 @@ class PrototypeShapes(unittest.TestCase):
         # A step that cannot be reached within the limit is left out together with its way there.
         self.assertEqual(len(self.steps(_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c'), max_steps=3)), 2)
 
+    def test_a_variant_change_stays_on_the_screen_that_holds_the_instance(self):
+        menu = {'id': 'menu', 'type': 'INSTANCE', 'name': 'Menu', 'reactions': [_link('open', navigation='CHANGE_TO')]}
+        opened = {'id': 'open', 'type': 'COMPONENT', 'name': 'State=Open', 'reactions': [_link('closed', navigation='CHANGE_TO')],
+                  'children': [{'id': 'item', 'characters': 'Details', 'reactions': [_link('b')]}, {'id': 'leave', 'characters': 'Leave', 'reactions': [_link(type='BACK')]}]}
+        closed = {'id': 'closed', 'type': 'COMPONENT', 'name': 'State=Closed', 'reactions': menu['reactions']}
+        variants = {'id': 'set', 'type': 'COMPONENT_SET', 'name': 'Menu', 'children': [closed, opened]}
+        screen = _screen('a', _link('b'))
+        screen['children'].insert(0, menu)
+        for kit in ([variants], [{'id': 'kit', 'type': 'FRAME', 'name': 'Components', 'children': [variants]}]):
+            with self.subTest(kit=kit[0]['id']):
+                journey = prototype_journey.compile_journey({'roots': [_screen('home', _link('a')), screen, _screen('b'), *kit]})
+                self.assertEqual(journey['screen_count'], 3)
+                self.assertEqual({step['figma_frame_id'] for step in journey['steps']}, {'home', 'a', 'b'})
+                new = [(step['source_screen_id'], step.get('target', {}).get('text'), step['target_screen_id'])
+                       for step in journey['steps'] if 'replay_of' not in step]
+                self.assertEqual(new, [('home', None, 'home'), ('home', 'Next', 'a'), ('a', 'Menu', 'a'), ('a', 'Next', 'b'),
+                                       ('a', 'Menu', 'a'), ('a', 'Details', 'b'), ('a', None, 'home'), ('a', 'Menu', 'a')])
+                # The layers of a variant exist only after the step that opens it.
+                before = [journey['steps'][index - 1].get('target') for index, step in enumerate(journey['steps']) if step.get('target') == {'text': 'Details'}]
+                self.assertEqual(before, [{'text': 'Menu'}])
+
     def test_selector_uses_what_the_layer_offers(self):
         for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):
             with self.subTest(node=node):
