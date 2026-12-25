@@ -408,12 +408,14 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
 
     if (resolvedExtractions.length) {
-      // The section grows to the left and down, away from the design on its right.
+      // The section grows down and to the left, away from the design on its right. It grows to the right when it would cover something on its left.
       const { x, width, height } = compFrame;
       const right = Math.max(width, ...compFrame.children.map(node => node.x + node.width + 40)), bottom = Math.max(height, ...compFrame.children.map(node => node.y + node.height + 40));
       undo.push(() => { compFrame.resizeWithoutConstraints(width, height); compFrame.x = x; });
       compFrame.resizeWithoutConstraints(right, bottom);
-      compFrame.x = x + width - right;
+      const box = node => node.absoluteBoundingBox || node, at = box(compFrame), left = at.x + width - right;
+      const covers = page.children.filter(node => node.id !== compFrame.id).map(box).some(other => other.x < at.x + width && other.x + other.width > left && other.y < at.y + bottom && other.y + other.height > at.y);
+      if (!covers) compFrame.x = x + width - right;
     }
 
     // Stage 4: Freeform frames -> Auto Layout / GRID

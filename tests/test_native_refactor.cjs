@@ -474,6 +474,15 @@ test('native_refactor gives each new component its own place in a section beside
   check(['Tile', 'Wide']);
   await h.run({ extractions: [extract('Row')] });
   check(['Tile', 'Wide', 'Row']);
+  // A section that the user moved to the right of the design stays there, also when another screen lies further to the right.
+  for (const more of [[], [['Next', 4000, 0, 1500, 1200, []]]]) {
+    const moved = await strictPage([...layers, ...more]);
+    const place = () => moved.page.children.find(node => node.name === 'Refactored Components');
+    await moved.run({ extractions: [extract('Tile')] });
+    place().x = 1300;
+    await moved.run({ extractions: [extract('Row')] });
+    assert.deepEqual([place().x, place().width, place().children.map(node => node.absoluteBoundingBox.x)], [1300, 980, [1340, 1340]]);
+  }
   assert.deepEqual(await brokenApplies(layers, { extractions: [extract('Tile'), extract('Wide')] }), []);
   // The section can be there already, and then keeps its size when a step fails.
   assert.deepEqual(await brokenApplies([...layers, ['Refactored Components', -500, 0, 100, 100, [['Old', 0, 0, 50, 50]]]], { extractions: [extract('Wide')] }), []);
