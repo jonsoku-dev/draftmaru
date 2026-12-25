@@ -19,6 +19,7 @@ import hmac
 import json
 import math
 from pathlib import Path
+import re
 import secrets
 import sys
 import time
@@ -76,16 +77,21 @@ def _placed_in_frame(figma_frame: dict, nodes: list) -> list:
     return placed
 
 
-def _node_semantic_key(node: dict) -> str:
+def _given_key(node: dict) -> str:
+    """The element ID that somebody gave the layer or the element."""
     name = node.get('name')
     named = name[3:] if isinstance(name, str) and name.startswith('id:') else None
     keys = ('semantic_id', 'semanticKey', 'semanticId', 'testID', 'testTag', 'accessibilityIdentifier', 'data-testid')
-    # Every Figma node has an id, so a layer named "id:..." must come first.
-    for val in (*(node.get(key) for key in keys), named, node.get('id')):
+    for val in (*(node.get(key) for key in keys), named):
         if isinstance(val, str) and val.strip():
             s = val.strip()
             return s.split(':id/', 1)[1] if ':id/' in s else s
     return ''
+
+
+def _node_semantic_key(node: dict) -> str:
+    # Every Figma node has an id, so a layer named "id:..." must come first.
+    return _given_key(node) or _given_key({'semantic_id': node.get('id')})
 
 
 def _node_text(node: dict) -> str:
@@ -206,6 +212,38 @@ def match_nodes(
         'unmatched_figma': [node for i, node in f_items if i not in used_f],
         'unmatched_device': [node for j, node in d_items if j not in used_d],
     }
+
+
+def _layers_not_found(figma_nodes: list, unmatched: list[dict], device_nodes: list) -> list[str]:
+    """The visible texts and named layers of the design that no element of the device shows. A plain box or group has nothing to look for."""
+    layers = {node['id']: node for node in figma_nodes if isinstance(node, dict) and node.get('id')}
+
+    def plain(text: str) -> str:
+        return ' '.join(text.split()).casefold()[:160]  # A web page gives the first 160 characters of a text.
+    # A button of the app is often one element, where the design has a frame and a text in it. A row can read its texts as one: "Total, 12 EUR".
+    seen = {plain(part) for node in device_nodes if isinstance(node, dict) and node.get('visible', True)
+            for text in (str(node.get('text') or ''), str(node.get('label') or '')) for part in (text, *re.split('[,\n]', text))}
+
+    def hidden(node: dict | None) -> bool:
+        passed = set()
+        while node and node.get('id') not in passed:
+            if node.get('visible') is False:
+                return True
+            passed.add(node.get('id'))
+            node = layers.get(node.get('parentId'))
+        return False
+    # Draftmaru gives its own layers a semanticKey, which the app does not have to know.
+    return [_node_text(node) or _given_key(node) for node in unmatched
+            if (_given_key({**node, 'semanticKey': None}) or _node_text(node) and plain(_node_text(node)) not in seen) and not hidden(node)]
+
+
+_STYLE_KEYS = ('color_hex', 'textColor', 'color', 'fills', 'background_hex', 'backgroundColor', 'background', 'font_size_px', 'fontSize',
+               'corner_radius', 'cornerRadius', 'padding')
+
+
+def _has_style(node: dict) -> bool:
+    style = node['style'] if isinstance(node.get('style'), dict) else node
+    return any(style.get(key) for key in _STYLE_KEYS)
 
 
 def diff_tokens_and_styles(
@@ -492,6 +530,8 @@ _UNOBSERVED = {
                  'To compare only the pictures, give a Figma frame with an empty nodes list.',
     'matching-elements': 'No design element was found on the device, so no value was compared. Check that both show the same screen, and name the layers '
                          'as the elements of the app: "id:" and the element ID.',
+    'design-layers': 'Some layers of the design were not found on the device, and this report of an earlier version does not name them. Compare again.',
+    'picture': 'Only one of the two pictures was there, so they were not compared. Give both --figma-png and --device-png, or leave out both to compare only the values.',
     'viewport-aspect-mismatch': 'The pictures were not compared, because the Figma frame has another shape than the device screen. '
                                 'Use a frame of that size, or leave out the pictures to compare only the values.',
 }
@@ -509,6 +549,11 @@ def unobserved(report: dict) -> list[dict]:
         codes.append('view-tree')
     elif needs_elements and matching.get('matched_count') == 0:
         codes.append('matching-elements')
+    elif matching.get('unmatched_figma'):
+        codes.append('design-layers')
+    # A run on a device always names its picture, so that one alone asks for nothing.
+    if (report.get('preflight') or {}).get('capture_status') == 'partial' and (report.get('figma_screenshot_sha256') or not report.get('device_screenshot_sha256')):
+        codes.append('picture')
     return [{'code': code, 'how': _UNOBSERVED[code]} for code in codes]
 
 
@@ -643,6 +688,7 @@ def compare_design_and_device(
         matched_by_device_index=matched_by_dev,
     )
 
+    asked_pictures = figma_png is not None or device_png is not None or bool(figma_frame.get('screenshot_sha256'))
     if device_png is None and workspace is not None and device_observation.get('screenshot_sha256'):
         device_png = blob_store.get_blob(workspace, device_observation['screenshot_sha256'])
     if figma_png is None and workspace is not None and figma_frame.get('screenshot_sha256'):
@@ -776,8 +822,21 @@ def compare_design_and_device(
         'counts': counts,
         'issues': classified,
     }
+    lacks = [item for item in unobserved(report) if item['code'] not in ('design-layers', 'picture')]
+    not_found = _layers_not_found(figma_nodes, match_res['unmatched_figma'], device_nodes or []) if tree_observed and match_res['matched'] else []
+    if not_found:
+        names = ', '.join(repr(name[:40]) for name in not_found[:10]) + (f' and {len(not_found) - 10} more' if len(not_found) > 10 else '')
+        lacks.append({'code': 'design-layers', 'how': f'{len(not_found)} layers of the design were not found on the device: {names}. Check that both show the same '
+                                                      'screen. Name a layer "id:" and the element ID when its text differs, and leave out what the app does not draw, such as a status bar.'})
+    no_style = sum(_has_style(pair['figma']) and not isinstance(pair['device'].get('computed_style'), dict) for pair in match_res['matched'])
+    if no_style and (visual is None or visual.get('skipped_reason')):
+        lacks.append({'code': 'style-values', 'how': f'{no_style} elements of the device do not say their color, font or padding, so these values were not compared. '
+                                                     'Give both pictures, or take the observation from a web page or an agent that gives computed_style.'})
+    absent = [option for option, png in (('--figma-png', figma_png), ('--device-png', device_png)) if png is None]
+    if asked_pictures and absent:
+        lacks.append({'code': 'picture', 'how': f'The pictures were not compared, because {" and ".join(absent)} is missing. Give it, or leave out both pictures to compare only the values.'})
     # What the device run itself could not observe is missing here too, but without elements in the design nobody needs the view tree.
-    report['unobserved'] = unobserved(report) + [item for item in device_observation.get('unobserved') or () if item['code'] != 'view-tree']
+    report['unobserved'] = lacks + [item for item in device_observation.get('unobserved') or () if item['code'] != 'view-tree']
     return {**report, 'status': _status(report, counts)}
 
 
@@ -798,6 +857,11 @@ def _signoff_hmac_keys(workspace) -> list[bytes]:
         private_io.atomic_write(key_path, (raw_hex + '\n').encode('ascii'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
         keys.append(bytes.fromhex(raw_hex))
     return keys
+
+
+def _release_gate(targets: list[dict]) -> str:
+    found = {row.get('status') for row in targets}
+    return 'blocked' if 'failed' in found else 'approved' if found == {'passed'} else 'unverified'
 
 
 def create_signoff(
@@ -825,9 +889,6 @@ def create_signoff(
         raise ValueError('Sign-off requires at least one target diff')
     target_diffs = [apply_verdicts(workspace, row) for row in target_diffs]
 
-    found = {row['status'] for row in target_diffs}
-    gate = 'blocked' if 'failed' in found else 'unverified' if 'unverified' in found else 'approved'
-
     normalized_verdicts = {
         key: bool((verification_verdicts or {}).get(key, False))
         for key in _VERIFICATION_VERDICT_KEYS
@@ -840,7 +901,7 @@ def create_signoff(
         'graph_sha256': graph_sha256,
         'reviewer': reviewer,
         'notes': notes,
-        'release_gate': gate,
+        'release_gate': _release_gate(target_diffs),
         'verdicts': normalized_verdicts,
         'created_at': time.time(),
         'targets': [
@@ -898,9 +959,11 @@ def verify_signoff(
         key: (True if key == 'signoff_verified' else bool(raw_verdicts.get(key, False)))
         for key in _VERIFICATION_VERDICT_KEYS
     }
+    # An earlier version approved a receipt although one of its targets was not observed.
+    gates = (receipt.get('release_gate'), _release_gate(receipt.get('targets') or []))
     return {
         'verified': True,
-        'release_gate': receipt.get('release_gate'),
+        'release_gate': next((gate for gate in ('blocked', 'unverified') if gate in gates), receipt.get('release_gate')),
         'figma_revision': receipt.get('figma_revision'),
         'graph_sha256': receipt.get('graph_sha256'),
         'payload_sha256': computed_sha,

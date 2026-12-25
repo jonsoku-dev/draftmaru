@@ -143,6 +143,7 @@ class DesignDeviceDiffTest(unittest.TestCase):
                             'padding': {'top': 4, 'right': 20, 'bottom': 12, 'left': 20},
                         },
                     },
+                    {'index': 1, 'text': '할인 혜택', 'bounds': [16, 130, 104, 150], 'visible': True},
                 ],
                 'issues': [{'code': 'small-touch-target', 'index': 0, 'id': 'cta.pay', 'bounds': [16, 40, 114, 120]}],
             }
@@ -663,6 +664,73 @@ class ReviewRecordTests(unittest.TestCase):
                 if name != 'a run that lacked something':
                     old = {**{key: value for key, value in report.items() if key != 'unobserved'}, 'status': 'passed'}
                     self.assertEqual(design_device_diff.apply_verdicts(self.folder, old)['status'], report['status'])
+
+    def test_a_layer_that_was_not_found_leaves_the_comparison_open(self):
+        design = [{'id': '1:1', 'type': 'FRAME', 'name': 'Card'}, *(
+            {'id': f'1:{n}', 'type': 'TEXT', 'parentId': '1:1', 'characters': f'Row {n}', 'bounds': [0, n * 60, 100, n * 60 + 20]} for n in range(2, 14))]
+        seen = [{'index': 0, 'text': 'Row 2', 'bounds': [0, 120, 100, 140]}]
+
+        def compare(*more, nodes=seen):
+            return design_device_diff.compare_design_and_device(None, figma_frame={'nodes': [*design[:2], *more]}, device_observation={'nodes': nodes})
+        report = compare(*design[2:])
+        lack, = report['unobserved']
+        self.assertEqual((report['status'], report['matching']['matched_count'], lack['code']), ('unverified', 1, 'design-layers'))
+        self.assertIn("11 layers of the design were not found on the device: 'Row 3', 'Row 4'", lack['how'])
+        self.assertIn("'Row 12' and 1 more.", lack['how'])
+        self.assertEqual(self.signoff(target_diffs=[report])['release_gate'], 'unverified')
+        old = {**{key: value for key, value in report.items() if key != 'unobserved'}, 'status': 'passed'}
+        self.assertEqual(self.signoff(target_diffs=[old])['release_gate'], 'unverified')
+
+        far = {'bounds': [300, 700, 340, 720]}
+        for name, layer, nodes, expected in (
+                ('a named layer', {'id': '2:1', 'name': 'id:pay', **far}, seen, 'unverified'), ('a plain box', {'id': '2:1', 'name': 'Shadow', **far}, seen, 'passed'),
+                ('a hidden text', {'id': '2:1', 'text': 'Sold out', 'visible': False, **far}, seen, 'passed'),
+                ('a text in a hidden box', {'id': '2:1', 'text': 'Sold out', 'parentId': '2:0', **far}, seen, 'passed'),
+                ('a text inside another word', {'id': '2:1', 'text': 'Row', **far}, seen, 'unverified'),
+                ('a text that a row of the app reads', {'id': '2:1', 'text': '12  EUR', **far}, [*seen, {'index': 1, 'label': 'Total, 12 EUR'}], 'passed')):
+            with self.subTest(name):
+                self.assertEqual(compare({'id': '2:0', 'type': 'FRAME', 'visible': False}, layer, nodes=nodes)['status'], expected)
+
+    def test_one_picture_alone_leaves_the_comparison_open(self):
+        png, pay = _draw_canvas(39, 84), {'id': '1:3', 'index': 0, 'semantic_id': 'pay', 'bounds': [0, 0, 100, 40]}
+        sha = blob_store.put_blob(self.folder, png, media_type='image/png')['sha256']
+
+        def compare(frame=(), device=(), workspace=self.folder, **pictures):
+            return design_device_diff.compare_design_and_device(
+                workspace, figma_frame={'nodes': [pay], **dict(frame)}, device_observation={'nodes': [pay], **dict(device)}, **pictures)
+        named = {'screenshot_sha256': sha}
+        for name, report, option in (
+                ('only the design', compare(figma_png=png), '--device-png'), ('only the device', compare(device_png=png), '--figma-png'),
+                ('only the design, by name', compare(named), '--device-png'), ('a name without a workspace', compare(named, named, None), '--figma-png and --device-png')):
+            with self.subTest(name):
+                lack, = report['unobserved']
+                self.assertEqual((report['status'], lack['code']), ('unverified', 'picture'))
+                self.assertIn(f'because {option} is missing', lack['how'])
+        # A run on a device always names its picture. Alone, it does not ask for a comparison of the pictures.
+        for report in (compare(named, named), compare(device=named)):
+            self.assertEqual((report['status'], report['unobserved']), ('passed', []))
+        old = {**{key: value for key, value in compare(figma_png=png).items() if key != 'unobserved'}, 'status': 'passed'}
+        self.assertEqual(design_device_diff.apply_verdicts(self.folder, old)['status'], 'unverified')
+
+    def test_values_that_the_device_does_not_give_leave_the_comparison_open(self):
+        png = _draw_canvas(39, 84)
+        for style, computed, pictures, expected in (({'fontSize': 16}, None, {}, ['style-values']), ({'fontSize': 16}, {'font_size_px': 16}, {}, []), ({}, None, {}, []),
+                                                    ({'fontSize': 16}, None, {'figma_png': png, 'device_png': png}, [])):
+            with self.subTest(style=style, computed=computed, pictures=bool(pictures)):
+                report = design_device_diff.compare_design_and_device(
+                    None, figma_frame={'nodes': [{'id': '1:3', 'text': 'Pay', **style}]},
+                    device_observation={'nodes': [{'index': 0, 'text': 'Pay', 'computed_style': computed}]}, **pictures)
+                self.assertEqual([item['code'] for item in report['unobserved']], expected)
+
+    def test_an_approval_of_an_earlier_version_is_judged_again(self):
+        passed, open_ = {'tree_observed': True}, {'tree_observed': False}
+        for targets, gate, code in (([passed], 'approved', 0), ([passed, open_], 'unverified', 3), ([passed, {**passed, 'counts': {'fix-required': 1}}], 'blocked', 1)):
+            with self.subTest(gate), patch.object(design_device_diff, '_release_gate', return_value='approved'):
+                receipt = self.signoff(target_diffs=targets)
+            self.assertEqual(receipt['release_gate'], 'approved')
+            (self.folder / 'receipt.json').write_text(json.dumps(receipt))
+            answer_code, answer, _ = self.main('verify-signoff', '--workspace', self.folder, '--receipt', self.folder / 'receipt.json')
+            self.assertEqual((answer_code, answer['verified'], answer['release_gate']), (code, True, gate))
 
     def test_one_target_without_evidence_leaves_the_sign_off_open(self):
         seen = {'tree_observed': True}
