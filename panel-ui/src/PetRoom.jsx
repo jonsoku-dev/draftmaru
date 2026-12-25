@@ -1,4 +1,4 @@
-import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
+import React, {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import PetPack from '../../library/panel-design/petPack.js';
 import {LanguageSelect} from './components.jsx';
 import './styles/pets.css';
@@ -685,7 +685,8 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,guide,gr
 
 function Popup({title,close,art,children}) {
   const ref=useRef(null);
-  useEffect(()=>{
+  // A layout effect closes the dialog while it is still in the page, so the browser gives focus back to the opener.
+  useLayoutEffect(()=>{
     const dialog=ref.current;
     dialog.showModal();
     return ()=>dialog.close();

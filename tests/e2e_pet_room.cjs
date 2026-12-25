@@ -303,6 +303,28 @@ test('the message about an unsaved change goes away once that change is saved',a
   })
 })
 
+test('a closed window gives keyboard focus back to the button that opened it',async t=>{
+  await withRoom(t,400,300,async({probe,wait,click})=>{
+    const cancel=()=>probe('document.querySelector("dialog").dispatchEvent(new Event("cancel",{cancelable:true}));true')
+    const buttons='document.querySelectorAll(".pet-tools button:not([disabled])")'
+    await wait(buttons+'.length===2')
+    for(const [index,inside,close] of [
+      [1,[],()=>click('.pet-head button')],
+      [1,[],cancel],
+      [0,['.pet-actions button'],cancel],
+    ]){
+      const opener=buttons+'['+index+']'
+      await probe(opener+'.focus();'+opener+'.click();true')
+      await wait('document.querySelector("dialog")!=null')
+      for(const selector of inside)await click(selector)
+      if(inside.length)await wait('document.querySelector(".pet-entry")!=null')
+      await close()
+      await wait('document.querySelector("dialog")==null')
+      assert.equal(await probe('document.activeElement==='+opener),true,'opener '+index)
+    }
+  })
+})
+
 test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{
   await withRoom(t,320,300,async({evaluate,probe,wait,click})=>{
     const raf=()=>evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")
