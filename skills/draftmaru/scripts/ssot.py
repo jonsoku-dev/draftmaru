@@ -68,8 +68,33 @@ def read_json(path):
     return json.loads(content.decode("utf-8"))
 
 
-def pin_file(path, output_base):
-    item = {"path": os.path.relpath(path, output_base), "availability": "missing", "sha256": None}
+def real_file(path):
+    return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+
+
+def pinned_paths(state):
+    return {ref["path"] for refs in (state["inputs"].values(), state["authorities"].values(),
+                                     *(node["evidence"] for node in state["nodes"].values())) for ref in refs}
+
+
+def locator(output_base, previous=None):
+    """Return the function that gives a file's path relative to the folder, as the previous manifest saved it."""
+    saved = {path: real_file(output_base / path) for path in pinned_paths(previous)} if previous else {}
+
+    def locate(path):
+        # The system follows a link before '..', but relpath does not, so its value can name another file.
+        target = real_file(path)
+        value, real = os.path.relpath(path, output_base), os.path.relpath(target, os.path.realpath(output_base))
+        kept = next((item for item in (value, real, *saved) if saved.get(item) == target), None)
+        if kept is not None:
+            return kept
+        # Earlier releases saved the value of relpath even then.
+        return value if value in saved or real_file(output_base / value) == target else real
+    return locate
+
+
+def pin_file(path, locate):
+    item = {"path": locate(path), "availability": "missing", "sha256": None}
     try:
         item["sha256"], _ = read_local(path)
         item["availability"] = "local-hashed"
@@ -78,18 +103,18 @@ def pin_file(path, output_base):
     return item
 
 
-def reference(value, base, output_base):
+def reference(value, base, locate):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("References must be nonempty strings.")
     if urlsplit(value).scheme:
         return {"path": value, "availability": "remote-unchecked", "sha256": None}
-    return pin_file((base / value.split("#", 1)[0]).absolute(), output_base)
+    return pin_file((base / value.split("#", 1)[0]).absolute(), locate)
 
 
-def read_input(path, output_base):
+def read_input(path, locate):
     path = Path(path).absolute()
     sha, content = read_local(path, capture=True)
-    return graph.decode_json(content.decode("utf-8")), {"path": os.path.relpath(path, output_base),
+    return graph.decode_json(content.decode("utf-8")), {"path": locate(path),
                                                        "availability": "local-hashed", "sha256": sha}
 
 
@@ -105,18 +130,29 @@ def graph_fingerprints(data):
             for node in data["nodes"]}
 
 
-def build(brief_path, graph_path, bindings_path, output_base, scope="full"):
+def build(brief_path, graph_path, bindings_path, output_base, scope="full", previous=None, locate=None):
+    if previous and not all((output_base / ref["path"]).is_file() for ref in previous["inputs"].values()):
+        previous = None  # An earlier release saved a path that ignores a link and leads nowhere. Do not keep it.
+    if previous and not locate:
+        try:
+            current = build(brief_path, graph_path, bindings_path, output_base, scope,
+                            locate=lambda path: os.path.relpath(path, output_base))
+            if pinned_paths(current) == pinned_paths(previous):
+                return current
+        except (OSError, ValueError):
+            pass  # The paths need the links resolved, or the build below reports the error.
+    locate = locate or locator(output_base, previous)
     cache = {}
     def pin(value, base):
         key = (value, str(base))
         if key not in cache:
-            cache[key] = reference(value, base, output_base)
+            cache[key] = reference(value, base, locate)
         return cache[key]
-    data, graph_ref = read_input(graph_path, output_base)
+    data, graph_ref = read_input(graph_path, locate)
     errors, _ = graph.validate_graph(data)
     if errors:
         raise ValueError("Invalid graph: " + "; ".join(errors))
-    bindings, bindings_ref = read_input(bindings_path, output_base)
+    bindings, bindings_ref = read_input(bindings_path, locate)
     if not isinstance(bindings, dict) or type(bindings.get("version")) is not int or bindings["version"] != 1:
         raise ValueError("Bindings version must be integer 1.")
     authorities = bindings.get("authorities")
@@ -134,9 +170,10 @@ def build(brief_path, graph_path, bindings_path, output_base, scope="full"):
     for refs in evidence.values():
         if not isinstance(refs, list):
             raise ValueError("Each evidence entry must be an array of references.")
-    base = Path(bindings_path).absolute().parent
+    # Resolve references as a later check does, from the saved paths.
+    base = (output_base / bindings_ref["path"]).parent
     pinned_authorities = {key: pin(value, base) for key, value in sorted(authorities.items())}
-    brief = pin_file(Path(brief_path).absolute(), output_base)
+    brief = pin_file(Path(brief_path).absolute(), locate)
     intent_path = output_base / pinned_authorities["intent"]["path"]
     brief_locator = output_base / brief["path"]
     same_intent = pinned_authorities["intent"]["path"] == brief["path"]
@@ -152,7 +189,7 @@ def build(brief_path, graph_path, bindings_path, output_base, scope="full"):
     for node in sorted(data["nodes"], key=lambda node: node["id"]):
         refs = [pin(ref, base) for ref in sorted(set(evidence.get(node["id"], [])))]
         if node.get("source"):
-            refs.append(pin(node["source"], Path(graph_path).absolute().parent))
+            refs.append(pin(node["source"], (output_base / graph_ref["path"]).parent))
         nodes[node["id"]] = {
             "type": node["type"],
             "content_sha256": fingerprints[node["id"]],
@@ -325,7 +362,8 @@ def review_target(current, previous=None):
 
 
 def reconcile(current, previous, review_path, base):
-    review, review_ref = read_input(review_path, base)
+    locate = locator(base)
+    review, review_ref = read_input(review_path, locate)
     target, affected = review_target(current, previous)
     if not isinstance(review, dict) or set(review) != {
             "previous_manifest_sha256", "current_state_sha256", "affected_ids", "evidence", "evidence_sha256", "review_note"}:
@@ -335,7 +373,7 @@ def reconcile(current, previous, review_path, base):
         raise ValueError("Review does not match the previous manifest, exact current state and affected IDs.")
     if not isinstance(review["review_note"], str) or not review["review_note"].strip():
         raise ValueError("Review requires a nonempty human review_note.")
-    evidence_ref = reference(review["evidence"], Path(review_path).absolute().parent, base)
+    evidence_ref = reference(review["evidence"], Path(review_path).absolute().parent, locate)
     if review_ref["availability"] != "local-hashed" or evidence_ref["availability"] != "local-hashed":
         raise ValueError("Review and review evidence must be readable local files.")
     if review["evidence_sha256"] != evidence_ref["sha256"]:
@@ -356,7 +394,7 @@ def reconcile(current, previous, review_path, base):
 
 def changed_review_pins(manifest, base):
     return [ref["path"] for ref in manifest.get("review_pins", [])
-            if pin_file(base / ref["path"], base) != ref]
+            if pin_file(base / ref["path"], locator(base))["sha256"] != ref["sha256"]]
 
 
 def check_manifest(manifest_path):
@@ -368,7 +406,7 @@ def check_manifest(manifest_path):
     scope = previous.get("scope", "full")
     if scope not in ("full", "local-only"):
         raise ValueError("Invalid scope in manifest.")
-    current = compare(build(inputs["brief"], inputs["graph"], inputs["bindings"], base, scope), previous)
+    current = compare(build(inputs["brief"], inputs["graph"], inputs["bindings"], base, scope, previous), previous)
     if scope == "local-only":
         current["scope"] = scope
     target, affected = review_target(current, previous)
@@ -415,7 +453,7 @@ def main(argv=None):
             scope = args.scope or previous_scope or "full"
             if previous and scope != previous_scope:
                 raise ValueError("Scope cannot change within a revision chain.")
-            current = compare(build(args.brief, args.graph, args.bindings, output, scope), previous)
+            current = compare(build(args.brief, args.graph, args.bindings, output, scope, previous), previous)
             if scope == "local-only":
                 current["scope"] = scope
             if args.review:

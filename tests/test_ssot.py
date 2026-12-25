@@ -420,6 +420,59 @@ class SsotTests(unittest.TestCase):
         code, checked, _ = self.cli("check", states / "two.json")
         self.assertEqual((code, checked["changed_review_pins"]), (0, []))
 
+    def test_output_folder_behind_a_link(self):
+        (self.root / "real/a/b").mkdir(parents=True)
+        (self.root / "same").mkdir()
+        for link, target, expected in (("far", "real/a/b", "../../../brief.md"), ("near", "same", "../brief.md")):
+            with self.subTest(link=link):
+                (self.root / link).symlink_to(target)
+                (self.root / link / "shot.txt").write_text("shot", encoding="utf-8")
+                self.bindings["evidence"]["S"] = [link + "/shot.txt"]
+                self.write("bindings.json", self.bindings)
+                state = self.snapshot(link + "/state.json")
+                self.assertEqual(state["inputs"]["brief"]["path"], expected)
+                code, report, _ = self.cli("check", self.root / link / "state.json")
+                self.assertEqual((code, report["review_affected_ids"]), (0, []))
+
+    def test_check_through_another_link_keeps_the_saved_paths(self):
+        for folder in ("deep/proj/states", "shared/docs", "shared/cfg", "shared/shots"):
+            (self.root / folder).mkdir(parents=True)
+        for link, target in (("deep/proj/docs", "../../shared/docs"), ("deep/proj/cfg", "../../shared/cfg"), ("latest", "deep/proj/states")):
+            (self.root / link).symlink_to(target)
+        (self.root / "brief.md").rename(self.root / "shared/docs/brief.md")
+        for name in ("shared/shots/shot.txt", "deep/proj/states/inside.txt"):
+            (self.root / name).write_text(name, encoding="utf-8")
+        self.bindings.update(authorities={"intent": "docs/brief.md", "implementation": "../../app.py"},
+                             evidence={"S": ["cfg/../shots/shot.txt", "states/inside.txt"]})
+        self.write("deep/proj/bindings.json", self.bindings)
+        project, states = self.root / "deep/proj", self.root / "deep/proj/states"
+        args = ["snapshot", "--scope", "local-only", "--brief", project / "docs/brief.md", "--graph", self.root / "graph.json", "--bindings", project / "bindings.json"]
+        code, _, error = self.cli(*args, "--out", states / "new.json")
+        self.assertEqual(code, 0, error)
+        saved = json.loads((states / "new.json").read_text())
+        self.assertEqual(saved["inputs"]["brief"]["path"], "../docs/brief.md")
+        shot = next(ref for ref in saved["nodes"]["S"]["evidence"] if ref["path"].endswith("shot.txt"))
+        self.assertTrue((states / shot["path"]).is_file())
+        # Release 4.2.1 and earlier saved a path that ignores the link before '..'.
+        shot["path"] = "../shots/shot.txt"
+        saved["manifest_sha256"] = ssot.digest({key: value for key, value in saved.items() if key != "manifest_sha256"})
+        (states / "old.json").write_text(json.dumps(saved), encoding="utf-8")
+        for name in ("new.json", "old.json"):
+            for folder in (states, self.root / "latest"):
+                with self.subTest(name=name, folder=folder.name):
+                    code, report, error = self.cli("check", folder / name)
+                    self.assertEqual((code, report and report["changed_inputs"], report and report["review_affected_ids"]), (0, [], []), error)
+        code, _, error = self.cli(*args, "--previous", self.root / "latest/new.json", "--out", self.root / "latest/next.json")
+        self.assertEqual(code, 0, error)
+        self.assertEqual(json.loads((states / "next.json").read_text())["changed_inputs"], [])
+
+        saved["inputs"]["bindings"]["path"] = "../nowhere/bindings.json"
+        saved["manifest_sha256"] = ssot.digest({key: value for key, value in saved.items() if key != "manifest_sha256"})
+        (states / "lost.json").write_text(json.dumps(saved), encoding="utf-8")
+        code, _, error = self.cli(*args, "--previous", states / "lost.json", "--out", states / "found.json")
+        self.assertEqual(code, 0, error)
+        self.assertEqual(json.loads((states / "found.json").read_text())["inputs"]["bindings"]["path"], "../bindings.json")
+
     def test_explicit_local_scope_does_not_hide_local_or_remote_evidence_failures(self):
         del self.bindings["authorities"]["visual"]
         self.write("bindings.json", self.bindings)

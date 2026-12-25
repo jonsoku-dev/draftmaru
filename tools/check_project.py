@@ -387,7 +387,7 @@ def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=
             seen.add(id(value))
         if isinstance(value, dict):
             if "path" in value and value.get("availability") in ("local-hashed", "missing"):
-                value["path"] = os.path.relpath(out.parent / value["path"], out)
+                value["path"] = os.path.normpath(os.path.join(os.pardir, value["path"]))
             for item in value.values():
                 rebase(item)
         elif isinstance(value, list):

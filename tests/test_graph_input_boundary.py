@@ -37,7 +37,7 @@ class GraphInputBoundaryTests(unittest.TestCase):
                                 'The portable graph CLI must reject ambiguous JSON before validation')
                 for load in (graph_design_system.load_graph, graph_document.read_json, spec_graph_coverage._load,
                              lambda path: review_graph.project_graph(path, []),
-                             lambda path: ssot.read_input(path, path.parent),
+                             lambda path: ssot.read_input(path, ssot.locator(path.parent)),
                              lambda path: trace_report.prepare(path, path)):
                     with self.assertRaisesRegex(ValueError, reason):
                         load(graph)

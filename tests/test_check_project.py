@@ -63,6 +63,13 @@ class CheckProjectTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertFalse(bad.exists())
 
+    def test_init_behind_a_link_to_a_much_deeper_folder(self):
+        deep = self.root.joinpath(*["deep"] * 12)
+        deep.mkdir(parents=True)
+        (self.root / "link").symlink_to(deep)
+        result = self.run_init(self.root / "link/first")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_init_missing_evidence_and_output_collision(self):
         (self.project / "evidence/browser.json").unlink()
         out = self.root / "missing"
