@@ -71,7 +71,7 @@ class NativeHandoffTest(unittest.TestCase):
         from graph_sync import token_native_names
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            graph = {'design_system': {'id':'little-hands','version':1,'tokens':{
+            graph = {'design_system': {'id':'booking','version':1,'tokens':{
                 'color.bookingCta':{'type':'COLOR','value':{'r':1,'g':0,'b':0}},
                 'color.action.primary':{'type':'COLOR','alias':'color.bookingCta'}},
                 'components':{'button.bookingCTA':{'properties':{'backgroundColor':'color.action.primary'},
@@ -174,18 +174,6 @@ class NativeHandoffTest(unittest.TestCase):
         # No markup character is left that could end the data early or keep it open past its closing tag.
         embedded=document.split('id="handoff-data">',1)[1].split('</script>',1)[0]
         self.assertNotIn('<',embedded);self.assertEqual(json.loads(embedded),pack)
-
-    def test_little_hands_template_copy_comparison_does_not_claim_browser_text(self):
-        graph=json.loads((ROOT/'apps/little-hands/design/graph.json').read_text())
-        action=next(node for node in graph['nodes'] if node.get('web_action')=='reserve-preview')
-        comparison=handoff._little_hands_template_copy(action,[
-            {'key':'reserve-preview','label':{'characters':'예약하기'}},
-            {'key':'reserve-login','label':{'characters':'예약하기'}},
-        ])
-        self.assertEqual(comparison['status'],'differs')
-        self.assertEqual(comparison['native_actual_labels'],{'reserve-preview':'예약하기','reserve-login':'예약하기'})
-        self.assertEqual(comparison['template_branch_labels'],{'reserve-preview':'예약 내용 확인','reserve-login':'로그인하고 예약하기'})
-        self.assertIn('Template source only',comparison['runtime_proof'])
 
     def test_flat_current_native_evidence_and_actual_spec(self):
         data, expected = fixture()

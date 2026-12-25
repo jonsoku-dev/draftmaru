@@ -227,12 +227,6 @@
     "sourcePins": {
       "id": "draftmaru-source-pins-v1"
     },
-    "starterCtaProvision": {
-      "id": "draftmaru-starter-cta-provision-v1",
-      "mirrors": [
-        "figma-bridge/native_provision.js"
-      ]
-    },
     "variancePolicy": {
       "id": "draftmaru-variance-policy-v2"
     },

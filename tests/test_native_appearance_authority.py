@@ -1,4 +1,4 @@
-"""Mutate actual Design board colors, canvas sizing and the approved starter component identity."""
+"""Mutate actual Design board colors, canvas sizing and the approved component families."""
 import json
 from pathlib import Path
 import shutil

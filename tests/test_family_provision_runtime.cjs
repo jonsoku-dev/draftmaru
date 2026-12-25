@@ -441,7 +441,7 @@ function createHarness() {
     failGetter() { failDiscovery = true; },
     onBeforeDiscovery(fn) { beforeDiscovery = fn; },
     onEnsure(fn) { ensureOverride = fn; },
-    run(p = plan, op = 'apply') { return context.nativeProvisionRun(figma, p, op); },
+    run(p = plan, op = 'apply') { return context.nativeFamilyProvisionRun(figma, p, op); },
   };
 }
 

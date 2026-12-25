@@ -2,7 +2,7 @@
 
 Each test states one invariant in its docstring, with an ID, and checks it through public entry points against
 an expectation computed by a small reference model in this file. IDs: S = `sync_figma_tokens`, N = `native_edit`
-(Python validator, prepared bundle and the JavaScript executor it feeds), F = `family_provision` / `starter_cta`,
+(Python validator, prepared bundle and the JavaScript executor it feeds), F = `family_provision`,
 A = `design_adoption`, T = `token_code_scope`, V = `native_value_paths`.
 
 A test named `test_counterexample_*` keeps the one input that broke an invariant: the name says what went wrong,
@@ -36,7 +36,6 @@ import family_provision
 from figma_bridge import variable_value
 import native_edit
 import native_value_paths
-import starter_cta
 import sync_figma_tokens
 import token_code_scope
 from test_family_provision import sample_six_family_design
@@ -646,7 +645,7 @@ class NativeEditPrepareInvariants(unittest.TestCase):
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# F: family_provision and starter_cta
+# F: family_provision
 # ----------------------------------------------------------------------------------------------------------------
 
 def frame_row(node_id, parent, x, y, width, height, kind='FRAME', name='Frame', key=None):
@@ -700,13 +699,6 @@ class ProvisionPlanInvariants(unittest.TestCase):
         result = family_provision.prepare(self.base / 'design.json', readback, 'sample_file_01', '10:1', out)
         return result, json.loads(out.read_bytes()), out
 
-    def starter(self, rows):
-        self.count += 1
-        readback, out = self.base / f'readback{self.count}.json', self.base / f'starter{self.count}.json'
-        readback.write_text(json.dumps(discovery('fixture', '1:1', rows)), encoding='utf-8')
-        result = starter_cta.prepare(ROOT / 'apps/little-hands/design/graph.json', readback, 'fixture', '1:1', out)
-        return result, json.loads(out.read_bytes()), out
-
     def test_family_plan_snapshots_exactly_the_page_roots_and_places_right_of_them(self):
         """F1: whatever the order of the readback rows, the family plan's `page_roots` is exactly the page's
         direct children (nested nodes excluded) in ID order with their bounds unchanged, and a new workbench
@@ -758,56 +750,21 @@ class ProvisionPlanInvariants(unittest.TestCase):
         self.assertEqual(survivors, [('provision', 'contract', 'workbench', 'name')])
 
     def test_root_snapshot_limit_is_the_runtime_limit_and_never_truncates(self):
-        """F4: both provision planners accept a page with exactly `nativeEdit.maxRoots` (library/runtime-limits.json)
-        top-level nodes and list every one of them; one more is refused with ValueError and no plan file."""
-        def rows(count, page_id):
-            return [frame_row(f'11:{index}', page_id, index, 0, 5, 5) for index in range(count)]
-        for name, planner, page_id in (('family', self.family, '10:1'), ('starter', self.starter, '1:1')):
-            with self.subTest(planner=name):
-                _, plan, _ = planner(rows(MAX_ROOTS, page_id))
-                self.assertEqual(plan['provision']['page_roots'], expected_roots(rows(MAX_ROOTS, page_id), page_id))
-                with self.assertRaises(ValueError):
-                    planner(rows(MAX_ROOTS + 1, page_id))
-                self.assertFalse((self.base / f'{name}{self.count}.json').exists())
-
-    def test_starter_plan_snapshots_the_page_roots_and_never_overwrites_a_plan(self):
-        """F5: the starter plan's `page_roots` and position follow the same reference model as F1 (with the
-        starter's own canvas gap), independent of readback order, and `prepare` refuses to replace an existing
-        plan file, leaving its bytes unchanged."""
-        gap = starter_cta.STARTER['canvasGap']
-        for seed in range(10):
-            with self.subTest(seed=seed):
-                rows = [row for row in page_rows(seed, '1:1')] or [frame_row('11:2', '1:1', 3, 4, 50, 60)]
-                random.Random(seed).shuffle(rows)
-                result, plan, out = self.starter(rows)
-                roots = expected_roots(rows, '1:1')
-                self.assertEqual(plan['provision']['page_roots'], roots)
-                self.assertEqual(plan['provision']['position'], {'x': expected_x(roots, gap), 'y': 0})
-                self.assertEqual(result['status'], 'prepared-not-executed')
-                native_edit.validate_plan(copy.deepcopy(plan))
+        """F4: the planner accepts a page with exactly `nativeEdit.maxRoots` (library/runtime-limits.json) top-level
+        nodes and lists every one of them, and its plan can be turned into a bundle although it is larger than an
+        ordinary edit plan may be; one more node is refused with ValueError and no plan file."""
+        rows = [frame_row(f'11:{index}', '10:1', index, 0, 5, 5) for index in range(MAX_ROOTS + 1)]
+        _, plan, out = self.family(rows[:-1])
+        self.assertEqual(plan['provision']['page_roots'], expected_roots(rows[:-1], '10:1'))
+        self.assertGreater(out.stat().st_size, native_edit.MAX_PLAN_BYTES)
+        native_edit.prepare(out, self.base / 'bundle')
         before = out.read_bytes()
         with self.assertRaises(FileExistsError):
-            starter_cta.prepare(ROOT / 'apps/little-hands/design/graph.json', self.base / f'readback{self.count}.json',
-                                'fixture', '1:1', out)
+            family_provision.prepare(self.base / 'design.json', self.base / f'readback{self.count}.json', 'sample_file_01', '10:1', out)
         self.assertEqual(out.read_bytes(), before)
-
-    def test_counterexample_starter_plan_content_is_not_bound_to_its_pinned_sources(self):
-        """F6: like the family plan (F3), a starter plan with one changed content field is refused, because the
-        labels and position are derived from the files whose SHA-256 the plan pins.
-
-        Input: a prepared starter plan with `provision.labels.main` changed by one character."""
-        _, plan, _ = self.starter([frame_row('1:2', '1:1', 20, 10, 70, 35)])
-        native_edit.validate_plan(copy.deepcopy(plan))
         with self.assertRaises(ValueError):
-            native_edit.validate_plan(tampered(plan, ('provision', 'labels', 'main')))
-
-    def test_counterexample_starter_plan_for_a_large_page_cannot_be_bundled(self):
-        """F7: every plan `starter_cta.prepare` writes can be turned into a bundle by `native_edit.prepare`.
-
-        Input: a page with 500 top-level frames, whose plan is larger than the 128,000-byte bound of an ordinary
-        edit plan."""
-        _, _plan, out = self.starter([frame_row(f'11:{index}', '1:1', index, 0, 5, 5) for index in range(500)])
-        native_edit.prepare(out, self.base / 'bundle')
+            self.family(rows)
+        self.assertFalse((self.base / f'family{self.count}.json').exists())
 
 
 # ----------------------------------------------------------------------------------------------------------------

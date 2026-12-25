@@ -95,7 +95,7 @@ function nativeEditValidatePlan(plan) {
     if (Object.keys(plan).length !== 4 || typeof designBindings !== 'function') throw Error('Expected compiled design plan');
     return;
   }
-  if(plan.provision){nativeProvisionValidate(plan);return;}
+  if(plan.provision){nativeFamilyProvisionValidate(plan);return;}
   if(plan.web_design){webValidate(plan);return;}
   if(plan.specifications){nativeSpecificationValidate(plan);return;}
   if(plan.graph_review){graphReviewValidate(plan);return;}
@@ -354,7 +354,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
       plan_sha256: NATIVE_EDIT_SHA256, mode, items,
       native_edit: {plan_sha256: NATIVE_EDIT_SHA256, applied: operation === 'apply', operation}};
   }
-  if(plan.provision)return nativeProvisionRun(figma,plan,operation);
+  if(plan.provision)return nativeFamilyProvisionRun(figma,plan,operation);
   if(plan.refactor)return nativeRefactorRun(figma,plan,operation);
   if (plan.web_design) {
     if (operation === 'read') {

@@ -596,13 +596,6 @@ def component_markdown(report):
             '- Tests: ' + ', '.join(f"`{row['id']}` ({row['status']})" for row in planning['tests']), '']
     lines += ['## 동기화된 디자인 필드', ''] + [
         f"- `{row['field']}` → `{row['token_key']}`: **{row['status']}**" for row in scope.get('sync_fields', [])]
-    copy = scope.get('text_comparison')
-    if copy:
-        lines += ['', '## 문구 비교', '',
-            f"- 상태: **{copy['status']}**. Figma 문구는 native getter이고 웹 문구는 `{copy.get('source', '미관측')}` 템플릿 원문입니다.",
-            '- Browser proof는 computed background color만 검사하며 웹 문구와 native 문구의 일치를 주장하지 않습니다.',
-            '- Figma: ' + ', '.join(f"{key}=`{value}`" for key, value in copy['native_actual_labels'].items()),
-            '- 템플릿: ' + ', '.join(f"{key}=`{value}`" for key, value in copy['template_branch_labels'].items()), '']
     return '\n'.join(lines)
 
 
@@ -646,7 +639,6 @@ if (!report.component_scope) root.append(assetSection);
 if(report.component_scope){{const c=report.component_scope,s=el('section');s.append(el('h2',`구성요소 · ${{c.component_id}}`));
 for(const node of [c.frame,c.main,...c.instances]){{const row=el('article'),link=el('a');link.href=node.url;link.rel='noreferrer';link.textContent=`${{node.name||node.key}} · ${{node.id}}`;row.append(link);if(node.label?.characters)row.append(el('p',`실제 문구: ${{node.label.characters}}`));const details=el('details'),summary=el('summary','실제 getter의 크기·스타일·바인딩');details.open=true;details.append(summary,el('pre',JSON.stringify(node.observed,null,2)));row.append(details);s.append(row)}}
 const sync=el('article');sync.append(el('h3','Pairing이 동기화한 디자인 필드'));for(const field of c.sync_fields){{sync.append(el('p',`${{field.field}} · ${{field.token_key}} · ${{field.status}}`));sync.append(el('pre',JSON.stringify({{native:field.native_getter,web:field.browser_computed}},null,2)))}}s.append(sync);
-if(c.text_comparison){{const copy=el('article');copy.append(el('h3',`문구 비교 · ${{c.text_comparison.status}}`));copy.append(el('p','Figma 값은 실제 native text getter입니다. 웹 문구는 템플릿의 조건부 branch 원문입니다. Browser proof는 문구를 검사하지 않았습니다.'));copy.append(el('pre',JSON.stringify({{native_actual_labels:c.text_comparison.native_actual_labels,template_branch_labels:c.text_comparison.template_branch_labels,source:c.text_comparison.source,source_sha256:c.text_comparison.source_sha256}},null,2)));s.append(copy)}}
 const context=el('article');context.append(el('h3','그래프 문맥 · 그래프 작성 정보'));context.append(el('p',c.graph_context.status));if(c.graph_context.screen)context.append(el('p',`화면: ${{c.graph_context.screen.title}} · ${{c.graph_context.screen.status}} · ${{c.graph_context.screen.id}}`));if(c.graph_context.action)context.append(el('p',`행동: ${{c.graph_context.action.title}} · ${{c.graph_context.action.status}} · ${{c.graph_context.action.web_method}} ${{c.graph_context.action.web_href}}`));context.append(el('p',c.coverage.application_screen));context.append(el('p',`인수 조건: ${{c.coverage.acceptance_conditions}}`));s.append(context);
 if(c.web_proof){{const proof=el('article');proof.append(el('h3','브라우저 computed-style 증명'));proof.append(el('p',`관측: ${{c.web_proof.observed_at}} · ${{c.web_proof.url}}`));proof.append(el('p',`web module SHA-256: ${{c.web_proof.web_module_sha256}}`));proof.append(el('pre',JSON.stringify(c.web_proof.components,null,2)));s.append(proof)}}root.append(s)}}
 if(report.component_scope?.planning_context){{const p=report.component_scope.planning_context,section=el('section');section.append(el('h2',`G2 정책 영향 기록 · ${{p.policy_id}} · ${{p.freshness}}`));section.append(el('p',`G2 source graph SHA-256: ${{p.source_graph_sha256}}`));section.append(el('p',`Review decision: ${{p.review_decision||'pending'}}`));section.append(el('p',`Direct screens: ${{p.direct_screens.map(row=>row.id+' · '+row.title).join(', ')}}`));section.append(el('p',`Acceptance: ${{p.acceptance.map(row=>row.id+' · '+row.status).join(', ')}}`));section.append(el('p',`Tests: ${{p.tests.map(row=>row.id+' · '+row.status).join(', ')}}`));section.append(el('p',`G2 report SHA-256: ${{p.report_sha256}}`));root.append(section)}}
@@ -679,7 +671,7 @@ def component_scope_report(readback, graph_path, pairing_path, component_key, pl
         raise ValueError('CTA component requires exactly one current paired backgroundColor property')
     component = planned[0]
     if len(component['main_keys']) != 1 or len(component['instance_keys']) != 2:
-        raise ValueError('Starter CTA handoff requires one actual local main and two observed instances')
+        raise ValueError('CTA handoff requires one actual local main and two observed instances')
     nodes, parents = normalize(readback)
     main_id = component['main_keys'][0]
     main = nodes.get(main_id)
@@ -754,7 +746,6 @@ def component_scope_report(readback, graph_path, pairing_path, component_key, pl
     sync_fields = [{'field': 'backgroundColor', 'token_key': declaration['properties']['backgroundColor'],
         'native_getter': native_color, 'browser_computed': browser_color,
         'status': 'matched' if native_color and browser_color and graph_sync.same_value(native_color, browser_color) else 'mismatch'}]
-    text_comparison = _little_hands_template_copy(action, instances) if component_key == 'button.bookingCTA' else None
     planning_context = None
     if planning_report_path:
         planning_bytes = Path(planning_report_path).read_bytes()
@@ -782,7 +773,6 @@ def component_scope_report(readback, graph_path, pairing_path, component_key, pl
                 'url': _figma_node_url(readback['fileKey'], frame_id),
                 'observed': {field: frame[field] for field in OBSERVED_FIELDS if field in frame}},
             'main': main_scope, 'instances': instances, 'sync_fields': sync_fields,
-            'text_comparison': text_comparison,
             'graph_context': {'source': 'canonical graph nodes', 'status': 'graph-authored; not native screen evidence',
                 'screen': {'id': screen.get('id'), 'title': screen.get('title'), 'status': screen.get('status')} if screen else None,
                 'action': {'id': action.get('id'), 'title': action.get('title'), 'status': action.get('status'),
@@ -793,43 +783,6 @@ def component_scope_report(readback, graph_path, pairing_path, component_key, pl
             'planning_context': planning_context,
             'coverage': {'native': 'selected reusable CTA component on one fully read page',
                 'application_screen': 'not included', 'acceptance_conditions': 'not included'}}}
-
-
-def little_hands_source_labels(action, keys):
-    if not isinstance(action, dict) or not isinstance(action.get('source'), str):
-        return {'status': 'unavailable', 'reason': 'Approved graph action has no source path'}
-    repository = Path(__file__).resolve().parents[1]
-    source_path = (repository / 'apps/little-hands/design' / action['source']).resolve()
-    allowed_root = (repository / 'apps/little-hands/templates').resolve()
-    try:
-        source_path.relative_to(allowed_root)
-    except ValueError:
-        return {'status': 'unavailable', 'reason': 'Graph source path is outside the approved Little Hands template tree'}
-    if not source_path.is_file():
-        return {'status': 'unavailable', 'reason': 'Graph source template is unavailable'}
-    raw = source_path.read_bytes()
-    template = raw.decode('utf-8')
-    def branch_copy(key):
-        match = re.search(r'<(?P<tag>button|a)\b(?=[^>]*\bdata-native-key="' + re.escape(key) + r'")[^>]*>(?P<body>.*?)</(?P=tag)>', template, re.S)
-        if not match:
-            return None
-        return html.unescape(re.sub(r'<[^>]+>', '', match['body'])).strip()
-    return {'source': str(source_path.relative_to(repository)), 'source_sha256': hashlib.sha256(raw).hexdigest(),
-            'template_branch_labels': {key: branch_copy(key) for key in keys}}
-
-
-def _little_hands_template_copy(action, instances):
-    actual = {row['key']: row['label'].get('characters') for row in instances}
-    source = little_hands_source_labels(action, actual)
-    if 'template_branch_labels' not in source:
-        return source
-    source_copy = source['template_branch_labels']
-    compared = [key for key in actual if source_copy.get(key) is not None]
-    differs = any(source_copy[key] != actual[key] for key in compared)
-    return {**source,
-        'status': 'differs' if differs else 'matched' if compared and len(compared) == len(actual) else 'unavailable',
-        'native_actual_labels': actual, 'template_branch_labels': source_copy,
-        'runtime_proof': 'Template source only; browser evidence confirms computed backgroundColor, not rendered copy.'}
 
 
 def _figma_node_url(file_key, node_id):

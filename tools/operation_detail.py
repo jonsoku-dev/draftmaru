@@ -396,21 +396,12 @@ def _extract_native_edit_map(plan, node_rank_map, var_rank_map):
     if isinstance(plan.get('provision'), dict):
         prov = plan['provision']
         frame_key = _safe_semantic_key(prov.get('frame_key'), 'frame', 1)
-        for src_field, dst_field in (('background_color', 'backgroundColor'), ('text_color', 'color')):
-            if src_field in prov:
-                norm = _normalize_design_value(dst_field, prov[src_field])
-                if norm is not None:
-                    entries[(frame_key, dst_field)] = norm
         if isinstance(prov.get('position'), dict):
             for axis in ('x', 'y'):
                 if axis in prov['position']:
                     norm = _normalize_design_value(axis, prov['position'][axis])
                     if norm is not None:
                         entries[(frame_key, axis)] = norm
-        if isinstance(prov.get('labels'), dict):
-            for label_idx, (label_key, label_val) in enumerate(sorted(prov['labels'].items()), 1):
-                safe_k = _safe_semantic_key(f'{frame_key}/{label_key}', 'label', label_idx)
-                entries[(safe_k, 'characters')] = _text_token(label_val)
     if isinstance(plan.get('web_design'), dict):
         for s_idx, screen in enumerate(plan['web_design']['screens'], 1):
             s_key = _safe_semantic_key(screen['id'], 'screen', s_idx)

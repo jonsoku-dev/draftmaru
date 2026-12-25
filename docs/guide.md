@@ -55,7 +55,7 @@ The panel has no chat, approval, profile or run controls.
 
 Codex runs the commands. You can also type them yourself.
 
-- `tools/`, `examples/`, `apps/` and `specs/` are folders of the installed plugin. Work in your project folder and put `$PLUGIN_ROOT/` in front of them. `PLUGIN_ROOT` is the `installedPath` that the installer returned.
+- `tools/`, `examples/` and `specs/` are folders of the installed plugin. Work in your project folder and put `$PLUGIN_ROOT/` in front of them. `PLUGIN_ROOT` is the `installedPath` that the installer returned.
 - `python3` is the Python environment that has `requirements-optional.txt`. [Set up Python and Node](installation.md#environment)
 - Where a command starts with the name of a `.py` file, put `python3 -B` and the path of the file in front of it, for example `python3 -B tools/figma_control.py stop ...`. Without `-B`, Python leaves cache files in the installed plugin and the startup check blocks.
 - Replace names in capitals with real values. `WORKSPACE` is your private workspace folder. `FILE_KEY` and `PAGE_ID` identify the open file and page. `KEY` is the name that you give a task. `REVISION` is the current revision that `figma_workspace.py list` prints for it.
@@ -1060,25 +1060,6 @@ python3 -B tools/figma_follow.py stop --state-dir STATE_DIR
 
 The plugin sends events after about 80 ms, and the watcher waits about 350 ms to group edits. One test run recorded two opacity changes in about 0.56 seconds each. This is not a guaranteed speed. [Requirements and limits](../specs/live-change-sync/spec.md)
 
-<a id="g1-source-regeneration"></a>
-
-### Example: publish one button from the graph
-
-The Little Hands example app takes the CSS of its booking button from the graph. [How it is built](../apps/little-hands/design/README.md) · [What was verified](../apps/little-hands/design/VERIFICATION.md)
-
-```sh
-python3 -B apps/little-hands/design/publish_design_system.py
-python3 -B tools/starter_cta.py prepare --graph GRAPH.json --readback FULL_READBACK.json \
-  --file-key FILE_KEY --page-id PAGE_ID --out PLAN.json
-```
-
-1. Review the plan and run it as a `native-edit` task. Read back the real IDs of the main component and the instances.
-2. Apply the plan of `graph_sync.py export --adopt` to the same file and page.
-3. Run `pair` with the real variable values, the CSS values from the browser and the web module.
-4. To bring a color back from Figma, run `graph_sync.py import` as a dry run first, then with `--apply` on the same graph SHA. Publish the CSS again, run `collectstatic`, restart the worker and pair again.
-
-`design/source.py` rebuilds the source. It keeps adopted tokens and marks values that left the source as `retained_without_source`.
-
 <a id="paired-receivers"></a>
 
 ### Older paired sync and review receivers
@@ -1208,7 +1189,7 @@ After a real Figma read and a web pairing, make a folder that a developer can op
 ```sh
 python3 -B tools/native_handoff.py --readback FULL_READBACK.json \
   --graph-sync-graph GRAPH.json --graph-sync-pairing PAIRING.json \
-  --web-module WEB_MODULE --component-key button.bookingCTA \
+  --web-module WEB_MODULE --component-key COMPONENT_KEY \
   --offline-pack --confirm-included-text --out NEW_DIR
 ```
 
