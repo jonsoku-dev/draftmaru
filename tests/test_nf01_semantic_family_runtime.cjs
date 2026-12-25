@@ -1185,3 +1185,25 @@ test('a failed update keeps the variables and styles on fields that it did not c
   assert.equal(main.paddingTop, paddingTop);
   assert.deepEqual([...links], linked);
 });
+
+test('a failed update does not freeze a component of a fixed size at the size of the update', async () => {
+  const failState = {};
+  const { figma, page } = createMockFigmaWorld(failState);
+  const contract = buildSixFamiliesContract();
+  const created = await ensureSemanticComponents(figma, page, contract);
+  const mainId = created.componentSets.find(set => set.family === 'radio').variants[0].id;
+  const main = page.findOne(node => node.id === mainId);
+  // An axis that hugs follows the padding, and an axis that is fixed keeps the size that it has at that moment.
+  let mode = 'FIXED';
+  let frozen = main.paddingTop + 20;
+  const height = () => mode === 'FIXED' ? frozen : main.paddingTop + 20;
+  Object.defineProperty(main, 'primaryAxisSizingMode', { configurable: true, enumerable: true, get: () => mode, set(value) { frozen = height(); mode = value; } });
+  const before = [mode, height()];
+
+  const next = deepCopy(contract);
+  next.componentSets.find(set => set.family === 'radio').variants[0].style.paddingTop = main.paddingTop + 12;
+  next.instances[2].propertyValues.choiceLabel = 'Evening session';
+  Object.assign(failState, { setPropertiesCount: 0, failOnSetPropertiesCall: 1 });
+  await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
+  assert.deepEqual([mode, height()], before);
+});

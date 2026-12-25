@@ -1034,8 +1034,10 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
   // The fields that applyVariantVisualStyle sets on a component, and on its text and indicator.
   const CHILD_STYLE_FIELDS = ['cornerRadius', 'fills', 'strokes', 'strokeWeight', 'fontSize', 'fontName'];
   const MAIN_STYLE_FIELDS = [
-    ...CHILD_STYLE_FIELDS, 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems',
-    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'clipsContent'
+    ...CHILD_STYLE_FIELDS, 'primaryAxisAlignItems', 'counterAxisAlignItems',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'clipsContent',
+    // Last: a fixed size set before the paddings would keep the size of the failed update.
+    'primaryAxisSizingMode', 'counterAxisSizingMode'
   ];
   // Figma gives a symbol for a mixed value and does not take it back.
   // shortcut: a text with mixed fonts, sizes or colors keeps the new ones, restore each segment when someone styles parts of a label.
