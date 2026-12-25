@@ -198,15 +198,25 @@ def _settle_direct_plan(root, plan_id, session_id, readback=None):
 def _record_dynamic_plan_uncertainties(root, expired_mutating, *, lock_held=False):
     if not expired_mutating:
         return
-    # The workspace lock is a file lock and not reentrant, so a caller inside a poll says that it already holds it.
-    with nullcontext(_fc().workspace.private_dir(root)) if lock_held else _fc().workspace.locked(root) as root:
+    try:
+        # The workspace lock is a file lock and not reentrant, so a caller inside a poll says that it already holds it.
+        with nullcontext(_fc().workspace.private_dir(root)) if lock_held else _fc().workspace.locked(root) as root:
+            with _fc().DYNAMIC_PLANS_LOCK:
+                plans = _fc().DYNAMIC_PLANS.get(str(root.resolve()), {})
+                # A result can settle the plan between its expiry and this lock.
+                entries = [_plan_entry(rec, 'uncertain') for rec in expired_mutating
+                           if plans.get(rec['plan_id'], rec)['state'] not in {'ok', 'error'}]
+            if entries:
+                _mark_plans_uncertain_unlocked(_fc().state_dir(root), entries)
+    except (OSError, ValueError):
         with _fc().DYNAMIC_PLANS_LOCK:
-            plans = _fc().DYNAMIC_PLANS.get(str(root.resolve()), {})
-            # A result can settle the plan between its expiry and this lock.
-            entries = [_plan_entry(rec, 'uncertain') for rec in expired_mutating
-                       if plans.get(rec['plan_id'], rec)['state'] not in {'ok', 'error'}]
-        if entries:
-            _mark_plans_uncertain_unlocked(_fc().state_dir(root), entries)
+            plans = _fc().DYNAMIC_PLANS.get(str(Path(root).resolve()), {})
+            for item in expired_mutating:
+                rec = plans.get(item['plan_id'])
+                if rec and rec['state'] == 'uncertain':
+                    # The deadline has passed, so the next poll, status or submit expires the plan and saves it again.
+                    rec.update(state='claimed', completed_at=None, error=None)
+        raise
 
 
 def _adopt_dynamic_plans_unlocked(root):

@@ -461,6 +461,15 @@ class DesignPlanTests(PlanHarness):
             self.poll()
         self.assertIsNotNone(self.poll().get('dynamic_plan'))
 
+    def test_timed_out_batch_still_blocks_writes_when_the_disk_was_full_at_the_timeout(self):
+        plan = self.claim('design-ops', OPS)
+        with mock.patch.object(workspace, 'atomic', side_effect=OSError('disk full')), self.assertRaises(OSError):
+            self.expire(plan)
+        with mock.patch.object(control.time, 'time', return_value=time.time() + 60), \
+                self.assertRaisesRegex(control.ControlDiagnostic, 'remains uncertain'):
+            self.submit('design-ops', OPS)
+        self.assertEqual(self.uncertain(), {plan['plan_id']})
+
     def test_running_claim_admits_the_next_plan_after_the_session_looks_silent(self):
         self.claim('design-ops', OPS, timeout=60)
         with control.NATIVE_SESSIONS_LOCK:
