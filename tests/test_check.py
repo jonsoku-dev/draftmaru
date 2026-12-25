@@ -1,10 +1,12 @@
 """The pre-push hook lets only commits through whose committed content passed every check."""
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -118,6 +120,20 @@ class PushTest(unittest.TestCase):
         self.assertTrue(self.push(bad, 'refs/tags/v1.0.0'))
         self.assertTrue(self.push(ZERO))
         self.assertEqual(self.copies, [])
+
+    def test_two_checks_that_start_together_prepare_a_folder_once(self):
+        both, runs = threading.Barrier(2), []
+
+        def commands(folder):
+            runs.append(folder)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both.wait(1)  # Without a lock, the second check is here too.
+            yield sys.executable, '-c', f'open({str(folder / "tool")!r}, "x").close()'
+        with mock.patch.object(check, 'CACHE', self.root / 'cache'), contextlib.redirect_stdout(io.StringIO()), ThreadPoolExecutor(2) as pool:
+            folders = [run.result() for run in [pool.submit(check.prepared, 'python', ['x'], commands) for _ in range(2)]]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(folders[0], folders[1])
+        self.assertTrue((folders[0] / 'tool').is_file())
 
 
 if __name__ == '__main__':

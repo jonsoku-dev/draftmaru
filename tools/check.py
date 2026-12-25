@@ -29,6 +29,7 @@ import tempfile
 import time
 
 from local_endpoint import BIND_HOST
+from private_io import locked_update
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'draftmaru/check'
@@ -56,13 +57,14 @@ def prepared(name, inputs, commands):
     """A folder in the cache that COMMANDS filled once for these inputs."""
     key = hashlib.sha256('\0'.join([sys.version, *inputs]).encode()).hexdigest()[:16]
     folder = CACHE / f'{name}-{key}'
-    if not (folder / 'ready').is_file():
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True)
-        print(f'Preparing {name} once in {folder}', flush=True)
-        for command in commands(folder):
-            subprocess.run([str(part) for part in command], check=True, stdin=subprocess.DEVNULL)
-        (folder / 'ready').touch()
+    with locked_update(folder.resolve()):  # A check that starts at the same time waits here.
+        if not (folder / 'ready').is_file():
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir(parents=True)
+            print(f'Preparing {name} once in {folder}', flush=True)
+            for command in commands(folder):
+                subprocess.run([str(part) for part in command], check=True, stdin=subprocess.DEVNULL)
+            (folder / 'ready').touch()
     return folder
 
 
