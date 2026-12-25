@@ -504,6 +504,38 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       ||stroke==='#000000'&&line!=='outset')return null;
     return {borderWidth:1,borderColor:stroke==='#000000'?'#767676':stroke,borderRadius:2};
   }
+  // With border-collapse, neighbors share one line, but each of them reports a border of its own. The wider one wins,
+  // then the inner part of the table, then the earlier one, as in CSS. A border that such lines cover is not drawn.
+  const collapsedTables=new Map(), coveredSides=new Map();
+  function findCoveredSides(el, style) {
+    const table=el.closest?.('table');
+    if(!table||style.borderCollapse!=='collapse'||!/^table/.test(style.display))return;
+    if(!collapsedTables.has(table)){
+      const rows=[...table.rows], covered=new Map(), lines=[];
+      collapsedTables.set(table,covered);
+      for(const [rank,parts] of [[table],[table.tHead,...table.tBodies,table.tFoot],rows,rows.flatMap(row=>[...row.cells])].entries())for(const part of parts){
+        const s=part&&getComputedStyle(part);
+        if(!s||!/^table/.test(s.display)||unseen(s))continue;
+        const {left,right,top,bottom}=part.getBoundingClientRect();
+        for(const [side,at,from,to] of [['Left',left,top,bottom],['Right',right,top,bottom],['Top',top,left,right],['Bottom',bottom,left,right]]){
+          const width=borderOf(s,side), stroke=width>0&&color(s['border'+side+'Color']);
+          if(stroke&&to>from)lines.push({part,rank,side,across:/^[TB]/.test(side),at,from,to,width,stroke});
+        }
+      }
+      // A table with more lines than layers cannot be imported anyway.
+      if(lines.length>4*maxLayers)return;
+      const weakest=lines.map((line,order)=>({...line,order})).sort((a,b)=>a.width-b.width||a.rank-b.rank||b.order-a.order);
+      for(const [index,line] of weakest.entries()){
+        let end=line.from;
+        for(const other of weakest.filter((other,place)=>place!==index&&!other.gone&&other.part!==line.part&&other.across===line.across&&Math.abs(other.at-line.at)<=other.width/2+.6
+          &&(place>index||other.width===line.width&&other.stroke===line.stroke)).sort((a,b)=>a.from-b.from))if(other.from<=end+other.width/2+.6)end=Math.max(end,other.to+other.width/2+.6);
+        if(end<line.to)continue;
+        line.gone=true;
+        covered.set(line.part,[...(covered.get(line.part)||[]),line.side]);
+      }
+    }
+    coveredSides.set(style,collapsedTables.get(table).get(el));
+  }
   function paint(style, allowColorFilters=false, bounds=null, captureSvgFilter=false, maskDrawn=false) {
     // Clipped to the letters, a background draws no box. The last layer has the color.
     const letters=splitCssList(String(style.backgroundClip||style.webkitBackgroundClip||'')).at(-1)==='text';
@@ -531,7 +563,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     const sides=['Top','Right','Bottom','Left'].map(side=>{
       const lineStyle=style['border'+side+'Style'];
-      const width=['none','hidden'].includes(lineStyle)?0:numeric(style['border'+side+'Width']);
+      const width=['none','hidden'].includes(lineStyle)||coveredSides.get(style)?.includes(side)?0:numeric(style['border'+side+'Width']);
       const stroke=width>0?color(style['border'+side+'Color']):null;
       if(stroke&&width>MAX_BORDER)limitations.add('border wider than '+MAX_BORDER+' px');
       return stroke?{width:Math.min(width,MAX_BORDER),stroke,solid:lineStyle==='solid'}:{width:0,stroke:null,solid:true};
@@ -1409,6 +1441,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       currentStack=stack;
     }
     if(visible){
+      findCoveredSides(el,s);
       if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
       if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
       if(s.clipPath&&!/^(?:none|inset\(0(?:px|%)?\))$/.test(s.clipPath))limitations.add('CSS clip-path');

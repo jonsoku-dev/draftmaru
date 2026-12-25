@@ -415,6 +415,31 @@ test('icons keep their shape, color, size and place however the page draws them'
   }
 });
 
+test('neighbors in a table with border-collapse share one line', async t => {
+  const cells = '<tr><td>A</td><td>B</td><td>C</td></tr>', heads = cells.replace(/td/g, 'th');
+  // Lines on the way through the last row, and down through the last column: [width, color].
+  const thin = '#cccccc', cases = [
+    ['td,th{border:1px solid #ccc}', heads + cells, Array(4).fill([1, thin]), Array(3).fill([1, thin])],
+    ['table{border:1px solid #000} td{border:1px solid #ccc}', cells + cells, Array(4).fill([1, thin]), Array(3).fill([1, thin])],
+    ['table{border:2px solid #000} td{border:1px solid #ccc}', cells + cells, [[2, '#000000'], [1, thin], [1, thin], [2, '#000000']], [[2, '#000000'], [1, thin], [2, '#000000']]],
+    ['tr{border-width:1px 0;border-style:solid;border-color:#ccc} td{border-width:0 1px;border-style:solid;border-color:#ccc}', cells + cells, Array(4).fill([1, thin]), Array(3).fill([1, thin])],
+    ['tr{border-bottom:1px solid #ccc}', cells + cells, [], [[1, thin], [1, thin]]],
+    ['th{border-bottom:2px solid #000} td{border-top:1px solid #ccc}', heads + cells, [], [[2, '#000000']]],
+    ['td{border:1px solid #ccc}', '<tr><td>A</td><td>B</td><td rowspan="2">C</td></tr><tr><td>D</td><td>E</td></tr>', Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
+    ['table{border-collapse:separate;border-spacing:0} td{border:1px solid #ccc}', cells, Array(6).fill([1, thin]), [[1, thin], [1, thin]]],
+  ];
+  for (const [css, rows, along, down] of cases) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Table</title><style>table{border-collapse:collapse;width:300px} td,th{height:30px;text-align:left} ${css}</style><table>${rows}</table>`), { screenId: 'WEB-table' });
+    if (!observed) return;
+    const { elements } = observed.capture.screen, words = elements.filter(element => element.text);
+    const { box: { y } } = words.at(-1), { box: { x } } = words.find(element => element.text.characters === 'C');
+    const lines = (axis, size, point, sides) => plain(elements.filter(element => element.paint && element.box[axis] <= point && element.box[axis] + element.box[size] > point)
+      .flatMap(({ box, paint }) => sides.map(([side, start]) => [paint.borderWidth ?? paint.borderSides?.[side] ?? 0, paint.borderColor, start(box)])).filter(line => line[0]).sort((a, b) => a[2] - b[2]).map(line => line.slice(0, 2)));
+    assert.deepEqual(lines('y', 'height', y + 3, [['left', box => box.x], ['right', box => box.x + box.width]]), along, css);
+    assert.deepEqual(lines('x', 'width', x + 3, [['top', box => box.y], ['bottom', box => box.y + box.height]]), down, css);
+  }
+});
+
 test('SVG patterns without one-to-one PNG geometry are omitted with reasons instead of approximated', async t => {
   const server = await serve();
   try {
