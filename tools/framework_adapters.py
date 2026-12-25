@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 import runtime_limits
 
@@ -173,6 +174,8 @@ def infer_role(node: dict) -> str:
 
 
 def _finite_number(value) -> float | None:
+    if isinstance(value, str) and re.fullmatch(r'-?\d+(\.\d+)?px', value):  # The way a browser reports a length.
+        return float(value[:-2])
     if type(value) in (int, float) and math.isfinite(value):
         return float(value)
     return None

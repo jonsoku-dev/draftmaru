@@ -164,7 +164,9 @@ class FrameworkAdaptersTest(unittest.TestCase):
         style = framework_adapters.normalize_computed_style
         self.assertEqual(style({'padding': {'top': 4, 'left': 'auto'}, 'lineCount': 2, 'ellipsized': 1, 'fontWeight': '700'}),
                          {'padding': {'top': 4.0}, 'line_count': 2, 'ellipsized': True, 'font_weight': '700'})
-        for empty in (None, {}, {'padding': {'top': 'auto'}}, {'padding': [1, 2, 3, 'x']}, {'fontSize': -1, 'fontWeight': True}):
+        self.assertEqual(style({'fontSize': '30px', 'fontWeight': '400'}), {'font_size_px': 30.0, 'font_weight': '400'})
+        for empty in (None, {}, {'padding': {'top': 'auto'}}, {'padding': [1, 2, 3, 'x']}, {'fontSize': -1, 'fontWeight': True},
+                      {'fontSize': 'large'}, {'fontSize': 'infpx'}):
             self.assertIsNone(style(empty))
 
     def test_bounds_and_labels(self):
