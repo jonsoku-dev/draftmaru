@@ -771,6 +771,36 @@ class FigmaDaemonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink daemon socket'):
             figma_daemon._prepare_socket_path(stale)
 
+    def test_serve_command_ends_soon_while_clients_wait_and_keeps_the_files_of_its_successor(self):
+        self.runner.stop()
+
+        def serve():
+            process = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/figma_daemon.py'), 'serve', '--workspace', str(self.workspace)],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.addCleanup(process.communicate)
+            self.addCleanup(process.kill)
+            return process, json.loads(process.stdout.readline())
+
+        task = figma_workspace.prepare(self.workspace, 'task-a', 'Read', 'discover', ['--file-key', 'fileA', '--page-id', '12:1'])
+        old, meta = serve()
+        with socket.socket(socket.AF_UNIX) as idle, socket.socket(socket.AF_UNIX) as waiting:
+            idle.connect(meta['socket_path'])
+            waiting.connect(meta['socket_path'])
+            body = json.dumps({'schema': daemon_rpc.schema_ids.ID['daemonRpc'], 'id': 'a', 'method': 'control.enqueue_and_wait', 'params': {
+                'key': 'task-a', 'operation': 'read', 'file_key': 'fileA', 'page_id': '12:1', 'revision': task['revision'], 'timeout': 60}}).encode()
+            waiting.sendall(struct.pack('>I', len(body)) + body)
+            deadline = time.monotonic() + 10
+            while not figma_control._peek_active_operations(self.workspace) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            old.send_signal(signal.SIGTERM)
+            deadline = time.monotonic() + 10
+            while Path(meta['socket_path']).exists() and time.monotonic() < deadline:
+                time.sleep(0.005)
+            new, meta = serve()
+            self.assertEqual(old.wait(15), 0)
+        self.assertEqual(daemon_rpc.rpc_call(meta['socket_path'], 'ping')['pid'], new.pid)
+        self.assertEqual(json.loads((self.workspace / '.control/daemon.json').read_bytes())['pid'], new.pid)
+
     def test_serve_command_runs_until_it_is_terminated(self):
         self.runner.stop()
         process = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/figma_daemon.py'), 'serve', '--workspace', str(self.workspace), '--port', '0'],

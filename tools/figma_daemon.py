@@ -183,7 +183,6 @@ class DraftmaruDaemon:
         self.workspace_root = figma_workspace.private_dir(workspace_root)
         self._requested_port = port
         self._requested_socket_path = socket_path
-        self.socket_path: Path | None = None
         self.ws_port: int | None = None
         self._token: str = ''
         self._kernel_sha: str = ''
@@ -228,7 +227,6 @@ class DraftmaruDaemon:
         if os.name == 'posix':
             os.chmod(sock_path, private_io.PRIVATE_FILE_MODE)
 
-        self.socket_path = sock_path
         self._started_monotonic = time.monotonic()
         self._running = True
 
@@ -259,24 +257,23 @@ class DraftmaruDaemon:
             except OSError:
                 pass
 
-        for server in (self._uds_server, self._ws_server):
-            if server is not None:
-                server.close()
-                try:
-                    await server.wait_closed()
-                except OSError:
-                    pass
+        servers = [server for server in (self._uds_server, self._ws_server) if server is not None]
+        for server in servers:
+            server.close()  # also removes the socket file, if it is still the one of this daemon
+        # Before the waits below, because another daemon can start as soon as the socket is gone.
+        daemon_meta = self.workspace_root / '.control' / 'daemon.json'
+        if daemon_meta.exists() and not daemon_meta.is_symlink():
+            daemon_meta.unlink(missing_ok=True)
+        for server in servers:
+            try:
+                await asyncio.wait_for(server.wait_closed(), timeout=local_endpoint.timeout_seconds('probe'))
+            except TimeoutError:
+                server.close_clients()
 
         self._ws_server = None
         self._uds_server = None
         self.ws_sessions.clear()
         self._ws_clients.clear()
-
-        if self.socket_path is not None and not self.socket_path.is_symlink():
-            self.socket_path.unlink(missing_ok=True)
-        daemon_meta = self.workspace_root / '.control' / 'daemon.json'
-        if daemon_meta.exists() and not daemon_meta.is_symlink():
-            daemon_meta.unlink(missing_ok=True)
 
     async def _send_ws_frame(self, client: _WsClient, opcode: int, payload: bytes = b'') -> None:
         frame = _encode_ws_frame(opcode, payload)
@@ -1045,6 +1042,9 @@ async def _serve_forever(workspace: Path, port: int, socket_path: Path | None) -
         await stop_event.wait()
     finally:
         await daemon.stop()
+    if len(asyncio.all_tasks()) > 1:
+        # A request can wait in a thread for minutes. No thread can be cancelled, and a normal exit waits for all of them.
+        os._exit(0)
 
 
 def main(argv=None) -> int:
