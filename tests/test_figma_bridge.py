@@ -400,6 +400,21 @@ class FigmaBridgeTests(unittest.TestCase):
         result = bridge.compile_plugin(self.source, digest or self.digest, out, selection_path=self.admission.selection_path, product_graph=self.admission.product_graph)
         return out, result
 
+    def run_import(self, source, script, graph=None):
+        """Compile a source and run a script with its importer on the mocked Plugin API."""
+        folder = Path(tempfile.mkdtemp(dir=self.root))
+        path = folder / 'resolved.json'
+        path.write_text(json.dumps(source))
+        with selected_direction(folder / 'directions', graph=graph or selected_graph(source), native_review=True) as selected:
+            bridge.compile_plugin(path, hashlib.sha256(path.read_bytes()).hexdigest(), folder / 'build',
+                                  selection_path=selected.selection_path, product_graph=selected.product_graph)
+        mock = folder / 'mock.cjs'
+        mock.write_text(MOCK.split('(async()=>{', 1)[0] + "(async()=>{load(process.argv[2]);await send({type:'ready'});" + script +
+                        '})().catch(error=>{console.error(error);process.exitCode=1;});')
+        result = subprocess.run(['node', str(mock), str(folder / 'build/code.js')], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
     def test_pinned_compilation_is_offline_and_never_overwrites(self):
         out, result = self.build()
         self.assertFalse(result['figma_import_verified'])
@@ -746,6 +761,18 @@ class FigmaBridgeTests(unittest.TestCase):
         mismatch = bridge.inspect_readback(readback, self.source)
         self.assertFalse(mismatch['origin_stamp_match'])
         self.assertFalse(mismatch['matches_supplied_source'])
+
+    def test_failed_import_leaves_nothing_when_the_page_before_it_was_removed(self):
+        self.run_import(design(), r"""
+const before=figma.currentPage,setPage=figma.setCurrentPageAsync,createCollection=figma.variables.createVariableCollection;
+root.appendChild(new Node('PAGE','Other work'));
+figma.setCurrentPageAsync=async page=>{if(page.removed)throw Error('The page does not exist');return setPage(page);};
+figma.variables.createVariableCollection=name=>{before.remove();return createCollection(name);};
+failure=true;await send({type:'import'});
+assert.match(messages.findLast(m=>m.type==='status').message,/reaction failure/);
+assert.equal(imported().length,0);assert.equal(figma.currentPage.name,'Other work');
+for(const made of [variables,collections,styles])assert.equal(made.filter(item=>!item.removed).length,0);
+""")
 
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()

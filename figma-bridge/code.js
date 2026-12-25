@@ -1310,7 +1310,8 @@ async function importDesign(fresh) {
     status("imported", { page_id:page.id, source_sha256:PAYLOAD.source_sha256, counts: {screens: screens.size, components: components.size, variables: variables.size}, warnings: [...warnings] });
   } catch (error) {
     // Only objects created by this attempt are removed; existing imports and user edits are never touched.
-    await figma.setCurrentPageAsync(previousPage);
+    // Someone else in the file can delete the page that was open before.
+    await figma.setCurrentPageAsync(!previousPage.removed ? previousPage : figma.root.children.find(other => other.id !== page?.id) || figma.createPage());
     if (page && !page.removed) page.remove();
     for (const style of createdStyles) if (!style.removed) style.remove();
     for (const variable of createdVariables) if (!variable.removed) variable.remove();
