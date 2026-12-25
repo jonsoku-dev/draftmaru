@@ -13,7 +13,7 @@ async function main() {
   try {
     const output = path.join(temporary, 'bundle');
     execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
-      'import sys;sys.path.insert(0,sys.argv[1]);from graph_sync import discovery_bundle;discovery_bundle("file-key","primary",["secondary"],sys.argv[2])',
+      'import sys;sys.path.insert(0,sys.argv[1]);from graph_sync import discovery_bundle;discovery_bundle("filekey","1:1",["1:2"],sys.argv[2])',
       path.join(root, 'tools'), output], {cwd: root});
     const code = fs.readFileSync(path.join(output, 'code.js'), 'utf8');
     const messages = [], reads = [], lookups = [];
@@ -27,8 +27,8 @@ async function main() {
       value.children.push(child);
       return value;
     }
-    const pages = new Map([['primary', page('primary')], ['secondary', page('secondary')]]);
-    const figma = {fileKey: 'file-key', currentPage: pages.get('primary'),
+    const pages = new Map([['1:1', page('1:1')], ['1:2', page('1:2')]]);
+    const figma = {fileKey: 'filekey', currentPage: pages.get('1:1'),
       async getNodeByIdAsync(id) {lookups.push(id); return pages.get(id);},
       variables: {async getLocalVariableCollectionsAsync() {return [];}},
       showUI() {}, ui: {postMessage(value) {messages.push(plain(value));}}};
@@ -48,22 +48,22 @@ async function main() {
     const summary = messages.at(-1).readback;
     assert.equal(messages.at(-1).operation, 'native-summary');
     assert.equal(summary.schema, 'draftmaru-native-read-summary-v1');
-    assert.equal(summary.fileKey, 'file-key');
-    assert.equal(summary.pageId, 'primary');
-    assert.deepEqual(summary.expected_scope, {file_key: 'file-key', page_id: 'primary', allowed_page_ids: ['primary', 'secondary']});
-    assert.deepEqual(summary.coverage.pageIds, ['primary'], 'summary must explicitly cover only the primary admitted page');
+    assert.equal(summary.fileKey, 'filekey');
+    assert.equal(summary.pageId, '1:1');
+    assert.deepEqual(summary.expected_scope, {file_key: 'filekey', page_id: '1:1', allowed_page_ids: ['1:1', '1:2']});
+    assert.deepEqual(summary.coverage.pageIds, ['1:1'], 'summary must explicitly cover only the primary admitted page');
     assert.equal(summary.coverage.profile, 'summary');
     assert.equal(summary.coverage.complete, false);
-    assert.deepEqual(summary.coverage.nodeIds, ['primary', 'primary-rect']);
+    assert.deepEqual(summary.coverage.nodeIds, ['1:1', '1:1-rect']);
     assert.deepEqual(summary.coverage.fields, ['width', 'height']);
     for (const key of ['styles', 'variables', 'collections', 'rasterImages', 'textSegments']) assert.ok(summary.coverage.omitted.includes(key));
-    assert.deepEqual(reads, [{id: 'primary', request: {profile: 'summary', nodeIds: ['primary', 'primary-rect'], fields: ['width', 'height']}}]);
-    assert.deepEqual(lookups, ['primary']);
+    assert.deepEqual(reads, [{id: '1:1', request: {profile: 'summary', nodeIds: ['1:1', '1:1-rect'], fields: ['width', 'height']}}]);
+    assert.deepEqual(lookups, ['1:1']);
     assert.equal(fullGetterReads, 0, 'summary must never fall back to a full native read');
     assert.equal(summary.nodes[1].width, 42);
     assert.equal(summary.nodes[1].height, 24);
     for (const key of ['variables', 'collections', 'rasterImages', 'graphSSOT']) assert.equal(Object.hasOwn(summary, key), false);
-    assert.equal(pages.get('primary').children[0].width, 42, 'summary must leave native nodes unchanged');
+    assert.equal(pages.get('1:1').children[0].width, 42, 'summary must leave native nodes unchanged');
 
     let resolve;
     release = {promise: new Promise(done => {resolve = done;})};
@@ -78,20 +78,20 @@ async function main() {
     await figma.ui.onmessage({type: 'native-summary', session: token});
     assert.ok(messages.at(-1).error, 'wrong files must fail closed');
     assert.equal(reads.length, beforeWrongScope);
-    figma.fileKey = 'file-key'; figma.currentPage = pages.get('secondary');
+    figma.fileKey = 'filekey'; figma.currentPage = pages.get('1:2');
     await figma.ui.onmessage({type: 'native-summary', session: token});
     assert.ok(messages.at(-1).error, 'switching to another admitted page must still reject the primary-page summary');
     assert.equal(reads.length, beforeWrongScope);
-    figma.currentPage = pages.get('primary');
+    figma.currentPage = pages.get('1:1');
     const originalLoad = figma.currentPage.loadAsync;
-    figma.currentPage.loadAsync = async () => {figma.currentPage = pages.get('secondary');};
+    figma.currentPage.loadAsync = async () => {figma.currentPage = pages.get('1:2');};
     await figma.ui.onmessage({type: 'native-summary', session: token});
     assert.ok(messages.at(-1).error, 'scope changes during summary reads must fail closed');
-    figma.currentPage = pages.get('primary'); figma.currentPage.loadAsync = originalLoad;
+    figma.currentPage = pages.get('1:1'); figma.currentPage.loadAsync = originalLoad;
     await figma.ui.onmessage({type: 'read', session: token});
     const full = messages.at(-1).readback;
     assert.equal(full.schema, 'draftmaru-graph-native-discovery-v1', 'ordinary read must remain the full default');
-    assert.deepEqual(full.allowed_page_ids, ['primary', 'secondary']);
+    assert.deepEqual(full.allowed_page_ids, ['1:1', '1:2']);
     assert.equal(full.nodes.length, 4);
     assert.ok(reads.slice(-2).every(read => read.request === undefined));
     assert.ok(fullGetterReads > 0);

@@ -104,13 +104,9 @@ def _run_graph_sync(kind, options, output, plugin_id):
     import graph_sync
     try:
         if kind == 'discover':
-            file_key = options.get('--file-key')
-            page_id = options.get('--page-id')
-            if not file_key or not page_id:
-                raise ValueError('explicit native file and page IDs required')
             graph_sync.discovery_bundle(
-                file_key,
-                page_id,
+                options.get('--file-key'),
+                options.get('--page-id'),
                 list(options.get('--include-page-id') or []),
                 str(output),
                 plugin_id,

@@ -374,8 +374,8 @@ def _relay_command_unlocked(root, payload):
         raise ValueError('Relay command fields do not match its action')
     filter_file = payload.get('file_key')
     filter_session = payload.get('session_id')
-    if filter_file is not None and (not isinstance(filter_file, str) or not _fc().FILE_KEY.fullmatch(filter_file)):
-        raise ValueError('Exact Figma file key required')
+    if filter_file is not None:
+        _fc().exact_file_key(filter_file)
     if filter_session is not None:
         _fc().identity(filter_session, 'plugin session')
     for sid in list(state['active_by_session']):
@@ -516,6 +516,7 @@ def relay_request(root, action, *, profile=None, request_id=None, expected_conte
     if expected_context is not None:
         payload['expected_context'] = expected_context
     if file_key is not None:
+        _fc().exact_file_key(file_key)
         payload['file_key'] = file_key
     if session_id is not None:
         payload['session_id'] = session_id

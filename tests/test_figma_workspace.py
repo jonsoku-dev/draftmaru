@@ -302,6 +302,19 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertIn(reason, errors)
                 self.assertNotIn('source pins', errors)
 
+    def test_prepare_refuses_ids_in_the_form_of_a_figma_address(self):
+        before = self.snapshot()
+        for file_key, page_ids, reason in (
+                ('fixturefile', ('12-1',), 'page ID required, such as 12:1'),
+                ('fixturefile', ('12:1', '--include-page-id', '12-2'), 'page ID required, such as 12:1'),
+                ('https://www.figma.com/design/abc', ('12:1',), 'file key required, not the whole address')):
+            with self.subTest(file_key=file_key, page_ids=page_ids):
+                code, _, errors = self.command('prepare', '--workspace', self.path, '--key', 'refused', '--title', 'Refused',
+                                               '--kind', 'discover', '--', '--file-key', file_key, '--page-id', *page_ids)
+                self.assertEqual(code, 2)
+                self.assertIn(reason, errors)
+        self.assertEqual(self.snapshot(), before)
+
     def test_commands_prepare_list_rename_and_replay_a_task(self):
         code, prepared, _ = self.command('prepare', '--workspace', self.path, '--key', 'read-test', '--title', 'Read',
                                          '--kind', 'discover', '--', '--file-key', 'fixturefile', '--page-id', '12:1')

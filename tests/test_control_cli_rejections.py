@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_figma_control as fixtures
@@ -82,6 +83,26 @@ class RunRejectionTests(unittest.TestCase):
                 self.assertNotIn('inspect private configuration', result.stderr)
                 for private in (root, revision, 'fixturefile', 'private'):
                     self.assertNotIn(private, result.stderr)
+
+    def test_ids_in_the_form_of_a_figma_address_name_the_expected_form(self):
+        workspace, address = ('--workspace', str(self.fixture.root)), 'https://www.figma.com/design/fixturefile'
+        page = ('--file-key', 'fixturefile', '--page-id', '12-1')
+        for arguments in (('changes', *workspace, *page), ('first-read', *workspace, *page),
+                          ('plan-run', *workspace, *page, '--kind', 'fast-read')):
+            with self.subTest(command=arguments[0]):
+                result = fixtures.run_fixture_cli(*arguments)
+                self.assertEqual((result.returncode, result.stdout), (2, ''))
+                self.assertIn('page ID required, such as 12:1', result.stderr)
+        for command in (('status',), ('context',), ('profile', 'get')):
+            with self.subTest(command=command):
+                result = fixtures.run_fixture_cli(*command, *workspace, '--file-key', address)
+                self.assertEqual((result.returncode, result.stdout), (2, ''))
+                self.assertIn('file key required, not the whole address', result.stderr)
+                self.assertNotIn(address, result.stderr)
+        # An earlier release prepared such a task.
+        with patch.object(fixtures.control, 'task', return_value={'kind': 'discover'}), self.assertRaisesRegex(
+                fixtures.control.ControlDiagnostic, 'page ID required, such as 12:1'):
+            fixtures.control.require_ready(self.fixture.root, 'discovery', 'read', 'fixturefile', '12-1', 'a' * 64)
 
     def test_unclassified_private_error_stays_redacted(self):
         path = self.fixture.root / 'active-private-path-marker'

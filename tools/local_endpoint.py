@@ -61,11 +61,15 @@ def identity(value, label):
     return value
 
 
+def exact_file_key(value):
+    if not isinstance(value, str) or not FILE_KEY.fullmatch(value):
+        raise ValueError('Exact Figma file key required, not the whole address')
+
+
 def scope(file_key, page_id, revision):
-    if not isinstance(file_key, str) or not FILE_KEY.fullmatch(file_key):
-        raise ValueError('Exact Figma file key required')
+    exact_file_key(file_key)
     if not isinstance(page_id, str) or not _PAGE_ID_RE.fullmatch(page_id):
-        raise ValueError('Exact numeric Figma page ID required')
+        raise ValueError('Exact numeric Figma page ID required, such as 12:1. A Figma address writes it as 12-1')
     if not isinstance(revision, str) or not _TOKEN.fullmatch(revision):
         raise ValueError('Exact task revision SHA256 required')
 

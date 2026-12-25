@@ -16,7 +16,7 @@ import figma_workspace
 import graph_sync
 import native_api_probe as probe
 
-FILE_KEY = 'TEST_FILE_KEY'
+FILE_KEY = 'TESTFILEKEY'
 PAGE_ID = '9001:1000'
 SELECTION = {
     'schema': probe.SELECTION_SCHEMA,

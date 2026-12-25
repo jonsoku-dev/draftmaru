@@ -22,6 +22,7 @@ from graph_design_system import (
     _number, _validate_value, _validate_property,
     same_value, SUPPORTED_PROPERTY_TYPES,
 )
+import local_endpoint
 import private_io
 
 SCHEMA = 'draftmaru-graph-token-sync-v1'
@@ -644,8 +645,8 @@ def reject_shared_consumers(baseline, plan, actual):
 
 def discovery_bundle(file_key, page_id, include_page_ids, out, plugin_id=None, api_probe_path=None, read_measure=None):
     pages = list(dict.fromkeys([page_id] + include_page_ids))
-    if not file_key or not page_id or not all(pages):
-        raise ValueError('explicit native file and page IDs required')
+    for page in pages:
+        local_endpoint.scope(file_key, page, '0' * 64)
     if read_measure is not None and (api_probe_path is not None or read_measure not in ('timing', 'getter-counts')):
         raise ValueError('--read-measure is timing or getter-counts on a full discovery task')
     output = Path(out)

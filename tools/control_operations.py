@@ -863,8 +863,8 @@ def status(root, operation_id=None, *, file_key=None):
         directory = _fc().state_dir(root)
         if operation_id is not None and file_key is not None:
             raise _fc().ControlDiagnostic('Specify either --id or --file-key')
-        if file_key is not None and (not isinstance(file_key, str) or not _fc().FILE_KEY.fullmatch(file_key)):
-            raise _fc().ControlDiagnostic('Exact Figma file key required')
+        if file_key is not None:
+            _fc().exact_file_key(file_key)
         if operation_id is not None and not re.fullmatch(r'[a-f0-9]{32}', operation_id):
             raise _fc().ControlDiagnostic('Invalid operation ID')
         latest_id, by_file, displaced = _fc()._admission_index(directory)

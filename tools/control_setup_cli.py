@@ -551,6 +551,7 @@ def main(argv=None):
                     return 2
                 target_file = rows[0]['file_key']
                 target_page = rows[0]['page_id']
+            _fc().scope(target_file, target_page, '0' * 64)
             value = _fc().run_dynamic_plan(
                 args.workspace,
                 kind=args.kind,

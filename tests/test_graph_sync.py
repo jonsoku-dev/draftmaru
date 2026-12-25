@@ -324,8 +324,8 @@ class GraphSyncTests(unittest.TestCase):
 
     def test_discovery_emits_scoped_read_only_installable_plugin(self):
         output = self.directory / 'discover'
-        result = discovery_bundle('file', 'page', ['other-page'], output, '12345')
-        self.assertEqual(result['allowed_page_ids'], ['page', 'other-page'])
+        result = discovery_bundle('file', '0:1', ['0:2'], output, '12345')
+        self.assertEqual(result['allowed_page_ids'], ['0:1', '0:2'])
         source = (output / 'code.js').read_text()
         self.assertIn('draftmaru-graph-native-discovery-v1', source)
         self.assertIn('readNativeSemantics(figma, page)', source)
@@ -340,7 +340,7 @@ class GraphSyncTests(unittest.TestCase):
         config = json.loads(re.search(r'<script id="graph-panel-config" type="application/json">(.*?)</script>', html, re.S).group(1))
         self.assertEqual(config['mode'], 'discovery')
         self.assertIn('const GRAPH_PANEL_SESSION = ' + json.dumps(config['session']), source)
-        self.assertEqual(config['pages'], ['page', 'other-page'])
+        self.assertEqual(config['pages'], ['0:1', '0:2'])
         self.assertIn('figma.showUI(__html__', source)
         self.assertIn('themeColors: true', source)
         if shutil.which('node'):
@@ -390,11 +390,11 @@ function makePage(id) {
   pageObj.children.push(child);
   return pageProxy;
 }
-const pages = new Map([['page', makePage('page')], ['other-page', makePage('other-page')]]);
+const pages = new Map([['0:1', makePage('0:1')], ['0:2', makePage('0:2')]]);
 const messages = [];
 const figma = readonlyProxy({
   fileKey: 'file',
-  currentPage: pages.get('page'),
+  currentPage: pages.get('0:1'),
   async getNodeByIdAsync(id) { return pages.get(id); },
   variables: readonlyProxy({async getLocalVariableCollectionsAsync() { return []; }}, 'figma.variables'),
   showUI() {},
@@ -827,12 +827,12 @@ Promise.resolve(figma.ui.onmessage({type: 'read', session: token})).then(() => {
         big, linked = self.directory / 'big.json', self.directory / 'linked'
         big.write_bytes(b' ' * (256 * 1024 + 1))
         linked.symlink_to(self.directory)
-        for message, args, options in (('page IDs required', ('file', '', []), {}), ('timing or getter-counts', ('file', 'page', []), {'read_measure': 'other'}),
-                                       ('current page', ('file', 'page', ['other']), {'api_probe_path': big}), ('bounded regular selection', ('file', 'page', []), {'api_probe_path': big})):
+        for message, args, options in (('page ID required', ('file', '', []), {}), ('timing or getter-counts', ('file', '0:1', []), {'read_measure': 'other'}),
+                                       ('current page', ('file', '0:1', ['0:2']), {'api_probe_path': big}), ('bounded regular selection', ('file', '0:1', []), {'api_probe_path': big})):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 discovery_bundle(*args, self.directory / f'out-{len(message)}', **options)
         with self.assertRaisesRegex(ValueError, 'symbolic links'):
-            discovery_bundle('file', 'page', [], linked)
+            discovery_bundle('file', '0:1', [], linked)
 
     def run_main(self, *args):
         stdout, stderr = io.StringIO(), io.StringIO()

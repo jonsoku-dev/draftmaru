@@ -35,7 +35,7 @@ function generateDiscoveryCode(root, output) {
     'import json, sys',
     `sys.path.insert(0, ${JSON.stringify(path.join(root, 'tools'))})`,
     'from graph_sync import discovery_bundle',
-    `print(json.dumps(discovery_bundle('file-key', 'page-one', ['page-two'], ${JSON.stringify(output)})))`,
+    `print(json.dumps(discovery_bundle('filekey', '1:1', ['1:2'], ${JSON.stringify(output)})))`,
   ].join('\n');
   const generated = spawnSync(process.env.PYTHON || 'python3', ['-c', python], { cwd: root, encoding: 'utf8' });
   assert.equal(generated.status, 0, generated.stderr || generated.stdout);
@@ -54,9 +54,9 @@ function discoveryPage(id) {
 
 async function runGeneratedDiscovery(code, conflict = false) {
   let sharedReads = 0;
-  const pages = new Map([['page-one', discoveryPage('page-one')], ['page-two', discoveryPage('page-two')]]);
+  const pages = new Map([['1:1', discoveryPage('1:1')], ['1:2', discoveryPage('1:2')]]);
   const figma = {
-    fileKey: 'file-key', currentPage: pages.get('page-one'),
+    fileKey: 'filekey', currentPage: pages.get('1:1'),
     async getNodeByIdAsync(id) { return pages.get(id); },
     getImageByHash(hash) {
       return { async getBytesAsync() {

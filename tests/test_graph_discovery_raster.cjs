@@ -14,7 +14,7 @@ try {
     'import json, sys',
     `sys.path.insert(0, ${JSON.stringify(path.join(root, 'tools'))})`,
     'from graph_sync import discovery_bundle',
-    `print(json.dumps(discovery_bundle('file-key', 'page-one', ['page-two'], ${JSON.stringify(output)})))`,
+    `print(json.dumps(discovery_bundle('filekey', '1:1', ['1:2'], ${JSON.stringify(output)})))`,
   ].join('\n');
   const generated = spawnSync(process.env.PYTHON || 'python3', ['-c', python], { cwd: root, encoding: 'utf8' });
   assert.equal(generated.status, 0, generated.stderr || generated.stdout);
@@ -33,9 +33,9 @@ try {
     page.children.push(makeNode(`${id}-marked-a`, page, true), makeNode(`${id}-marked-b`, page, true));
     return page;
   };
-  const pages = new Map([['page-one', makePage('page-one')], ['page-two', makePage('page-two')]]);
+  const pages = new Map([['1:1', makePage('1:1')], ['1:2', makePage('1:2')]]);
   const figma = {
-    fileKey: 'file-key', currentPage: pages.get('page-one'),
+    fileKey: 'filekey', currentPage: pages.get('1:1'),
     async getNodeByIdAsync(id) { return pages.get(id); },
     getImageByHash() { return { async getBytesAsync() { reads++; return bytes; } }; },
     base64Encode(value) { return Buffer.from(value).toString('base64'); },

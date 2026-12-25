@@ -26,6 +26,7 @@ def require_ready(root, key, operation, file_key, page_id, revision, *, focus_pa
 
 
 def require_scope_ready(root, file_key, page_id, *, focus_page=False, kind=None, operation=None):
+    scope(file_key, page_id, '0' * 64)
     settings = _fc().config(_fc().workspace.private_dir(root))
     repair = '; restart only this workspace\'s existing serve command using the current installed plugin root'
     try:
@@ -93,7 +94,22 @@ def state_dir(root):
 
 
 identity = _fc().local_endpoint.identity
-scope = _fc().local_endpoint.scope
+
+
+def checked(check, *values):
+    """Run a check of command arguments and show its reason. Such a reason never contains the value."""
+    try:
+        return check(*values)
+    except ValueError as error:
+        raise _fc().ControlDiagnostic(str(error)) from None
+
+
+def scope(file_key, page_id, revision):
+    checked(_fc().local_endpoint.scope, file_key, page_id, revision)
+
+
+def exact_file_key(value):
+    checked(_fc().local_endpoint.exact_file_key, value)
 
 
 def handoff_request_signature(root, request):

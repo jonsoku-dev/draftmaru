@@ -159,7 +159,7 @@ test('normal discovery bundle is self-contained and preserves failure evidence f
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'graph-panel-'));
   try {
     const out = path.join(temporary, 'discovery');
-    execFileSync('python3', ['tools/graph_sync.py', 'discover', '--file-key', 'expected', '--page-id', 'page', '--out', out], {cwd: root});
+    execFileSync('python3', ['tools/graph_sync.py', 'discover', '--file-key', 'expected', '--page-id', '0:1', '--out', out], {cwd: root});
     const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json')));
     const html = fs.readFileSync(path.join(out, manifest.ui), 'utf8');
     const session = JSON.parse(html.match(/<script id="graph-panel-config" type="application\/json">(.*?)<\/script>/s)[1]).session;
@@ -167,7 +167,7 @@ test('normal discovery bundle is self-contained and preserves failure evidence f
     assert.match(html, /body class="panel"/); assert.match(html, /Draftmaru/);
     assert.doesNotMatch(html, /DRAFTMARU_PANEL_CSS|__GRAPH_PANEL_CONFIG__|<script src=|<link /);
     const shown = [], messages = [];
-    const figma = {fileKey: 'actual', currentPage: {id: 'page'}, showUI(...args) {shown.push(args);}, ui: {postMessage(message) {messages.push(message);}}};
+    const figma = {fileKey: 'actual', currentPage: {id: '0:1'}, showUI(...args) {shown.push(args);}, ui: {postMessage(message) {messages.push(message);}}};
     vm.runInNewContext(fs.readFileSync(path.join(out, 'code.js'), 'utf8'), {figma, __html__: html});
     assert.equal(shown[0][0], html); assert.equal(shown[0][1].themeColors, true); assert.equal(shown[0][1].height, 390);
     await figma.ui.onmessage({type: 'read', session});
