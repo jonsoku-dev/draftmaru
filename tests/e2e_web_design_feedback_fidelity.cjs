@@ -903,6 +903,12 @@ test('the line of a fieldset runs through the middle of its legend', async t => 
   assert.deepEqual(plain(screen.elements.filter(element => element.paint).map(({ name, box, clipsContent }) => [name, box.y, box.height, clipsContent])),
     [['outlined', 5, 95, false], ['tall', 220, 80, false], ['unlabeled', 405, 95, false], ['floated', 600, 100, false], ['none', 800, 100, false]]);
   assert.deepEqual(plain(limitations), ['line behind a legend']);
+  // Content that scrolls or is cut off stays inside the box.
+  const rows = '<legend>Countries</legend>' + '<div style="height:20px">Row</div>'.repeat(8), wide = '<legend>Wide</legend><div style="width:600px;height:20px"></div>';
+  const cut = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Cut</title><style>body{margin:0}</style>'
+    + field('scrolling', rows, 'top:0;overflow:auto') + field('hidden', rows, 'top:200px;overflow:hidden') + field('wide', wide, 'top:400px;min-width:0;overflow-x:auto')), { screenId: 'WEB-legends' });
+  assert.deepEqual(plain(cut.capture.screen.elements.filter(element => element.paint).map(({ name, box, clipsContent }) => [name, box.y, box.height, clipsContent])),
+    [['scrolling', 0, 100, true], ['hidden', 200, 100, true], ['wide', 400, 100, true]]);
   const quiet = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Quiet</title>' + field('unlabeled', '<legend style="width:0;padding:0"></legend>') + field('no line', '<legend>Name</legend>', 'border:0')), { screenId: 'WEB-legends' });
   assert.deepEqual(plain(quiet.capture.limitations), []);
 });
