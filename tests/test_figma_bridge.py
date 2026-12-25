@@ -867,6 +867,34 @@ console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(
                                 capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(result.stdout), [refusal is not None for _, _, refusal in cases])
 
+    def test_two_font_families_at_one_font_size_token_are_refused_before_the_import(self):
+        def source(**primary):
+            data = design()
+            data['tokens'].update({'font.code': {'type': 'fontFamily', 'value': 'Menlo'},
+                                   'type.code': {'type': 'dimension', 'value': '13px'}})
+            data['components']['button']['variants']['primary'].update(primary)
+            return data
+
+        def contract(data, *roles):
+            graph = selected_graph(data)
+            graph['design_foundations']['roles'] += roles
+            return bridge.production_contract(data, annotated_graph(graph))
+
+        for size in ('type.body', None):
+            with self.subTest(size=size):
+                data = source(**{'font-family': 'font.code', 'font-size': size})
+                if size is None:
+                    data['components']['button']['variants']['primary'].pop('font-size')
+                with self.assertRaisesRegex(ValueError, 'button/primary uses Menlo with font size type/body, but other texts of that size use Arial'):
+                    contract(data)
+        data = source(**{'font-family': 'font.code', 'font-size': 'type.code'})
+        with self.assertRaisesRegex(ValueError, 'button/primary uses Menlo with font size type/code'):
+            contract(data, {'name': 'Code size', 'kind': 'typography', 'token': 'type/code', 'value': '13px'})
+        with self.assertRaisesRegex(ValueError, 'Font family role Code family uses Menlo'):
+            contract(data, {'name': 'Code family', 'kind': 'typography', 'token': 'font/code', 'value': 'Menlo',
+                            'native': {'type': 'STRING', 'value': 'Menlo'}})
+        self.run_import(data, "await send({type:'import'});assert.equal(imported().length,1,JSON.stringify(messages.at(-2)));")
+
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()
         source['tokens'].update({'space.x': {'type': 'dimension', 'value': '24px'},

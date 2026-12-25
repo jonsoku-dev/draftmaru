@@ -135,6 +135,23 @@ def refuse_unimportable_declarations(components):
                         raise ValueError(f'A table-row can swap in only the table-cell family: {name} allows {target}')
 
 
+def refuse_mixed_fonts(data, roles, base, shown):
+    """code.js makes one text style for each size role, and its own texts use every one of them in the first font family."""
+    families = {path: shown.get(path, token['value']) for path, token in data['tokens'].items() if token['type'] == 'fontFamily'}
+    first = next(iter(families.values()), 'Inter')
+    styled = {base, *(role['token'] for role in roles if role.get('styleName'))}
+    for role in roles:
+        if role['kind'] == 'typography' and role['native_type'] == 'STRING' and role['native_value'] != first:
+            raise ValueError(f"Font family role {role['name']} uses {role['native_value']}, but other texts of size {base} use {first}. Leave out this role")
+    for name, definition in data['components'].items():
+        for variant, props in definition['variants'].items():
+            size = (props.get('font-size') or props.get('fontSize') or base).replace('.', '/')
+            family = families[props['font-family']] if 'font-family' in props else first
+            if size in styled and family != first:
+                raise ValueError(f'{name}/{variant} uses {family} with font size {size}, but other texts of that size use {first}. '
+                                 'Give it a font size token that is not a foundation role')
+
+
 def production_contract(data, graph, *, readable=False, source_graph_sha256=None):
     """Project selected graph meaning onto actual compiler-supported semantic targets."""
     from annotation_contract import derive_notes
@@ -217,6 +234,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
         raise ValueError('Actual used positive numeric source ' + purpose + ' token required for native documentation')
     auxiliary_type = base_type or auxiliary({'fontSize', 'font-size'}, 'font-size')
     auxiliary_space = base_space or auxiliary({'padding', 'padding-inline', 'padding-block', 'gap', 'row-gap', 'column-gap', 'counter-gap'}, 'spacing')
+    refuse_mixed_fonts(data, plan['roles'], auxiliary_type['token'], shown)
     base_ink = next((role for role in plan['roles'] if role['kind'] == 'color' and re.search(r'text|ink|foreground', role['name'] + role['token'], re.I)), next(role for role in plan['roles'] if role['kind'] == 'color'))
     for role in plan['roles']:
         consumers = []
