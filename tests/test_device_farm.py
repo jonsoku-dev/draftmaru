@@ -9,7 +9,9 @@ import http.server
 import io
 import itertools
 import json
+import os
 from pathlib import Path
+import re
 import shlex
 import socketserver
 import struct
@@ -676,6 +678,43 @@ class CommandDriverTests(unittest.TestCase):
                 driver.close()
                 self.assertEqual(calls[-1], last)
 
+    def test_a_setting_that_does_not_return_is_named(self):
+        def adb(refuse):
+            def answer(command, **_options):
+                text = command[-1]
+                if refuse(text):
+                    return subprocess.CompletedProcess(command, 1, b'', b'device offline')
+                return subprocess.CompletedProcess(command, 0, b'1.15' if ' get ' in text else self.PNG, b'')
+            return lambda target: device_farm.AndroidPersistentDriver(target, runner=answer)
+        manifest = _manifest(targets=[{'platform': 'android'}], axes={'font_scales': [2.0]}, steps=[{'action': 'capture'}])
+        lost = 'device setting not restored: RuntimeError: adb shell settings put system font_scale 1.15 failed: device offline'
+        report = _run(manifest, adb(lambda text: text.endswith(' 1.15')))
+        self.assertEqual((report['status'], report['runs'][0]['warnings']), ('passed', [lost]))
+        with self.assertRaisesRegex(RuntimeError, 'screencap.* failed: device offline; ' + re.escape(lost)):
+            _run(manifest, adb(lambda text: text.endswith(' 1.15') or text == '-p'))
+
+    def test_a_change_that_works_but_answers_too_late_is_undone(self):
+        for build, replies, axis, last in (
+                (self.android, {'shell settings get system font_scale': b'1.15'}, {'font_scale': 2.0}, ['shell', 'settings', 'put', 'system', 'font_scale', '1.15']),
+                (self.android, {'shell cmd uimode night': b'Night mode: yes'}, {'theme': 'light'}, ['shell', 'cmd', 'uimode', 'night', 'yes']),
+                (self.ios, {'ui SIM-1 appearance': b'dark'}, {'theme': 'light'}, ['ui', 'SIM-1', 'appearance', 'dark']),
+                (self.ios, {'ui SIM-1 content_size': b'small'}, {'font_scale': 'extra-large'}, ['ui', 'SIM-1', 'content_size', 'small'])):
+            with self.subTest(axis=axis, last=last):
+                driver, calls = build(replies=replies)
+                name = 'runner' if build == self.android else 'command'
+                answer = getattr(driver, name)
+
+                def slow(command, **options):
+                    result = answer(command, **options)
+                    if len(calls) == 2:
+                        raise subprocess.TimeoutExpired(command, 15)
+                    return result
+                setattr(driver, name, slow)
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    driver.apply_axis(axis)
+                driver.close()
+                self.assertEqual(calls[-1], last)
+
     def test_an_action_the_target_cannot_do_is_not_reported_as_done(self):
         web = device_farm.WebViewCdpDriver({'cdp_port': 9222})
         for driver, actions in ((self.android()[0], ('set_locale', 'trigger_keyboard')), (self.ios()[0], ('tap', 'back', 'set_locale')),
@@ -928,6 +967,35 @@ class CommandLineTests(unittest.TestCase):
             code, _, error = self.main('plan', '--manifest', path)
             self.assertEqual(code, 2)
             self.assertIn('device-farm: Invalid device matrix schema', error)
+
+    def test_a_stopped_run_gives_the_device_its_text_size_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            size, started, screen = home / 'size', home / 'started', home / 'screen.png'
+            size.write_text('1.15'), screen.write_bytes(_make_png())
+            adb = home / 'adb'
+            adb.write_text(f"""#!/bin/sh
+case "$*" in
+  *"settings get system font_scale") cat "{size}";;
+  *"settings put system font_scale "*) printf "${{4##* }}" > "{size}";;
+  *"am force-stop"*) touch "{started}"; sleep 1;;
+  *screencap*) cat "{screen}";;
+esac
+""")
+            adb.chmod(0o755)
+            path = home / 'matrix.json'
+            path.write_text(json.dumps(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop'}}], axes={'font_scales': [2.0, 3.0]},
+                                                 steps=[{'action': 'launch', 'wait_sec': 10}] * 3)))
+            approval = json.loads(self.main('plan', '--manifest', path)[1])['approval_sha256']
+            run = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/device_farm.py'), 'run', '--workspace', folder, '--manifest', str(path), '--approve', approval],
+                                   env={**os.environ, 'PATH': folder + os.pathsep + os.environ['PATH']}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            limit = time.monotonic() + 30
+            while not started.exists() and run.poll() is None and time.monotonic() < limit:
+                time.sleep(0.02)
+            self.assertEqual(size.read_text(), '2.0')
+            run.terminate()
+            self.assertGreater(run.wait(8), 0)
+            self.assertEqual(size.read_text(), '1.15')
 
 
 if __name__ == '__main__':

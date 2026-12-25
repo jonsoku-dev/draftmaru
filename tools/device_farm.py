@@ -21,11 +21,13 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import signal
 import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 
@@ -308,6 +310,15 @@ def _read_bounded_line(sock: socket.socket, max_bytes: int) -> bytes:
     return b''.join(chunks)
 
 
+_STOPPED = threading.Event()
+
+
+def _check_stopped() -> None:
+    """End a run between two steps, so that it still gives the device its own settings back."""
+    if _STOPPED.is_set():
+        raise RuntimeError('The run was stopped')
+
+
 class BaseDeviceDriver:
     """Common interface for persistent and fallback mobile/web verification drivers."""
 
@@ -316,6 +327,7 @@ class BaseDeviceDriver:
     def __init__(self, target: dict) -> None:
         self.target = target
         self._restorers: list = []
+        self.unrestored: list[str] = []
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         raise NotImplementedError
@@ -335,8 +347,8 @@ class BaseDeviceDriver:
         for fn in reversed(self._restorers):
             try:
                 fn()
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                pass
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                self.unrestored.append(f'device setting not restored: {type(exc).__name__}: {exc}')
         self._restorers.clear()
 
 
@@ -439,15 +451,15 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         elif action == 'toggle_theme':
             prev = self._adb('shell', 'cmd', 'uimode', 'night').decode('utf-8', errors='replace').rpartition(':')[2].strip()
             prev = prev if prev in ('yes', 'no', 'auto') else 'no'
-            self._adb('shell', 'cmd', 'uimode', 'night', 'yes' if step.get('theme') == 'dark' else 'no')
             self._restorers.append(lambda: self._adb('shell', 'cmd', 'uimode', 'night', prev))
+            self._adb('shell', 'cmd', 'uimode', 'night', 'yes' if step.get('theme') == 'dark' else 'no')
         elif action == 'set_font_scale':
             prev = self._adb('shell', 'settings', 'get', 'system', 'font_scale').decode('utf-8', errors='replace').strip()
             scale = str(step.get('font_scale', '1.0'))
-            self._adb('shell', 'settings', 'put', 'system', 'font_scale', scale)
             # A device that never changed its text size answers "null".
             restore = ('put', 'system', 'font_scale', prev) if re.fullmatch(r'\d+(?:\.\d+)?', prev) else ('delete', 'system', 'font_scale')
             self._restorers.append(lambda: self._adb('shell', 'settings', *restore))
+            self._adb('shell', 'settings', 'put', 'system', 'font_scale', scale)
         elif action == 'wait_idle':
             return self._wait_idle_loop()
         elif action in ('set_locale', 'trigger_keyboard'):
@@ -560,13 +572,13 @@ class IosPersistentDriver(BaseDeviceDriver):
         elif action == 'toggle_theme':
             appearance = 'dark' if step.get('theme') == 'dark' else 'light'
             prev = self._simctl('ui', self._udid, 'appearance').decode('utf-8', errors='replace').strip()
-            self._simctl('ui', self._udid, 'appearance', appearance)
             self._restorers.append(lambda: self._simctl('ui', self._udid, 'appearance', prev if prev == 'dark' else 'light'))
+            self._simctl('ui', self._udid, 'appearance', appearance)
         elif action == 'set_font_scale':
             size_name = str(step.get('font_scale') or 'large')
             prev = self._simctl('ui', self._udid, 'content_size').decode('utf-8', errors='replace').strip()
-            self._simctl('ui', self._udid, 'content_size', size_name)
             self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', prev if prev not in ('', 'unknown', 'unsupported') else 'large'))
+            self._simctl('ui', self._udid, 'content_size', size_name)
         elif action in ('tap', 'scroll', 'swipe', 'long_press', 'input_text', 'back', 'set_locale', 'trigger_keyboard'):
             raise ValueError(f'iOS action {action} requires a persistent XCUITest runner agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
@@ -839,6 +851,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
     def close(self) -> None:
         try:
             super().close()
+            self.unrestored.clear()  # Chrome forgets the emulated theme when the connection ends.
         finally:
             if self._sock is not None:
                 try:
@@ -893,13 +906,16 @@ def _execute_single_run(
     current_nodes: list[dict] | None = None
     detected_framework = target.get('framework') or 'unknown'
     try:
+        _check_stopped()
         driver.apply_axis(axis)
         for index, step in enumerate(steps):
+            _check_stopped()
             if current_nodes is None and step['action'] in TARGET_ACTIONS and 'target' in step:
                 _, current_nodes = _read_tree(driver.observe(), target)
             action_meta = driver.perform(step['action'], step, current_nodes)
             if step['wait_sec'] > 0:
-                time.sleep(step['wait_sec'])
+                _STOPPED.wait(step['wait_sec'])
+                _check_stopped()
             obs = driver.observe()
             detected_framework, normalized_nodes = _read_tree(obs, target)
             current_nodes = normalized_nodes
@@ -934,6 +950,11 @@ def _execute_single_run(
                 'screenshot_sha256': blob_meta['sha256'] if blob_meta else hashlib.sha256(png_bytes).hexdigest(),
                 'screenshot_bytes': len(png_bytes),
             })
+    except Exception as exc:
+        driver.close()
+        for problem in driver.unrestored:
+            exc.add_note(problem)
+        raise
     finally:
         driver.close()
 
@@ -952,6 +973,7 @@ def _execute_single_run(
         'elapsed_ms': elapsed_ms,
         'failure_count': len(all_failures),
         'status': 'passed' if not all_failures else 'failed',
+        'warnings': driver.unrestored,
         'steps': step_results,
     }
 
@@ -1001,7 +1023,7 @@ async def run_matrix(
                     store_blobs=store_blobs,
                 )
             except Exception as exc:
-                error = f'{type(exc).__name__}: {exc}'
+                error = '; '.join((f'{type(exc).__name__}: {exc}', *getattr(exc, '__notes__', ())))
                 if plan['run_count'] == 1:
                     raise RuntimeError(f"{entry['run_id']}: {error}") from exc
                 # The other devices keep their results.
@@ -1097,6 +1119,9 @@ def main(argv=None) -> int:
             f"exit_code={report.get('exit_code')} runs={report.get('run_count')}",
             file=sys.stderr,
         )
+        for run in report.get('runs', ()):
+            for warning in run.get('warnings', ()):
+                print(f"device-farm: {run['run_id']}: {warning}", file=sys.stderr)
         return int(report.get('exit_code', 0 if report.get('status') in ('passed', 'approval-required') else 1))
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f'device-farm: {exc}', file=sys.stderr)
@@ -1104,4 +1129,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: _STOPPED.set())
     raise SystemExit(main())
