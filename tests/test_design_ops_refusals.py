@@ -116,6 +116,11 @@ class RefusalTest(unittest.TestCase):
         slow = {'type': 'NODE', 'destinationId': '1:2', 'navigation': 'NAVIGATE', 'transition': {'type': 'DISSOLVE', 'duration': 300, 'easing': {'type': 'LINEAR'}}}
         self.warned('long-transition', 'ops[0].props.reactions[0].actions[0].transition.duration', *frame(reactions=[{'trigger': {'type': 'ON_CLICK'}, 'actions': [slow]}]))
 
+    def test_a_value_of_the_wrong_type_is_reported_with_the_other_problems(self):
+        image = {'type': 'IMAGE', 'scaleMode': 'FILL', 'imageHash': 'abc', 'rotation': '90'}
+        found = self.problems(*frame(fills=[image], reactions=[{'trigger': {'type': 'ON_CLICK'}, 'actions': 5}]), render=[{'target': '1:2', 'format': ['PNG']}])
+        self.assertEqual(sorted(path for path, _ in found), ['ops[0].props.fills[0].rotation', 'ops[0].props.reactions[0].actions', 'render[0].format'], found)
+
     def test_layout_rules(self):
         grid = {'layout': 'grid', 'w': 300, 'h': 300, 'gridColumnCount': 2}
         stroke = {'type': 'VECTOR', 'complexStrokeProperties': {'type': 'DYNAMIC', 'frequency': 1, 'wiggle': 1, 'smoothen': 1},

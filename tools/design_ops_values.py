@@ -332,7 +332,7 @@ class Values:
                 self.error(path, 'cannot scale; its axes must have length 1. Use w, h or rescale')
         if name in ('fills', 'strokes', 'paints') and isinstance(value, list):
             for index, item in enumerate(value):
-                if isinstance(item, dict) and item.get('type') in ('IMAGE', 'VIDEO') and item.get('rotation', 0) % 90:
+                if isinstance(item, dict) and item.get('type') in ('IMAGE', 'VIDEO') and number(item.get('rotation')) and item['rotation'] % 90:
                     self.error(f'{path}[{index}].rotation', 'must be a multiple of 90')
 
     def _path_data(self, data, path):
@@ -359,7 +359,7 @@ class Values:
         actions = item.get('actions') if isinstance(item, dict) else None
         if isinstance(item, dict) and 'action' in item:
             self.error(f'{path}.action', 'is deprecated; use "actions": [...]')
-        for index, action in enumerate(actions or []):
+        for index, action in enumerate(actions if isinstance(actions, list) else ()):
             if not isinstance(action, dict):
                 continue
             where = f'{path}.actions[{index}]'

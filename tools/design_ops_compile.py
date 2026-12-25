@@ -443,7 +443,7 @@ class Compiler(Rules):
                 self.error(f'{path}.{key}', f'unknown key; allowed: {listing(allowed)}{nearest(key, allowed)}')
             node = self.node(row['target'], f'{path}.target')
             row = {**row, 'format': row.get('format', 'PNG')}
-            if row['format'] not in STILL and row['format'] not in MOVING:
+            if row['format'] not in (*STILL, *MOVING):
                 self.error(f'{path}.format', f"{show(row['format'])} is not allowed; use {listing((*STILL, *MOVING))}")
             self._moving(row, node, path)
             sizes = [key for key in ('scale', 'width', 'height') if key in row]
