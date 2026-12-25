@@ -120,6 +120,18 @@ class InputRefusalTests(unittest.TestCase):
         stored = json.loads(input_effect.write_record(self.root, record, 'atlas/record.json').read_text(encoding='utf-8'))
         self.assertEqual(stored, json.loads(json.dumps(record)))
 
+    def test_every_file_that_a_page_loads_can_make_the_record_stale(self):
+        for text, kind in (('<video poster="a.png"></video>', 'image'), ('<video src="a.png"></video>', 'image'), ('<audio src="a.mp3"></audio>', 'file'),
+                           ('<link rel="preload" as="image" imagesrcset="a.png 1x, b.png 2x">', 'image'), ('<svg><image xlink:href="a.png"/></svg>', 'image')):
+            with self.subTest(text):
+                (self.root / 'page.html').write_text(text)
+                file = self.root / ('a.mp3' if 'mp3' in text else 'a.png')
+                file.write_bytes(b'one')
+                record = input_effect.project(self.root, {**self.spec, 'inputs': {'html': 'page.html'}})
+                self.assertEqual([(row['path'], row['kind']) for row in record['channels']['html']['assets']][:1], [(file.name, kind)])
+                file.write_bytes(b'two')
+                self.assertEqual(input_effect.freshness(record, self.root)['changed'], [file.name])
+
     def test_a_shared_summary_shows_no_private_place(self):
         def record(*assets):
             return {'schema': input_effect.RESULT_SCHEMA, 'channels': {'html': {'assets': list(assets)}}}

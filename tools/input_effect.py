@@ -358,16 +358,17 @@ class _HTMLAssets(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         tag = tag.lower()
-        if tag in {'link', 'script', 'img', 'image', 'source'}:
-            key = 'href' if tag in {'link', 'image'} else 'src'
-            if attrs.get(key):
-                ref = attrs[key]
+        if tag in {'link', 'script', 'img', 'image', 'source', 'video', 'audio'}:
+            ref = attrs.get('href' if tag in {'link', 'image'} else 'src') or tag == 'image' and attrs.get('xlink:href')
+            if ref:
                 rel = set((attrs.get('rel') or '').lower().split())
                 is_stylesheet = tag == 'link' and ('stylesheet' in rel or (attrs.get('type') or '').lower() == 'text/css' or ref.split('?', 1)[0].split('#', 1)[0].lower().endswith('.css'))
                 kind = 'stylesheet' if is_stylesheet else 'script' if tag == 'script' else 'image' if tag in {'img', 'image'} or tag == 'source' and (attrs.get('type') or '').lower().startswith('image/') else attrs.get('as')
                 self.references.append((ref, is_stylesheet, kind))
-        if tag in {'img', 'source'}:
-            self.references.extend((ref, False, 'image') for ref in _srcset_urls(attrs.get('srcset')))
+        if tag == 'video' and attrs.get('poster'):
+            self.references.append((attrs['poster'], False, 'image'))
+        if tag in {'img', 'source', 'link'}:
+            self.references.extend((ref, False, 'image') for ref in _srcset_urls(attrs.get('imagesrcset' if tag == 'link' else 'srcset')))
         if attrs.get('style'):
             self.inline_styles.append(attrs['style'])
         self._svg += tag == 'svg'

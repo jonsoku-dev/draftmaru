@@ -10,7 +10,7 @@ You need these files in the project before you start:
 - the local source files
 - the map
 
-The projector reads local files only. It never performs HTTP requests, does not run JavaScript, and does not find references that a script creates. It follows `img` and `source` `srcset` candidates, SVG `image` `href` values, linked stylesheets, and CSS `@import` and `url()`.
+The projector reads local files only. It never performs HTTP requests, does not run JavaScript, and does not find references that a script creates. It follows `img` and `source` `srcset` candidates, `imagesrcset` of a `link`, `video` and `audio` files, `video` posters, SVG `image` `href` and `xlink:href` values, linked stylesheets, and CSS `@import` and `url()`.
 
 ## Add the map to a project spec
 
