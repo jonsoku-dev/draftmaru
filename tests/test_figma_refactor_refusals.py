@@ -162,6 +162,13 @@ class RefactorTests(unittest.TestCase):
         source['nodes'][2].update(boundVariables={'fills': [{'id': 'V:user'}], 'fontSize': []})
         self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3'])
 
+    def test_a_grid_with_an_automatic_count_stays_on_its_frames(self):
+        source = full_page()
+        auto = {'pattern': 'COLUMNS', 'alignment': 'MIN', 'sectionSize': 60, 'gutterSize': 24, 'count': None, 'offset': 64, 'visible': True}
+        source['nodes'] += [layer(f'5:{at}', kind='FRAME', layoutGrids=[auto]) for at in range(3)]
+        styles = refactor.plan(source, 'file123', '0:1')['refactor']['grid_style_promotions']
+        self.assertEqual([row['node_ids'] for row in styles], [['3:1', '3:2', '3:3']])
+
     def test_cards_that_an_instance_cannot_show_are_not_extracted(self):
         def cards(change=lambda rows, at: None):
             nodes = [layer('4:0', kind='FRAME', box=(0, 0, 900, 300), layoutMode='HORIZONTAL')]

@@ -197,6 +197,15 @@ def _fits_a_plain_text_style(node):
             and not any(field in mixed for field in ('lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration')))
 
 
+def _fits_a_grid_style(grids):
+    """An Auto count has no number in the readback, so a plan cannot carry it."""
+    try:
+        native_schema.normalize_layout_grids(grids)
+    except ValueError:
+        return False
+    return True
+
+
 def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles):
     text_style_buckets = {}
     effect_style_buckets = {}
@@ -221,7 +230,7 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
             if effects and any(e.get('visible', True) is not False for e in effects):
                 esig = json.dumps(effects, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
                 effect_style_buckets.setdefault(esig, {'effects': graph_document.clone_json(effects), 'nodes': []})['nodes'].append(n)
-        if n.get('type') == 'FRAME' and not n.get('gridStyleId') and isinstance(n.get('layoutGrids'), list) and n['layoutGrids'] and all(isinstance(g, dict) for g in n['layoutGrids']):
+        if n.get('type') == 'FRAME' and not n.get('gridStyleId') and n.get('layoutGrids') and _fits_a_grid_style(n['layoutGrids']):
             gsig = json.dumps(n['layoutGrids'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
             grid_style_buckets.setdefault(gsig, {'layoutGrids': graph_document.clone_json(n['layoutGrids']), 'nodes': []})['nodes'].append(n)
 
