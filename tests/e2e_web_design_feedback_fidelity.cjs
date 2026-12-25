@@ -489,6 +489,16 @@ test('a text font with icon in its name stays text', async t => {
   assert.equal(canvases.length, 1);
 });
 
+test('an icon beside a word stays a picture when the icon font takes its letters from another font', async t => {
+  const html = `<!doctype html><meta charset="utf-8"><title>Icons</title><style>p,a{font:20px 'my-icons',Arial} a::before{content:"\\e900  Save"}</style><p>&#xe900; Home</p><p>&#xf0415; Search</p><a></a><p>Welcome</p>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-icon-words' });
+  if (!observed) return;
+  const { screen, canvases, limitations } = observed.capture;
+  assert.deepEqual(screen.elements.filter(element => element.text).map(element => element.text.characters), ['Welcome']);
+  assert.deepEqual(canvases.map(item => item.sourceRole), ['icon-font', 'icon-font', 'icon-font']);
+  assert.ok(limitations.includes('icon font glyphs captured as images'));
+});
+
 test('spaces and tabs stay where the page keeps them', async t => {
   const html = `<!doctype html><title>Code</title><style>body{font:16px Arial} pre,p{font-family:Courier New}</style>
     <pre>if (a) {\n    b;\n\tc;\nab\td;   \n}</pre><pre>  one\t2</pre><pre style="tab-size:2">\tx</pre>

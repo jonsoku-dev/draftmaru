@@ -832,9 +832,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const word=text.trim();
     return !!word&&(/^\s*(?:[\ue000-\uf8ff\u{f0000}-\u{10fffd}]\s*)+$/u.test(text)
       ||/^["']?(?:material (?:icons|symbols)|[^,]*(?:awesome|glyph))/i.test(style.fontFamily||'')
-      ||/^[^,]*icon(?!densed)/i.test(style.fontFamily||'')&&([...word].length===1||!drawsLetters(style))||wordIsOneGlyph(style,word));
+      ||/^[^,]*icon(?!densed)/i.test(style.fontFamily||'')&&([...word].length===1||/[\ue000-\uf8ff\u{f0000}-\u{10fffd}]/u.test(word)||!drawsLetters(style))||wordIsOneGlyph(style,word));
   }
   // Lexicon is a text font. Its "i" is much narrower than its "m", unlike the letters of an icon font.
+  // An icon font without letters takes them from the next font of the list, so this says nothing about a text with an icon.
   function drawsLetters(style) {
     if(!canMeasure())return false;
     ruler.font=canvasFont(style);
