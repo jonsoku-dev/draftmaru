@@ -209,19 +209,16 @@ def summarize_observed_fields(readback_data, requested_fields=None):
     return summary
 
 
-def attach_detail_observation(details, fallback_fields=None):
+def attach_detail_observation(details):
     """Parse disk details.readback into detail_readback_path and observed_fields."""
     if not isinstance(details, dict) or details.get('state') != 'read' or not details.get('readback'):
         return None, None
     path = str(details['readback'])
-    fields = details.get('requested_fields')
-    if fields is None:
-        fields = fallback_fields
     try:
         data = json.loads(Path(path).read_bytes())
     except (OSError, ValueError, TypeError):
         return path, None
-    return path, summarize_observed_fields(data, fields)
+    return path, summarize_observed_fields(data, details.get('requested_fields'))
 
 
 def inspect_events(args, events):
@@ -245,11 +242,10 @@ def inspect_events(args, events):
     if 'characters' in fields:
         options.append('--include-text')
     result = read_operation(args,args.inspect_task,args.inspect_revision,'selection-info',options)
-    requested = sorted(fields)
     result.update(node_count=len(ids), observed_limit=max_nodes, omitted_node_count=max(0,len(ids)-max_nodes),
-                  requested_fields=requested, unsupported_properties=sorted(changed-set(inspect_fields)-set(aliases)),
+                  requested_fields=sorted(fields), unsupported_properties=sorted(changed-set(inspect_fields)-set(aliases)),
                   text_omitted='characters' not in fields and bool({'text','characters'} & changed))
-    detail_path, observed = attach_detail_observation(result, requested)
+    detail_path, observed = attach_detail_observation(result)
     if detail_path is not None:
         result['detail_readback_path'] = detail_path
     if observed is not None:
@@ -513,16 +509,7 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
             record['details'] = inspect_events(args,relevant)
         except (OSError, ValueError, KeyError, _lazy('subprocess').TimeoutExpired) as exc:
             record['details'] = {'state':'read-required','reason':str(exc)[:200]}
-        fallback_fields = {prop for event in relevant for prop in event.get('properties', [])}
-        if not getattr(args, 'include_text', False):
-            fallback_fields.discard('characters')
-        detail_path, observed = attach_detail_observation(record['details'], sorted(fallback_fields))
-        if detail_path is not None:
-            record['detail_readback_path'] = detail_path
-            record['details'].setdefault('detail_readback_path', detail_path)
-        if observed is not None:
-            record['observed_fields'] = observed
-            record['details'].setdefault('observed_fields', observed)
+        record.update({key: record['details'][key] for key in ('detail_readback_path', 'observed_fields') if key in record['details']})
         save(path,record)
     if args.read_task and (not record.get('read') or record['read']['state'] == 'recovery-required'):
         recovered = recover_batch_apply(args, event_dir) if args.apply_clean else None
