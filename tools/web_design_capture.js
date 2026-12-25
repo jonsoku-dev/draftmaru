@@ -516,7 +516,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       collapsedTables.set(table,covered);
       for(const [rank,parts] of [[table],[table.tHead,...table.tBodies,table.tFoot],rows,rows.flatMap(row=>[...row.cells])].entries())for(const part of parts){
         const s=part&&getComputedStyle(part);
-        if(!s||!/^table/.test(s.display)||unseen(s))continue;
+        if(!s||unseen(s))continue;
+        // A part that is laid over the table or is transparent hides no other line.
+        const chain=[part,part.closest('tr'),part.closest('thead,tbody,tfoot')].filter(up=>up&&table.contains(up)).map(up=>getComputedStyle(up));
+        if(chain.some(own=>!/^table/.test(own.display)||Number(own.opacity)===0))continue;
         const {left,right,top,bottom}=part.getBoundingClientRect(), filled=!!color(s.backgroundColor)||s.backgroundImage!=='none';
         for(const [side,at,from,to] of [['Left',left,top,bottom],['Right',right,top,bottom],['Top',top,left,right],['Bottom',bottom,left,right]]){
           const width=borderOf(s,side), stroke=width>0&&color(s['border'+side+'Color']);
@@ -1418,7 +1421,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
     // A fieldset draws its line and its background from the middle of its legend.
     // With content to cut off, the frame keeps the whole box, because it would cut off the upper half of the legend too.
-    const legendRise=legend&&!(s.overflowY!=='visible'&&(el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1))?round(Math.max(0,(box(legend).y+legend.height-b.y-borderOf(s,'Top'))/2)):0;
+    const legendRise=legend&&!(s.overflowY!=='visible'&&el.children.length>1)?round(Math.max(0,(box(legend).y+legend.height-b.y-borderOf(s,'Top'))/2)):0;
     b.y=round(b.y+legendRise);b.height=round(b.height-legendRise);
     const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
     if(!hidden&&level[0]>=2)for(let host=context.host;host;host=host.context.host){

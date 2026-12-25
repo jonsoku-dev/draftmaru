@@ -432,6 +432,9 @@ test('neighbors in a table with border-collapse share one line', async t => {
     ['thead tr{border-bottom:2px solid #000} th{background:#f5f5f5} td{border:1px solid #ccc}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
     ['thead tr{border-bottom:2px solid #000} td{border:1px solid #ccc;background:#eeeeff}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[2, '#000000'], [1, thin]]],
     ['tr{border-bottom:2px solid #e00} td{border-bottom:1px solid #ccc;background:#eeeeff}', cells + cells, [], [[1, thin], [1, thin]]],
+    // A heading for screen readers only, or a transparent one, lies on the table and hides no line of it.
+    ['td,th{border:1px solid #ccc} thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
+    ['td,th{border:1px solid #ccc} thead{opacity:0}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
   ];
   for (const [css, rows, along, down] of cases) {
     const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Table</title><style>table{border-collapse:collapse;width:300px} td,th{height:30px;text-align:left} ${css}</style><table>${rows}</table>`), { screenId: 'WEB-table' });
@@ -909,6 +912,12 @@ test('the line of a fieldset runs through the middle of its legend', async t => 
     + field('scrolling', rows, 'top:0;overflow:auto') + field('hidden', rows, 'top:200px;overflow:hidden') + field('wide', wide, 'top:400px;min-width:0;overflow-x:auto')), { screenId: 'WEB-legends' });
   assert.deepEqual(plain(cut.capture.screen.elements.filter(element => element.paint).map(({ name, box, clipsContent }) => [name, box.y, box.height, clipsContent])),
     [['scrolling', 0, 100, true], ['hidden', 200, 100, true], ['wide', 400, 100, true]]);
+  // The browser reports no overflow for content that hangs out on the left or behind a round corner.
+  const slide = '<legend>Payment</legend><div style="display:flex;transform:translateX(-300px)"><p style="flex:0 0 300px">Card number</p><p style="flex:0 0 300px">Bank account</p></div>';
+  const slid = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Slide</title><style>body{margin:0}</style>'
+    + field('sliding', slide, 'left:320px;width:300px;padding:0;overflow:hidden') + field('round', '<legend>Delivery</legend><div>Today</div>', 'top:200px;padding:0;border-radius:16px;overflow:hidden')), { screenId: 'WEB-legends' });
+  assert.deepEqual(plain(slid.capture.screen.elements.filter(element => element.paint?.borderWidth).map(({ name, clipsContent }) => [name, clipsContent])),
+    [['sliding', true], ['round', true]]);
   const quiet = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Quiet</title>' + field('unlabeled', '<legend style="width:0;padding:0"></legend>') + field('no line', '<legend>Name</legend>', 'border:0')), { screenId: 'WEB-legends' });
   assert.deepEqual(plain(quiet.capture.limitations), []);
 });
