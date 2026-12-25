@@ -127,16 +127,18 @@ def signals(state, files):
 
 
 def known(state):
-    """Earlier findings by area. A finding whose fixes failed too often is deferred, so nobody tries it forever."""
-    result, drops = {}, {}
+    """Earlier findings by area, each with its last outcome. A finding whose fixes failed too often is deferred, so nobody tries it forever."""
+    latest, drops, result = {}, {}, {}
     for row in state['earlier'] + [{**row, 'area': area} for number in state['rounds'] for area, item in number['areas'].items() for row in item['findings']]:
-        entry = {key: row[key] for key in ('title', 'file', 'outcome', 'reason', 'commit') if key in row}
+        entry = {key: row[key] for key in ('title', 'file', 'outcome', 'reason', 'commit', 'repair') if key in row}
+        same = (row['title'], row['file'])
         if row['outcome'] == 'dropped':
-            same = (row['title'], row['file'])
             drops[same] = drops.get(same, 0) + 1
             if drops[same] >= FIX_ATTEMPTS:
                 entry.update(outcome='deferred', reason=f'{drops[same]} fixes broke something, the last one: {row["reason"]}')
-        result.setdefault(row['area'], []).append(entry)
+        latest[same] = row['area'], entry
+    for area, entry in latest.values():
+        result.setdefault(area, []).append(entry)
     return result
 
 

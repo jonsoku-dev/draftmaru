@@ -51,7 +51,7 @@ areas["${name}"].known lists earlier findings. Do not report them again, unless 
 const fix = (found, name) => agent(`${COMMON}
 
 You are in your own worktree. Start with: git switch -c loop/${args.round}-${name} ${args.commit}
-First try the dropped fixes again: areas["${name}"].known in ${args.plan} lists them with the outcome "dropped". The defect is real, but a reviewer showed that the fix in "commit" breaks something, and "reason" says what. Cherry-pick it without a commit, repair exactly that, check it with the reviewer's own example, and commit. When you cannot repair it without a new break, the outcome is "dropped".
+First try the dropped fixes again: areas["${name}"].known in ${args.plan} lists them with the outcome "dropped". The defect is real, but a reviewer showed that the fix in "commit" breaks something, and "reason" says what. Cherry-pick it without a commit, with its "repair" when it has one, repair exactly that, check it with the reviewer's own example, and commit. When you cannot repair it without a new break, the outcome is "dropped".
 Then take the findings below. Another agent reported them for the area "${name}". Do not trust them. For each one:
 1. Reproduce it yourself. When it does not reproduce, or does not match "What counts", the outcome is "rejected".
 2. When the fix needs a decision under "Limits", the outcome is "deferred". Say which decision.
@@ -101,7 +101,7 @@ ${JSON.stringify(repairs.map(row => ({ ...row, first_review: dropped.find(item =
     const mine = row.outcome === 'dropped' && row.commit && repairs.find(item => same(item.commit, row.commit))
     const verdict = mine && (second?.verdicts ?? []).find(item => same(item.commit, mine.repair))
     if (!verdict) return row
-    return verdict.keep ? { ...row, outcome: 'fixed', repair: mine.repair, reason: mine.reason } : { ...row, reason: verdict.reason }
+    return verdict.keep ? { ...row, outcome: 'fixed', repair: mine.repair, reason: mine.reason } : { ...row, repair: mine.repair, reason: verdict.reason }
   }) }
 }
 

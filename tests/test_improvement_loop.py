@@ -56,7 +56,8 @@ class DecisionTests(unittest.TestCase):
     def test_a_finding_is_deferred_after_its_fix_failed_twice(self):
         once = loop.known(state(number(finding('dropped'))))['web-import']
         twice = loop.known(state(number(finding('dropped')), number(finding('dropped'))))['web-import']
-        self.assertEqual((once[-1]['outcome'], twice[-1]['outcome']), ('dropped', 'deferred'))
+        later = loop.known(state(number(finding('dropped')), number(finding('fixed'))))['web-import']
+        self.assertEqual([[row['outcome'] for row in rows] for rows in (once, twice, later)], [['dropped'], ['deferred'], ['fixed']])
 
     def test_the_numbers_of_a_round_say_what_to_improve_in_the_loop(self):
         texts = lambda *rounds: ' '.join(loop.signals(state(*rounds), FILES))
