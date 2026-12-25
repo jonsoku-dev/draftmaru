@@ -339,12 +339,14 @@ def run_logged(argv, out, prefix, *, prompt=None, timeout=60):
             try:
                 process.communicate(prompt, timeout=timeout)
                 code = process.returncode
-            except subprocess.TimeoutExpired:
+            except BaseException as error:  # The group has its own session, so an interrupt does not reach it.
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
                     pass  # macOS reports EPERM when the group holds only unreaped zombies.
                 process.wait()
+                if not isinstance(error, subprocess.TimeoutExpired):
+                    raise
                 code = 124
         current, _ = output_parent(out, stdout)
         try:
@@ -791,14 +793,16 @@ def main():
                            catalog_sha256=args.catalog_sha256, graph_sha256=args.graph_sha256, brief_sha256=args.brief_sha256, intent=args.intent or 'create')
         finally:
             created = args.out.is_dir() and not args.out.is_symlink()
-    except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired) as exc:
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+        interrupted = isinstance(exc, KeyboardInterrupt)
+        reason = 'interrupted' if interrupted else str(exc)
         if created and (args.out / 'promotion-request.json').is_file():
             try:
-                status(args.out, 'partial-failed', error=str(exc), recoverable=isinstance(exc, RecoverableError), limitation='No accepted project claimed; partial files retained.')
+                status(args.out, 'partial-failed', error=reason, recoverable=isinstance(exc, RecoverableError), limitation='No accepted project claimed; partial files retained.')
             except OSError:
                 pass
-        print(f'Promotion failed: {exc}', file=sys.stderr)
-        return 1
+        print(f'Promotion failed: {reason}', file=sys.stderr)
+        return 130 if interrupted else 1
 
 
 if __name__ == '__main__':
