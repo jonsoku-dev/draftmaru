@@ -15,6 +15,7 @@ import re
 import sys
 import time
 
+from design_system_render import css_value
 import figma_workspace
 import private_io
 import runtime_limits
@@ -23,6 +24,9 @@ import schema_ids
 SUPPORTED_FORMATS = ('css', 'react-native', 'swiftui', 'compose', 'flutter')
 _TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9._/-]{1,128}')
 _VALUE_RE = re.compile(r'[#A-Za-z0-9.,()% _-]{1,128}')
+# The token map has no types, so the key says what is a font. A size in the value makes it a font shorthand.
+_FONT_KEY_RE = re.compile(r'font|family', re.I)
+_FONT_NAMES_RE = re.compile(r'(?!.*\d(?:px|r?em|pt)\b)[A-Za-z][A-Za-z0-9 ,_-]*')
 
 
 class TokenNameCollision(ValueError):
@@ -108,6 +112,8 @@ def render_target_payload(patch: dict, target_format: str) -> str:
     if target_format == 'css':
         lines = [':root {']
         for k, v in ordered:
+            if _FONT_KEY_RE.search(k) and _FONT_NAMES_RE.fullmatch(str(v)):
+                v = ', '.join(css_value(name) for name in re.split(r', *', v))
             lines.append(f'  {_css_var(k)}: {v};')
         lines.append('}')
         return '\n'.join(lines) + '\n'

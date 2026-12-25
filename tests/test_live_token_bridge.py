@@ -54,6 +54,14 @@ class LiveTokenBridgeTest(unittest.TestCase):
                 with self.subTest(pair, target=target), self.assertRaisesRegex(ValueError, 'same generated name'):
                     live_token_bridge.render_target_payload({'tokens': dict.fromkeys(pair, '#fff')}, target)
 
+    def test_css_quotes_only_a_font_name_that_needs_it(self):
+        tokens = {'font.body': 'Source Sans 3', 'font/list': 'Source Sans 3, Arial', 'typography.family': 'Press Start 2P', 'font.title': 'Open Sans',
+                  'font.short': 'bold 16px Arial', 'font.size': 16, 'shadow.card': 'inset 0 1px 2px black', 'motion.enter': 'ease-in 2s'}
+        css = live_token_bridge.render_target_payload({'tokens': tokens}, 'css')
+        self.assertEqual(sorted(line.split(': ', 1)[1] for line in css.splitlines()[1:-1]), [
+            '"Press Start 2P";', '"Source Sans 3", Arial;', '"Source Sans 3";', '16;', 'Open Sans;', 'bold 16px Arial;', 'ease-in 2s;', 'inset 0 1px 2px black;'])
+        self.assertIn('fontBody: String = "Source Sans 3"', live_token_bridge.render_target_payload({'tokens': tokens}, 'swiftui'))
+
     def test_a_name_that_collides_in_one_format_does_not_stop_the_others(self):
         tokens = {'space/1-5': 6, 'space/15': 60, 'color/onPrimary': '#fff', 'color/on-primary': '#eee'}
         with tempfile.TemporaryDirectory() as temp:
