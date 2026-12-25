@@ -459,6 +459,22 @@ class DrawTest(unittest.TestCase):
             self.says('width:9px;height:7px', {'type': 'SVG', 'svg': f'<svg width="9" height="7" viewBox="{box}"/>'})
         self.assertIn(b'viewBox="0 0 9 100"', base64.b64decode(re.search(r'base64,([^"]+)"', bare)[1]))
 
+    def test_a_layer_without_a_size_of_its_own_is_rescaled(self):
+        icon, path = {'type': 'SVG', 'svg': SVG}, {'type': 'VECTOR', 'fill': INK, 'vectorPaths': [{'windingRule': 'NONZERO', 'data': 'M 0 0 L 24 0 L 24 12 Z'}]}
+        twice = {'op': 'rescale', 'target': 't', 'scale': 2}
+        for layer in (icon, path):
+            self.says('width:48px;height:24px', {**layer, 'as': 't'}, twice)
+            self.says('width:96px;height:48px', {**layer, 'as': 't'}, twice, twice)
+            self.says('width:10px;height:24px', {**layer, 'as': 't'}, twice, {'op': 'set', 'target': 't', 'w': 10})
+            self.says('width:48px;flex:none;height:24px', {'type': 'FRAME', 'as': 't', 'layout': 'row', 'children': [layer]}, twice)
+            card = [{'type': 'COMPONENT', 'as': 'c', 'size': [100, 50], 'children': [{**layer, 'x': 10, 'constraints': {'horizontal': 'MAX', 'vertical': 'MIN'}}]},
+                    {'type': 'INSTANCE', 'component': 'c', 'as': 't', 'name': 'Use'}, twice]
+            self.says('right:132px;top:0px;width:48px;height:24px', *card, node='Use')
+            self.says('width:48px;height:24px', *card, {'op': 'instance-detach', 'target': 't', 'as': 'free'}, node='free')
+        self.says('viewBox="0 0 24 12"', {**path, 'as': 't'}, twice)
+        self.says('width:24px;height:12px', {**path, 'as': 't'}, twice, {'op': 'set', 'target': 't', 'props': {'vectorPaths': path['vectorPaths']}})
+        self.says('width:200px;height:200px', {'type': 'RECTANGLE', 'as': 't', 'fill': INK}, twice)
+
     def test_text(self):
         text = {'text': 'A < B', 'as': 't'}
         self.says(['A &lt; B', 'font-family:&quot;Inter&quot;', 'line-height:normal', 'text-align:left', 'white-space:pre'], text)

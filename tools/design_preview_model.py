@@ -67,7 +67,7 @@ class Layer:
         self.children, self.props, self.bind, self.modes = [], {}, {}, {}
         self.refs, self.defs, self.values = {}, {}, {}
         self.ranges, self.main, self.svg, self.grid = [], None, None, None
-        self.scale = 1  # of what an instance takes from its component
+        self.scale = 1  # of what an instance takes from its component, and of a size that is not among the properties
         self.inside = {}  # path below an instance -> what a later operation set there
 
     @property
@@ -203,6 +203,8 @@ class Document:
                     layer.bind.pop(other, None)
             if name == 'characters':
                 layer.ranges = []
+            if name in ('vectorPaths', 'vectorNetwork'):
+                layer.scale = 1  # a new drawing has its own size
             if name in STYLED and STYLED[name] not in props:
                 layer.props.pop(STYLED[name], None)
             for other in {'cornerRadius': CORNERS, 'strokeWeight': STROKES}.get(name, ()):
@@ -586,6 +588,7 @@ class View:
         self.props, self.ranges = (dict(layer.props), layer.ranges) if scale == 1 else resized(layer, scale)
         self.bind, self.scale = dict(layer.bind), scale
         self.svg, self.grid, self.main, self.values = layer.svg, layer.grid, None, None
+        self.grown = scale * layer.scale
         explicit, inner, rows = layer.modes, values, layer.children
         if values is not None:
             for field, key in layer.refs.items():
@@ -600,6 +603,7 @@ class View:
             self.values = inner
             own = self.props
             self.scale *= layer.scale
+            self.grown *= self.main.scale
             self.props = {**overlaid(scaled(self.main.props, self.scale), own), 'name': layer.props.get('name', self.main.owner().name)}
             self.bind = {**{name: item for name, item in self.main.bind.items() if name not in own}, **self.bind}
             for axis, side in (('layoutSizingHorizontal', 'width'), ('layoutSizingVertical', 'height')):

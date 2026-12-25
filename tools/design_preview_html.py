@@ -181,9 +181,9 @@ class Painter:
     def _fixed(self, view, index):
         """Width (0) or height (1) of a layer with a fixed size."""
         size = view.get(('width', 'height')[index])
-        if size is None and view.type in ('VECTOR', 'SVG'):
-            return self.natural(view)[index]
-        return (0 if view.type == 'LINE' and index else 100) if size is None else size
+        if size is not None:
+            return size
+        return (self.natural(view)[index] if view.type in ('VECTOR', 'SVG') else 0 if view.type == 'LINE' and index else 100) * view.grown
 
     def _around(self, view):
         """Left, top, right and bottom of a layer in a group, or None when only the browser knows its size."""
@@ -266,10 +266,10 @@ class Painter:
         """Coordinates of an absolute layer. Constraints count only where the sizes of the original are known."""
         x, y, rule = view.get('x', 0), view.get('y', 0), view.get('constraints') or {}
         source = parent.main if parent.main is not None else parent.layer
-        natural = self.natural(view) if view.type in ('VECTOR', 'SVG') and rule else (None, None)
+        drawing = view.type in ('VECTOR', 'SVG') and rule
         result = []
         for at, side, near, far, axis in ((x, 'width', 'left', 'right', 'horizontal'), (y, 'height', 'top', 'bottom', 'vertical')):
-            kind, whole, own = rule.get(axis, 'MIN'), self._extent(source, side), view.get(side, natural[side == 'height'])
+            kind, whole, own = rule.get(axis, 'MIN'), self._extent(source, side), self._fixed(view, side == 'height') if drawing else view.get(side)
             known = isinstance(whole, (int, float)) and isinstance(own, (int, float))
             whole = whole * parent.scale if known else whole
             if kind != 'MIN' and not known:
