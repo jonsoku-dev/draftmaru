@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from unittest import mock
 import zlib
@@ -659,6 +660,11 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((code, value['errors'][0]['path']), (1, 'ops[0].type'))
         self.assertEqual(self.call('check', '-', stdin=b'{')[0], 1)
         self.assertEqual(self.call('compile', self.file)[1]['ops'][0]['op'], 'create')
+
+    def test_names_that_the_file_system_takes_for_one_get_their_own_images(self):
+        rows = [{'name': unicodedata.normalize(form, '카드'), 'id': f'1:{at}', 'format': 'PNG', 'base64': base64.b64encode(png(at)).decode()} for at, form in ((2, 'NFC'), (3, 'NFD'))]
+        self.assertEqual([(row['id'], Path(row['path']).name, Path(row['path']).read_bytes()) for row in design_ops._write_renders(rows, self.folder / 'images')],
+                         [('1:2', '카드.png', png(2)), ('1:3', '카드-2.png', png(3))])
 
     def test_run_writes_images_and_prints_no_base64(self):
         nodes = [{'id': '1:2', 'parent': '0:1', 'type': 'FRAME', 'name': 'Card', 'x': 0, 'y': 0, 'w': 2, 'h': 2, 'abs': {'x': 0, 'y': 0}}]

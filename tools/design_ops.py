@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import unicodedata
 
 import design_ops_compile as compiler
 from design_ops_rules import MAX_ERRORS
@@ -74,7 +75,8 @@ def _write_renders(rows, out_dir):
     """Write the images owner-only and return their rows without base64."""
     result, used = [], set()
     for row in rows:
-        name = re.sub(r'[^\w.-]+', '-', str(row.get('name') or row.get('id'))).strip('-.')[:60] or 'render'
+        # macOS takes both Unicode forms of a name for one file.
+        name = re.sub(r'[^\w.-]+', '-', unicodedata.normalize('NFC', str(row.get('name') or row.get('id')))).strip('-.')[:60] or 'render'
         suffix = SUFFIX.get(row.get('format'), 'bin')
         stem, count = name, 1
         while f'{stem}.{suffix}'.lower() in used:
