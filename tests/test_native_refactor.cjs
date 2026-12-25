@@ -4,7 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
-const { createFakeFigma } = require('./helpers/fake_design_figma.cjs');
+const { createFakeFigma, differences } = require('./helpers/fake_design_figma.cjs');
 const refactorSrc = combinedBridgeSource(['native_refactor.js']);
 
 function buildHarness({ failOnAutoLayout = false } = {}) {
@@ -474,4 +474,32 @@ test('native_refactor keeps the size of a frame that gets Auto Layout, so that i
   ] });
   assert.deepEqual(h.look(), before);
   assert.deepEqual([h.nodes.Inner.layoutSizingHorizontal, h.nodes.Inner.layoutSizingVertical], ['FILL', 'FIXED']);
+});
+
+/** Fails each write in turn, and returns how the page then differs from the page before. */
+async function brokenApplies(layers, plan) {
+  const left = [];
+  for (let at = 1; ; at += 1) {
+    const h = await strictPage(layers);
+    const before = h.fake.serialize();
+    h.fake.failAtWrite = h.fake.calls.writes + at;
+    try { await h.run(plan); return left; } catch (error) {
+      assert.match(error.message, /injected failure/);
+      assert.deepEqual([...error.rollback_conflicts], []);
+      left.push(...differences(h.fake.serialize(), before).map(change => `${error.message} (write ${at}): ${change}`));
+    }
+  }
+}
+
+test('native_refactor puts a frame back as it was when a layout step fails, and reports what it could not put back', async () => {
+  const layers = [['Tags', 0, 0, 300, 120, [['t0', 16, 16, 100, 32], ['t1', 128, 16, 120, 32], ['t2', 16, 64, 90, 32]]], ['Nav', 0, 300, 300, 60, [['Home', 16, 16, 0, 0, 'Home'], ['About', 120, 20, 0, 0, 'About']]]];
+  const plan = { layouts: [
+    { frame: 'Tags', direction: 'HORIZONTAL', wrap: true, padding: [16, 40, 24, 16], gap: 12, counter_axis_spacing: 16, counter_axis_align: 'CENTER', min_width: 200, children: ['t0', 't1', 't2'] },
+    { frame: 'Nav', direction: 'VERTICAL', padding: [16, 0, 0, 16], gap: 75, children: ['About', 'Home'] },
+  ] };
+  assert.deepEqual(await brokenApplies(layers, plan), []);
+
+  const h = await strictPage(layers);
+  h.fake.failFrom = h.fake.calls.writes + 8;
+  await assert.rejects(() => h.run(plan), error => /injected failure/.test(error.message) && error.rollback_conflicts.length > 0 && /injected failure/.test(error.rollback_conflicts[0]));
 });

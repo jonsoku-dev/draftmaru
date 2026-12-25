@@ -439,49 +439,30 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
 
     // Stage 4: Freeform frames -> Auto Layout / GRID
     for (const { conv, frame } of resolvedLayouts) {
-      const prevMode = frame.layoutMode || 'NONE';
-      const prevPad = [frame.paddingTop, frame.paddingRight, frame.paddingBottom, frame.paddingLeft];
-      const prevGap = frame.itemSpacing;
-      const prevScalar = {};
-      for (const f of ['layoutWrap', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'gridColumnCount', 'gridRowCount', 'gridColumnGap', 'gridRowGap']) {
-        if (f in frame && frame[f] !== undefined && typeof frame[f] !== 'symbol') prevScalar[f] = frame[f];
+      const { width, height, layoutSizingHorizontal, layoutSizingVertical } = frame;
+      const scalars = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'gridColumnGap', 'gridRowGap', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight']
+        .filter(f => frame[f] !== undefined).map(f => [f, frame[f]]);
+      const put = (node, f, value) => { if (node[f] !== value) node[f] = value; };
+      // The way back runs from the last of these steps to the first: spacing, no Auto Layout, size, layers.
+      for (const { child, x, y, w, h } of (frame.children || []).map(c => ({ child: c, x: c.x, y: c.y, w: c.width, h: c.height })).reverse()) {
+        undo.push(() => {
+          if (child.width !== w || child.height !== h) child.resize(w, h);
+          child.x = x; child.y = y;
+          frame.appendChild(child);
+        });
       }
-      const prevGridColSizes = Array.isArray(frame.gridColumnSizes) ? frame.gridColumnSizes.map(t => ({ type: t.type, ...(t.type !== 'HUG' && Number.isFinite(t.value) ? { value: t.value } : {}) })) : null;
-      const prevGridRowSizes = Array.isArray(frame.gridRowSizes) ? frame.gridRowSizes.map(t => ({ type: t.type, ...(t.type !== 'HUG' && Number.isFinite(t.value) ? { value: t.value } : {}) })) : null;
-      const prevPos = (frame.children || []).map(c => ({ child: c, x: c.x, y: c.y, width: c.width, height: c.height }));
       undo.push(() => {
-        if (prevMode === 'NONE') {
-          frame.layoutMode = 'NONE';
-          for (const [f, v] of Object.entries(prevScalar)) {
-            if (['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(f)) {
-              try { frame[f] = v; } catch (_) {}
-            }
-          }
-        } else {
-          frame.layoutMode = prevMode;
-          frame.paddingTop = prevPad[0]; frame.paddingRight = prevPad[1];
-          frame.paddingBottom = prevPad[2]; frame.paddingLeft = prevPad[3];
-          if (prevGap !== undefined) frame.itemSpacing = prevGap;
-          for (const [f, v] of Object.entries(prevScalar)) {
-            try { frame[f] = v; } catch (_) {}
-          }
-          if (prevGridColSizes && 'gridColumnSizes' in frame) { try { frame.gridColumnSizes = prevGridColSizes; } catch (_) {} }
-          if (prevGridRowSizes && 'gridRowSizes' in frame) { try { frame.gridRowSizes = prevGridRowSizes; } catch (_) {} }
-        }
-        for (const p of prevPos) {
-          p.child.x = p.x; p.child.y = p.y;
-          if (typeof p.child.resize === 'function' && Number.isFinite(p.width) && Number.isFinite(p.height) && p.width > 0 && p.height > 0) {
-            try { p.child.resize(p.width, p.height); } catch (_) {}
-          }
-          if (typeof frame.appendChild === 'function') frame.appendChild(p.child);
-        }
+        if (frame.width !== width || frame.height !== height) frame.resizeWithoutConstraints(width, height);
+        put(frame, 'layoutSizingHorizontal', layoutSizingHorizontal);
+        put(frame, 'layoutSizingVertical', layoutSizingVertical);
       });
+      undo.push(() => { frame.layoutMode = 'NONE'; });
+      for (const [f, value] of scalars) undo.push(() => put(frame, f, value));
       const pad = conv.padding || [0, 0, 0, 0];
       frame.paddingTop = pad[0] || 0;
       frame.paddingRight = pad[1] || 0;
       frame.paddingBottom = pad[2] || 0;
       frame.paddingLeft = pad[3] || 0;
-      const { width, height, layoutSizingHorizontal, layoutSizingVertical } = frame;
       frame.layoutMode = conv.direction;
       // Auto Layout starts to hug the layers. The frame keeps its size, and only a fixed width can wrap.
       if (typeof frame.resize === 'function') frame.resize(width, height);
@@ -545,8 +526,9 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       native_edit: { plan_sha256: NATIVE_EDIT_SHA256, applied: true, operation: 'apply' },
     };
   } catch (error) {
+    error.rollback_conflicts = [];
     for (const restore of undo.reverse()) {
-      try { await restore(); } catch (_) {}
+      try { await restore(); } catch (conflict) { error.rollback_conflicts.push(String(conflict?.message || conflict)); }
     }
     throw error;
   }
