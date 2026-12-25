@@ -6,37 +6,43 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## 4.3.0 · 2026-12-26
 
-About 400 fixes from a systematic search of the whole repository. Each one was reproduced first, and nearly all have a test. The largest groups are wrong results that looked correct, and work that was lost after an interruption or a full disk.
+About 370 fixes from a systematic search of the whole repository, and about 30 changes that only remove unneeded code. Nearly every error was reproduced before it was fixed. Most were wrong results and misleading messages. Another large group is commands that did not recover after an interruption or a full disk.
 
 - Areas: plugin core · panel · startup check · skills · tools · library · docs · tests
 - Changes:
-  - Web import, layout (`tools/web_design_capture.js`): long pages are no longer cut off after the first screen, scaled boxes keep their drawn size, tables with `border-collapse` have lines of the right width, and right-to-left text and placeholders keep their place. Open dialogs lie on top.
-  - Web import, looks: `oklch()` and other modern colors, text with a gradient, elliptical corners, `<pre>` indentation, custom checkboxes and star ratings arrive as the browser shows them.
-  - Web import, stops: one large shadow, a picture over 3.3 MB, a CSS variable with a dot in its name or an emoji in a label no longer stops the whole import. More effects that cannot be imported are listed.
+  - Web import, layout (`tools/web_design_capture.js`): a page is no longer cut off after the first screen when only its body has `height: 100%` and `overflow-x: hidden`. Text, borders and corners in a scaled box arrive at the size that the page shows. Tables with `border-collapse` have lines of the right width. Right-to-left text and placeholders keep their place. An open modal dialog or popover lies on top.
+  - Web import, looks: CSS color variables get their real color when they are written as hex, by name, or with percent or angle units. Text with a vertical gradient keeps it. `<pre>` keeps its indentation. A star rating that `::before` or `::after` cuts off shows the right number of stars.
+  - Web import, stops: one large shadow, a CSS variable with a dot in its name, an emoji in a label or a picture over 3.3 MB no longer stops the whole import. All pictures and videos of one import together may still have at most 8 MB.
+  - Web import, limits: more things that the import cannot draw are now listed. Examples are elliptical corners, which are drawn round, the tick or knob that `::before` or `::after` draws on a checkbox or switch, unevenly scaled boxes and text with a radial gradient.
   - Web import, repeated: a second import no longer overwrites the color variables of the first one.
-  - Refactor command (`tools/figma_refactor.py`, `figma-bridge/native_refactor.js`): extraction no longer replaces different cards with copies of the first card. Cards keep their badges, opacity, borders and layer order. Auto Layout is refused where it would move layers. Your own bound variables stay bound. A failed run restores sizes, padding and text.
-  - Components (`tools/design_system.py`, `figma-bridge/semantic_components.js`): an import works with several variant axes and token modes. A plan that Figma would refuse is now refused before the import starts, with the reason.
-  - `design_ops.py`: a failed batch takes back all its changes. A misplaced key of a reaction is an error now. Before, the transition was missing without a message.
-  - Drafts and directions: a choice made on a question card counts, "design a cancel button" no longer pauses the work, and English and Japanese requests for a screen get the design review. Week calendars, tabs, member profiles and onboarding no longer drop content.
-  - Lint and offline preview (`tools/design_lint.py`, `tools/design_preview_model.py`): fewer false findings for rotated, Japanese, Chinese and mixed-size text. The preview follows Figma for groups, rescaled icons, corners and styles.
+  - Refactor command (`tools/figma_refactor.py`, `figma-bridge/native_refactor.js`): extraction no longer replaces cards that differ in color, opacity, size, type style or nested text with copies of the first card. It does not compare the place of the layers inside a card, icon shapes, blend modes or borders on one side, so check such cards. A frame gets no Auto Layout when that would move a layer by more than 2 px. Your own variables on corner radii, text fonts and frame sizes stay bound, but a card that becomes an instance takes the bindings of the first card. A failed run restores the size, gaps and padding of frames.
+  - Design import (`tools/figma_bridge_handoff.py`, `figma-bridge/code.js`, `figma-bridge/semantic_tokens.js`): components with several variant axes and tokens with modes can be imported. More mistakes are refused before the import starts, with the reason. Some, such as a missing font, still show only in Figma.
+  - Component families (`tools/design_system.py`, `figma-bridge/semantic_components.js`): plans that Figma always refuses, such as a family with two axes, are refused when you prepare them. A failed update restores text color and size.
+  - `design_ops.py`: a failed batch now also takes back several mode names, shared data keys or motion tracks of one object. A misplaced key of a reaction is an error now. Before, the transition was missing without a message.
+  - Drafts and directions: a choice on a question card counts when the card shows the selection prompt or plainly asks which direction to use. A request such as "design an order cancel screen" no longer pauses the work. Plain English and Japanese requests such as "Design a login screen" get the design review. Week calendars, member profiles and onboarding no longer drop content, and more than five tabs are refused with a message.
+  - Lint (`tools/design_lint.py`): fewer false findings for layers turned by 90, 180 or 270 degrees and for text with several sizes. The quality gate (`tools/design_quality.py`) breaks Korean, Japanese and Chinese lines more like Figma.
+  - Offline preview (`tools/design_preview.py`): it follows Figma more closely for groups, rescaled icons, single corners, and values that are set over a style. A text with a text style still keeps its old size after `rescale`.
   - Review studio: the Figma picture is shown, decisions that are saved at the same time are all kept, and sign-off works after every issue is approved.
-  - Device farm and native app checks (`tools/device_farm.py`, `tools/native_app_verify.py`): a crashed app, a page that did not open, a tap that touched nothing and a misspelled check no longer pass. Real iOS Simulators work without an agent. Light and dark runs of one device no longer mix. Ctrl+C stops the run and restores the device.
-  - Control server and workspace: messages name the wrong argument, the busy port or the full disk. An unknown outcome blocks the next write also when the disk was full. A large change journal no longer blocks the workspace.
-  - Setup and startup: stopping the automatic Codex update no longer removes the plugin. A busy port no longer breaks the workspace, and failed updates leave no copies behind.
-  - Metrics (`tools/metrics/`): excluded sources and file keys stay out of every sink, waiting events survive a change of the settings, and `enabled: false` stays off when another setting is wrong.
+  - Device farm (`tools/device_farm.py`): a run now fails when Chrome cannot open the page, when a tap on a named web element does not reach it, and when a check is misspelled. Light and dark runs of one device no longer mix. Ctrl+C ends the run before the next step and gives the device its theme and text size back. With an agent, it sets the light theme and the normal text size.
+  - Native app checks (`tools/native_app_verify.py`, `tools/device_farm.py`): on Android, a check fails when the app crashed or is not on the screen after it was opened. Without an agent, the device farm can open an app and save screenshots on a real iOS Simulator. Taps, typing and checks of the content still need an agent.
+  - Control server and workspace: most messages of `figma_control.py` name the wrong argument, the busy port or the full disk. An unknown outcome blocks the next write also when the disk was full. A large change journal no longer blocks the workspace.
+  - Setup and startup: stopping the automatic Codex update no longer removes the plugin. Setup refuses a busy `--port` before it changes anything. Copies of failed updates no longer pile up.
+  - Metrics (`tools/metrics/`): sources and metrics that you exclude stay out of every sink. A stricter privacy mode also applies to the values that the server already holds. Waiting events survive a change of the settings, and `enabled: false` stays off when another setting is wrong.
   - Interrupted commands: most commands that write files leave no half-written file or folder, so you can run them again.
-  - Panel: keyboard focus returns after a window of the pet room closes, a pet name shows its real limit while you type, and the documentation search accepts Korean and Japanese typing.
+  - Panel: keyboard focus returns after a window of the pet room closes, and a pet name that is too long shows how it will be saved.
+  - Bundled documentation (`tools/open_docs.py`): the search field accepts Korean and Japanese typing.
   - Example apps: fixes for orders, drafts, returns, sign-in and class sessions.
-  - Coverage (`tools/coverage_check.py`): `tools/check.py` measures the Python and JavaScript lines that the tests run, also inside Chrome. A file may not get more lines without a test.
+  - Coverage (`tools/coverage_check.py`): `tools/check.py` measures which Python and JavaScript lines of the plugin the tests run, also for files that run inside Chrome. It fails when a file gets more than three extra lines without a test. JSX, the example apps and scripts that run only in Figma are not measured.
   - Improvement loop (`docs/improvement-loop.md`, `tools/improvement_loop.py`): how these errors were found. It ends at fixed limits, and Codex and Claude Code can run it again.
   - Not covered: the search ended after five rounds, and the last one still found errors that matter. Seven known findings wait for a decision or another attempt. Among them: some sentences that exclude icons, or that say "not in Figma", are misread, and an answer such as "2번이요" to the campaign form menu selects all forms.
 - If you patched your copy:
   - Refresh the workspace once, because the panel code changed.
-  - Approve again: a visual difference or an overlap is now approved for one screen, and a device farm run for one device or browser.
+  - Approve again: a visual difference is now approved for one screen, an overlap for one pair of elements on one screen, and a device farm run only for the exact devices and browsers in its plan.
   - Correct what is refused now: misspelled checks in a device matrix and misplaced reaction keys in a `design_ops.py` document.
   - `tools/runtime_authority.py` and `tools/panel_authority.py` are gone. No command used them.
-  - Install `requirements-coverage.txt` in the test environment.
+  - `tools/check.py` installs `requirements-coverage.txt` by itself. To run `tools/coverage_check.py` directly, install it in the test environment.
   - For a running Little Hands deployment, run `deploy/grants.sql` again. Without it, one wrong password makes sign-in fail.
+  - The text of this entry was corrected after the release. The `CHANGELOG.md` in the 4.3.0 files claims more than some fixes do.
 
 ## 4.2.1 · 2026-12-26
 
