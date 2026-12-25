@@ -815,7 +815,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
       const key=isPet?'extra':data.accessory?'skin':'background';
       if(key!=='skin'&&shelf[key])setPending({key,data});
       else commit({key,data});
-    }catch{if(n===version.current)setError('invalid');}
+    }catch(e){if(n===version.current)setError(e.tooLarge?'tooLarge':'invalid');}
     finally{if(n===version.current)setReading(false);}
   }
   const load=<button type="button" disabled={reading} onClick={()=>fileRef.current?.click()}>{words('load')}</button>;

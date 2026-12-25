@@ -3,6 +3,9 @@
 const PetPack = (() => {
   const width = 144, height = 156, columns = 8
   const format = 'draftmaru-pet/1'
+  const limit = 8*1024*1024
+  // Callers tell a file that is too large from one that is damaged.
+  const tooLarge = message => Object.assign(Error(message),{tooLarge:true})
   const actions = [
     ['대기', [0,0,1,2,1,0], [1850,1150,65,104,64,720]],
     ['오른쪽', [9,10,11,12,13,14,15,16], [87,76,84,76,80,89,91,76]],
@@ -31,7 +34,8 @@ const PetPack = (() => {
     if (bytes.length < 33 || signature.some((v,i) => v !== bytes[i])) throw Error('PNG 형식을 확인하세요.')
     const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
     const w = header.getUint32(16), h = header.getUint32(20)
-    if (!w || !h || w > 4096 || h > 4096 || w*h > 12000000) throw Error('이미지 크기를 확인하세요.')
+    if (w > 4096 || h > 4096 || w*h > 12000000) throw tooLarge('이미지 크기를 확인하세요.')
+    if (!w || !h) throw Error('이미지 크기를 확인하세요.')
     return [w,h]
   }
   async function decode(bytes) {
@@ -59,8 +63,7 @@ const PetPack = (() => {
   }
   // Only a single named JSON entry is read. Never extract paths or execute pack content.
   async function unpack(file) {
-    const limit=8*1024*1024
-    if(!file || file.size>limit)throw Error('8MB 이하의 펫 파일을 선택하세요.')
+    if(!file || file.size>limit)throw tooLarge('8MB 이하의 펫 파일을 선택하세요.')
     const bytes=new Uint8Array(await file.arrayBuffer())
     const text=new TextDecoder('utf-8',{fatal:true})
     const view=new DataView(bytes.buffer)
@@ -145,7 +148,7 @@ const PetPack = (() => {
   async function artwork(input, accessory=false) {
     const raw=typeof input==='string'
     if(raw && !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(input))throw Error('PNG data')
-    if(!raw && (!input || input.size>8*1024*1024))throw Error('PNG limit')
+    if(!raw && (!input || input.size>limit))throw tooLarge('PNG limit')
     const image=await decode(raw?Uint8Array.from(atob(input.slice(22)),c=>c.charCodeAt(0)):new Uint8Array(await input.arrayBuffer()))
     try{
       const w=accessory?64:400,h=accessory?40:300
@@ -161,7 +164,7 @@ const PetPack = (() => {
     }finally{image.close()}
   }
   async function scene(file) {
-    if(!file || file.size>8*1024*1024)throw Error('Scene limit')
+    if(!file || file.size>limit)throw tooLarge('Scene limit')
     const head=new Uint8Array(await file.slice(0,4).arrayBuffer())
     if(head[0]===137)return {format:'draftmaru-room/1',background:await artwork(file)}
     const record=await unpack(file)

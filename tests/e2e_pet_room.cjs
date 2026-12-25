@@ -325,6 +325,33 @@ test('a closed window gives keyboard focus back to the button that opened it',as
   })
 })
 
+test('a room picture that is too large is refused for its size, and a damaged one for its content',async t=>{
+  await withRoom(t,400,300,async({probe,wait,click})=>{
+    await wait('document.querySelector(".pet-tools button:last-child:not([disabled])")!=null')
+    await click('.pet-tools button:last-child')
+    await wait('document.querySelector(".pet-scenery")!=null')
+    await click('.pet-scenery')
+    await wait('document.querySelector("input[type=file]")!=null')
+    const picture=(width,height,padding)=>`(async()=>{
+      const canvas=Object.assign(document.createElement('canvas'),{width:${width},height:${height}})
+      canvas.getContext('2d').fillRect(0,0,${width},${height})
+      const files=new DataTransfer(), input=document.querySelector('input[type=file]')
+      files.items.add(new File([await new Promise(done=>canvas.toBlob(done)),new Uint8Array(${padding})],'room.png'))
+      input.files=files.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+      return true
+    })()`
+    for(const [message,...size] of [
+      ['파일이 너무 커요.',400,300,8*1024*1024],
+      ['파일을 확인해 주세요.',160,90,0],
+      ['파일이 너무 커요.',4800,3600,0],
+    ]){
+      await probe(picture(...size))
+      await wait('document.querySelector(".pet-note").textContent==='+JSON.stringify(message))
+    }
+  })
+})
+
 test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{
   await withRoom(t,320,300,async({evaluate,probe,wait,click})=>{
     const raf=()=>evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")

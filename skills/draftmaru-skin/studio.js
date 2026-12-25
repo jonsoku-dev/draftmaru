@@ -29,11 +29,11 @@ async function load(id,file){
     }
     pending(false)
     draw()
-  }catch{
+  }catch(e){
     pending(false)
     byId(id).value=''
     byId('save').disabled=true
-    byId('status').textContent='파일 형식, 투명도와 비율을 확인하고 다시 열어 주세요.'
+    byId('status').textContent=e.tooLarge?'파일이 너무 커요. 8MB, 4000×3000 이하로 줄여 주세요.':'파일 형식, 투명도와 비율을 확인하고 다시 열어 주세요.'
   }
 }
 for(const key of ['room','cap','open'])byId(key).onchange=()=>load(key,byId(key).files[0])
