@@ -68,62 +68,6 @@ def _literal(text: str, i: int, regex_allowed: bool) -> tuple[str, str, int]:
     return 'p', '/', i + 1
 
 
-def js_tokens(text: str) -> list[tuple[str, str, int]]:
-    """Tokenize JS/JSX without comments. Strings and regexes never span lines."""
-    tokens: list[tuple[str, str, int]] = []
-    append = tokens.append
-    master_match = _JS_MASTER_RE.match
-    i, n, line = 0, len(text), 1
-
-    def regex_allowed():
-        if not tokens:
-            return True
-        kind, value, _ = tokens[-1]
-        if kind == 'p':
-            return value not in (')', ']', '}')
-        return kind == 'id' and value in _JS_REGEX_PREV_WORDS
-
-    while i < n:
-        match = master_match(text, i)
-        if match is not None:
-            group = match.lastgroup
-            if group == 'ws' or group == 'lcom':
-                i = match.end()
-                continue
-            if group == 'nl':
-                end = match.end()
-                line += end - i
-                i = end
-                continue
-            if group == 'id':
-                append(('id', match.group(), line))
-                i = match.end()
-                continue
-            if group == 'op':
-                append(('p', match.group(), line))
-                i = match.end()
-                continue
-            if group == 'dq' or group == 'sq':
-                end = match.end()
-                append(('str', text[i + 1:end - 1], line))
-                i = end
-                continue
-            if group == 'num':
-                append(('num', match.group(), line))
-                i = match.end()
-                continue
-            # group == 'bcom'
-            end = match.end()
-            line += text.count('\n', i, end)
-            i = end
-            continue
-        kind, value, end = _literal(text, i, regex_allowed())
-        append((kind, value, line))
-        line += text.count('\n', i, end)
-        i = end
-    return tokens
-
-
 def _js_number(raw: str) -> float | None:
     if raw[:2].lower() in ('0x', '0b', '0o') or raw.endswith('n'):
         return None

@@ -41,12 +41,12 @@ _NET_CALLS = frozenset({'HTTPConnection', 'HTTPSConnection', 'urlopen', 'create_
 if __package__:
     from .ssot_js_lexer import (
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
-        _last_js_code_token, js_tokens,
+        _last_js_code_token,
     )
 else:
     from ssot_js_lexer import (
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
-        _last_js_code_token, js_tokens,
+        _last_js_code_token,
     )
 
 _JS_COMPARE = frozenset({'<', '>', '<=', '>=', '==', '!=', '===', '!=='})
