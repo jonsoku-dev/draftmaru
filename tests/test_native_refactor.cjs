@@ -107,9 +107,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
     getNodeByIdAsync: async id => nodesById.get(id) || null,
     createFrame: () => makeNode({ id: `f:${++seq}`, type: 'FRAME', layoutMode: 'NONE' }),
     createComponentFromNode: comp => Object.assign(comp, { type: 'COMPONENT', createInstance() {
-      const inst = makeNode({ id: `i:${++seq}`, type: 'INSTANCE', x: 0, y: 0 });
-      for (const ch of comp.children) inst.appendChild(ch.clone());
-      return inst;
+      return Object.assign(comp.clone(), { type: 'INSTANCE', x: 0, y: 0 });
     } }),
     combineAsVariants(comps, parent) {
       const set = makeNode({ id: `cs:${++seq}`, type: 'COMPONENT_SET' });
@@ -145,7 +143,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
   };
 
   const ctx = {
-    Map, Set, Array, Object, Math, JSON, Error,
+    Map, Set, Array, Object, Math, JSON, Error, setTimeout, clearTimeout,
     NATIVE_EDIT_SHA256: 'b'.repeat(64),
     nativeEditScope() {},
     readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ schema: 'draftmaru-graph-native-discovery-v1', fileKey: 'file123', page_id: '0:1', nodes: [], variables: [] }),
@@ -239,6 +237,9 @@ test('native_refactor loads mixed/object fonts, applies sparse {index, character
   });
   h.card1.appendChild(tKeep);
   h.card1.appendChild(tBadge);
+  h.card2.children = [];
+  h.card1.children.forEach(text => h.card2.appendChild(text.clone()));
+  h.card2.children[1].characters = 'Badge B';
 
   const plan = {
     schema: 'draftmaru-native-edit-plan-v1',
@@ -309,6 +310,10 @@ test('native_refactor copies frame properties to mainComp, loads multi-font getR
     boundHistory.push(variable);
     return { ...paint, boundVariables: variable ? { [field]: { type: 'VARIABLE_ALIAS', id: variable.id } } : {} };
   };
+
+  const { fills, strokes, strokeWeight, cornerRadius, effects, clipsContent } = h.card1;
+  Object.assign(h.card2, { fills, strokes, strokeWeight, cornerRadius, effects, clipsContent, children: [] });
+  h.card2.appendChild(Object.assign(h.card1.children[0].clone(), { characters: 'Updated Multi' }));
 
   // Apply wrapped horizontal auto-layout + senior sizing props + inferred scopes/codeSyntax
   const planOk = makePlan();
@@ -409,8 +414,9 @@ async function strictPage(layers) {
   };
   layers.forEach(layer => add(page, layer));
   const look = (node = page) => (node.children || []).filter(child => child.visible).map(child => [child.name, child.x, child.y, child.width, child.height, ...(child.type === 'TEXT' ? [child.characters] : look(child))]);
-  const run = ({ variables = [], extractions = [], layouts = [] }) => {
+  const run = ({ variables = [], extractions = [], layouts = [], ...styles }) => {
     const plan = makePlan();
+    Object.assign(plan.refactor, styles);
     plan.page_id = page.id;
     plan.refactor.variable_promotions = variables.map(({ frame, field, before }) => ({ token_name: 'space/token', type: 'FLOAT', value: before, bindings: [{ node_id: nodes[frame].id, field, before }] }));
     plan.refactor.component_extractions = extractions.map(({ template, targets, ...rest }) => ({
@@ -514,6 +520,122 @@ test('native_refactor keeps the size of a frame that gets Auto Layout, so that i
 });
 
 /** Fails each write in turn, and returns how the page then differs from the page before. */
+test('native_refactor leaves a card alone when an instance would look different, and leaves no unused component', async () => {
+  const cards = [0, 1, 2, 3].map(at => [`Card ${at}`, at * 220, 0, 200, 120, [[`Box ${at}`, 12, 12, 24, 24], [`Title ${at}`, 12, 60, 0, 0, 'Title']]]);
+  const plain = value => JSON.parse(JSON.stringify(value)), layers = [['List', 0, 0, 900, 200, cards]], plan = names => ({ extractions: [{ template: 'Card 0', targets: names.map(name => ({ name })) }] });
+  // Someone changes a card after the plan, in a way that an earlier plan did not compare.
+  const changes = {
+    'place of "Box 2"': box => { box.x += 9; }, 'cornerRadius of "Box 2"': box => { box.topLeftRadius = 5; }, 'blendMode of "Box 2"': box => { box.blendMode = 'MULTIPLY'; }, 'strokeWeight of "Box 2"': box => { box.strokeBottomWeight = 4; },
+    'boundVariables of "Box 2"': (box, { variables }) => box.setBoundVariable('topLeftRadius', variables.createVariable('corner', variables.createVariableCollection('Own'), 'FLOAT')),
+    'reactions of "Box 2"': box => box.setReactionsAsync([{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const h = await strictPage(layers);
+    await change(h.nodes['Box 2'], h.figma);
+    const before = h.nodes['Card 2'].children.map(node => [node.id, node.x, node.width]);
+    const { refactor } = plain(await h.run(plan(['Card 1', 'Card 2', 'Card 3'])));
+    assert.deepEqual(refactor.instances.map(row => row.source_target), [h.nodes['Card 1'].id, h.nodes['Card 3'].id]);
+    assert.equal(refactor.kept_cards.length, 1);
+    assert.equal(refactor.kept_cards[0].node_id, h.nodes['Card 2'].id);
+    assert.match(refactor.kept_cards[0].reason, new RegExp(`An instance would change the ${what}`));
+    assert.deepEqual([h.nodes['Card 2'].visible, h.nodes['Card 2'].children.map(node => [node.id, node.x, node.width])], [true, before]);
+    assert.deepEqual(h.nodes.List.children.filter(node => node.visible).map(node => [node.type, node.name]), [['FRAME', 'Card 0'], ['INSTANCE', 'Card 1'], ['FRAME', 'Card 2'], ['INSTANCE', 'Card 3']]);
+  }
+
+  // The values agree, but the picture does not.
+  const h = await strictPage(layers), before = h.fake.serialize();
+  h.fake.picture = node => node.type === 'INSTANCE' ? 1 : 0;
+  const { refactor } = plain(await h.run(plan(['Card 1', 'Card 2'])));
+  assert.deepEqual([refactor.instances, refactor.kept_cards.map(row => row.reason)], [[], Array(2).fill('The picture of the instance differs from the card.')]);
+  assert.deepEqual(differences(h.fake.serialize(), before), []);
+
+  // A section of the user with the same name stays, also when it is empty.
+  const own = await strictPage([...layers, ['Refactored Components', -500, 0, 100, 100, []]]);
+  own.fake.picture = h.fake.picture;
+  await own.run(plan(['Card 1']));
+  assert.equal(own.nodes['Refactored Components'].removed, false);
+
+  // Without a picture the values decide, and the receipt does not claim a comparison.
+  const blind = await strictPage(layers);
+  const drawn = plain(await blind.run(plan(['Card 1'])));
+  blind.fake.breakExport = true;
+  const undrawn = plain(await blind.run(plan(['Card 2'])));
+  assert.deepEqual([drawn, undrawn].map(({ refactor }) => Object.keys(refactor.pictures)), [[blind.nodes['Card 1'].id], []]);
+
+  // A prototype starts at a frame of the page by its id.
+  const flow = await strictPage(layers);
+  flow.page.flowStartingPoints = [{ nodeId: flow.nodes['Card 1'].id, name: 'Start' }];
+  const started = plain(await flow.run(plan(['Card 1', 'Card 2']))).refactor;
+  assert.deepEqual([started.kept_cards, started.instances.length], [[{ node_id: flow.nodes['Card 1'].id, reason: 'A prototype flow starts at this card.' }], 1]);
+});
+
+test('native_refactor takes the last pictures after the last step, so a later change shows in them', async () => {
+  const cards = [0, 1, 2, 3].map(at => [`Card ${at}`, at * 220, 0, 200, 120, [[`Box ${at}`, 12, 12, 24, 24], [`Dot ${at}`, 12, 48, 24, 24]]]), layers = [['List', 0, 0, 900, 200, cards]];
+  const plan = { extractions: [{ template: 'Card 0', targets: ['Card 1', 'Card 2'].map(name => ({ name })) }], layouts: [{ frame: 'List', direction: 'HORIZONTAL', padding: [0, 40, 0, 0], gap: 20, children: ['Card 0', 'Card 1', 'Card 2', 'Card 3'] }] };
+  const h = await strictPage(layers);
+  h.fake.picture = node => node.id !== h.nodes['Card 2'].id && node.type === 'INSTANCE' && h.nodes.List.layoutMode === 'HORIZONTAL' ? 7 : 0;
+  const { refactor } = await h.run(plan), pairs = Object.values(refactor.pictures);
+  assert.deepEqual([refactor.instances.length, refactor.kept_cards.length, pairs.length, pairs.every(([before, after]) => before !== after)], [2, 0, 2, true]);
+  // Half a pixel draws other edges and says nothing about the card.
+  const half = await strictPage(layers);
+  half.nodes['Card 1'].x += 0.5;
+  assert.deepEqual(Object.keys((await half.run(plan)).refactor.pictures), [half.nodes['Card 2'].id]);
+});
+
+test('native_refactor keeps the fixed layers of a scrolling screen fixed', async () => {
+  const layers = [0, 1, 2].map(at => [`Screen ${at}`, at * 500, 0, 400, 800, [[`Content ${at}`, 0, 0, 400, 700], [`Tab bar ${at}`, 0, 740, 400, 60, [[`Home ${at}`, 10, 10, 40, 40]]], [`Button ${at}`, 340, 600, 48, 48, [[`Plus ${at}`, 12, 12, 24, 24]]]]]);
+  const prepare = ({ nodes }) => [0, 1, 2].forEach(at => Object.assign(nodes[`Screen ${at}`], { overflowDirection: 'VERTICAL', numberOfFixedChildren: 2 }));
+  const plan = { extractions: ['Tab bar', 'Button'].map(name => ({ template: `${name} 0`, targets: [1, 2].map(at => ({ name: `${name} ${at}` })) })) };
+  const h = await strictPage(layers);
+  prepare(h);
+  assert.equal((await h.run(plan)).refactor.instances.length, 4);
+  for (const at of [0, 1, 2]) {
+    const screen = h.nodes[`Screen ${at}`];
+    assert.deepEqual(screen.children.slice(-screen.numberOfFixedChildren).map(node => [node.name, node.visible]), [[`Tab bar ${at}`, true], [`Button ${at}`, true]]);
+  }
+  assert.deepEqual(await brokenApplies(layers, plan, prepare), []);
+  const before = h.fake.serialize();
+  await assert.rejects(() => h.run({ layouts: [{ frame: 'Screen 0', direction: 'VERTICAL', padding: [0, 0, 0, 0], gap: 0, children: ['Content 0', 'Tab bar 0'] }] }), /Nothing was changed\. Auto Layout would change which layers of "Screen 0"/);
+  assert.deepEqual(differences(h.fake.serialize(), before), []);
+});
+
+test('native_refactor gives no style to a layer that someone changed after the plan', async () => {
+  const shadow = { type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.25 }, offset: { x: 0, y: 4 }, radius: 4, spread: 0, visible: true, blendMode: 'NORMAL' }, grid = { pattern: 'GRID', sectionSize: 8 };
+  const plan = nodes => ({
+    text_style_promotions: [{ style_name: 'Refactored/Type/Inter_12_1', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12, lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 }, node_ids: [nodes.Text.id] }],
+    effect_style_promotions: [{ style_name: 'Refactored/Effect/DROP_SHADOW_1', effects: [shadow], node_ids: [nodes.Frame.id] }],
+    grid_style_promotions: [{ style_name: 'Refactored/Grid/GRID_1', layoutGrids: [grid], node_ids: [nodes.Frame.id] }],
+  });
+  for (const [name, change] of [
+    ['', () => {}], ['Text', ({ Text }) => { Text.paragraphIndent = 24; }], ['Text', ({ Text }) => { Text.setRangeFontSize(0, 1, 14); }], ['Text', ({ Text }) => { Text.textWrapStyle = 'BALANCE'; }], ['Text', ({ Text }) => { Text.leadingTrim = 'CAP_HEIGHT'; }],
+    ['Frame', ({ Frame }) => { Frame.effects = [{ ...shadow, radius: 9 }]; }], ['Frame', ({ Frame }) => { Frame.layoutGrids = [grid, { pattern: 'GRID', sectionSize: 40 }]; }],
+  ]) {
+    const h = await strictPage([['Frame', 0, 0, 300, 200, [['Text', 10, 10, 0, 0, 'Some words']]]]);
+    Object.assign(h.nodes.Frame, { effects: [shadow], layoutGrids: [grid] });
+    change(h.nodes);
+    const before = h.fake.serialize();
+    if (!name) {
+      await h.run(plan(h.nodes));
+      assert.ok(h.nodes.Text.textStyleId && h.nodes.Frame.effectStyleId && h.nodes.Frame.gridStyleId);
+      continue;
+    }
+    await assert.rejects(() => h.run(plan(h.nodes)), new RegExp(`Nothing was changed\\. The new style would change "${name}"`));
+    assert.deepEqual(differences(h.fake.serialize(), before), []);
+  }
+});
+
+test('native_refactor does not take over the settings that a frame kept from an earlier Auto Layout', async () => {
+  const layers = [['Card', 0, 0, 200, 100, [['a', 10, 10, 40, 20], ['b', 10, 42, 60, 20]]]];
+  const h = await strictPage(layers), { variables } = h.figma, space = variables.createVariable('gap', variables.createVariableCollection('Own'), 'FLOAT');
+  space.setValueForMode(Object.keys(space.valuesByMode)[0], 12);
+  h.nodes.Card.setBoundVariable('itemSpacing', space);
+  Object.assign(h.nodes.Card, { counterAxisAlignItems: 'CENTER', primaryAxisAlignItems: 'MAX' });
+  await h.run({ layouts: [{ frame: 'Card', direction: 'VERTICAL', padding: [10, 0, 0, 10], gap: 12, children: ['a', 'b'] }] });
+  assert.deepEqual(h.look()[0].slice(5), [['a', 10, 10, 40, 20], ['b', 10, 42, 60, 20]]);
+  // The variable already has the measured gap.
+  assert.equal(h.nodes.Card.boundVariables.itemSpacing?.id, space.id);
+});
+
 async function brokenApplies(layers, plan, prepare = () => {}) {
   const left = [];
   for (let at = 1; ; at += 1) {

@@ -671,7 +671,8 @@ def discovery_bundle(file_key, page_id, include_page_ids, out, plugin_id=None, a
         source += '\n' + (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'native_api_probe.js').read_text(encoding='utf-8')
     else:
         from specification_contract import spec_label_prelude
-        source = spec_label_prelude() + (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'native_semantic_read.js').read_text()
+        bridge = Path(__file__).resolve().parents[1] / 'figma-bridge'
+        source = spec_label_prelude() + (bridge / 'native_layer_look.js').read_text() + '\n' + (bridge / 'native_semantic_read.js').read_text()
         source += '\nconst GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\n'
         source += '\nconst DISCOVERY_SCOPE = ' + json.dumps({'file_key': file_key, 'page_id': page_id, 'allowed_page_ids': pages}) + ';\n'
     if probe_config:
@@ -723,6 +724,7 @@ async function discoverGraphNative(figma, scope) {
         if (typeof familyBinding === 'symbol') throw Error('Mixed native font-family binding: ' + node.id);
         row.boundVariables = {...row.boundVariables, fontFamily: familyBinding || undefined};
       }
+      if (node !== page) row.look = nativeLayerLook(node, row);
     }
     result.nodes.push(...actual.nodes);
     mergeNativeRasterImages(result.rasterImages, actual.rasterImages);

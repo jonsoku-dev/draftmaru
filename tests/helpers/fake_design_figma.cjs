@@ -187,6 +187,7 @@ function createFakeFigma(options = {}) {
         if (GROUPS.includes(node.type)) { kids(node).forEach(stretch); return; }
         const local = multiply(back, node.m);
         node.m = multiply(now.m, [[local[0][0], local[0][1], local[0][2] * sx], [local[1][0], local[1][1], local[1][2] * sy]]);
+        if (node.type === 'TEXT') node.f.textAutoResize = 'NONE';
         size(node, node.w * sx, node.h * sy);
       };
       kids(rec).forEach(stretch);
@@ -622,7 +623,7 @@ function createFakeFigma(options = {}) {
     if (value === 'FILL' && !inside) fail(where, 'FILL can only be set on children of auto-layout frames');
     if (value === 'HUG' && !(rec.type === 'TEXT' ? flows(parentRec) : flows(rec))) fail(where, 'HUG can only be set on auto-layout frames and text children of auto-layout frames');
     if (inside) {
-      if (parentRec.f.layoutMode === 'GRID') { rec.fill = {...rec.fill, [axis]: value === 'FILL'}; if (!rec.fill.H && !rec.fill.V) delete rec.fill; }
+      if (parentRec.f.layoutMode === 'GRID') { rec.fill = {...rec.fill, [axis]: value === 'FILL'}; if (value !== 'FILL') delete rec.fill[axis]; if (!Object.keys(rec.fill).length) delete rec.fill; }
       else if (main(parentRec) === axis) rec.f.layoutGrow = value === 'FILL' ? 1 : 0;
       else if (value === 'FILL') rec.f.layoutAlign = 'STRETCH';
       else if (rec.f.layoutAlign === 'STRETCH') rec.f.layoutAlign = 'INHERIT';
@@ -740,7 +741,7 @@ function createFakeFigma(options = {}) {
   }
   function instantiate(component) {
     const rec = make('INSTANCE', component.name), keep = ['key', 'defs'];
-    Object.assign(rec, {f: {...rec.f, ...clone(component.f)}, w: component.w, h: component.h, data: clone(component.data), values: {}, scale: 1});
+    Object.assign(rec, {f: {...rec.f, ...clone(component.f)}, w: component.w, h: component.h, data: clone(component.data), bound: clone(component.bound), modes: clone(component.modes), values: {}, scale: 1});
     for (const name of ['description', 'descriptionMarkdown', 'documentationLinks', 'componentPropertyReferences', ...keep]) if (!has('INSTANCE', name)) delete rec.f[name];
     rec.f.componentPropertyReferences = null; rec.f.reactions = [];
     fill(rec, component);
@@ -1120,6 +1121,11 @@ function createFakeFigma(options = {}) {
         return rows.map(row => ({characters: rec.chars.slice(row.start, row.end), start: row.start, end: row.end, ...row.values}));
       },
       getRangeAllFontNames(start, end) { checkRange(rec, start, end, 'getRangeAllFontNames'); return [...new Map(rec.cs.slice(start, end).map(style => [fontKey(style.fontName), clone(style.fontName)])).values()]; },
+      getRangeBoundVariable(start, end, field) {
+        checkRange(rec, start, end, 'getRangeBoundVariable');
+        const found = rec.cs.slice(start, end).map(style => style.boundVariables[field] || null);
+        return found.every(item => same(item, found[0])) ? clone(found[0]) : mixed;
+      },
       insertCharacters(start, text, side = 'BEFORE') {
         write('insertCharacters'); needText(rec, 'insertCharacters');
         if (start < 0 || start > rec.chars.length) fail('insertCharacters', 'position out of range');
@@ -1262,6 +1268,8 @@ function createFakeFigma(options = {}) {
     const scale = settings.constraint ? settings.constraint.value : 1, bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
     bytes.set(settings.format === 'JPG' ? [0xff, 0xd8, 0xff] : settings.format === 'PDF' ? [0x25, 0x50, 0x44, 0x46] : [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
     if (!settings.format || settings.format === 'PNG') { view.setUint32(16, Math.round(box(rec).w * scale)); view.setUint32(20, Math.round(box(rec).h * scale)); }
+    // The fake draws nothing. A test can say what the picture of a layer shows.
+    if (fake.picture) bytes[40] = fake.picture(handle(rec.id));
     return bytes;
   }
 

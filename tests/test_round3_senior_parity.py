@@ -22,6 +22,7 @@ import native_edit
 import schema_ids
 import web_design
 
+from refactor_page import instance_rows
 from test_draft_foundation_audit import modeled_fixture
 from test_figma_refactor import converted
 
@@ -226,6 +227,8 @@ class Round3SeniorParityTests(unittest.TestCase):
             nodes.append({'id': cid, 'parentId': '2:0', 'type': 'FRAME', 'name': 'Card', 'layoutMode': 'NONE', 'x': 520, 'y': 20 + i * 110, 'width': 240, 'height': 90, 'boundVariables': {}})
             nodes.append({'id': f'2:{20 + i}', 'parentId': cid, 'type': 'TEXT', 'name': 'Label', 'x': 532, 'y': 30 + i * 110, 'width': 120, 'height': 20, 'characters': f'Card {i + 1}', 'fontName': fn, 'fontSize': 20})
             nodes.append({'id': f'2:{30 + i}', 'parentId': cid, 'type': 'RECTANGLE', 'name': 'Dot', 'x': 700, 'y': 30 + i * 110, 'width': 12, 'height': 12, 'visible': (i == 0)})
+        for node in nodes:
+            node['look'] = {'runs': [{'fontName': fn, 'fontSize': 20}]} if node['type'] == 'TEXT' else {}
         rb = {'schema': 'draftmaru-native-fast-read-v2', 'fileKey': 'File123', 'pageId': '0:1', 'nodes': nodes, 'variables': []}
         diag = figma_refactor.diagnose(rb, min_repeat=3)
         self.assertEqual(len(diag['text_style_promotions']), 1)
@@ -258,12 +261,8 @@ class Round3SeniorParityTests(unittest.TestCase):
                     next(n for n in post['nodes'] if n['id'] == nid)['gridStyleId'] = 'gs:1'
             for idx, tgt in enumerate(pdoc['refactor']['component_extractions'][0]['instance_targets'], start=1):
                 pvals = tgt.get('property_values') or {}
-                post['nodes'].append({
-                    'id': f'9:{idx}',
-                    'type': 'INSTANCE',
-                    'refactorTargetKey': tgt['node_id'],
-                    'componentProperties': {f'{k}#{idx}:0': {'type': 'BOOLEAN' if isinstance(v, bool) else 'TEXT', 'value': v} for k, v in pvals.items()},
-                })
+                post['nodes'] += instance_rows(post['nodes'], tgt['node_id'], f'9:{idx}', refactorTargetKey=tgt['node_id'],
+                    componentProperties={f'{k}#{idx}:0': {'type': 'BOOLEAN' if isinstance(v, bool) else 'TEXT', 'value': v} for k, v in pvals.items()})
             for conv in pdoc['refactor']['auto_layout_conversions']:
                 converted(next(n for n in post['nodes'] if n['id'] == conv['frame_id']), conv)
             ver = figma_refactor.verify(pdoc, post)

@@ -173,6 +173,7 @@ async function nativeEditDiscovery(figma,plan) {
       }
     }
     if(node.type==='TEXT'&&node.characters.length){const families=[...new Set(node.getRangeAllFontNames(0,node.characters.length).map(font=>font.family))];if(families.length===1)row.nativeFontFamily=families[0];const bound=node.getRangeBoundVariable(0,node.characters.length,'fontFamily');if(typeof bound==='symbol')throw Error('Mixed native family binding');row.boundVariables={...row.boundVariables,fontFamily:bound||undefined};}
+    if(node!==page)row.look=nativeLayerLook(node,row);
   }
   if(typeof figma.variables?.getVariableByIdAsync==='function'){
     for(const variable of result.variables||[]){

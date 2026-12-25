@@ -18,6 +18,7 @@ if str(TOOLS) not in sys.path:
 
 import color_values
 import figma_refactor_layout
+import figma_refactor_look
 import graph_document
 import local_endpoint
 import native_schema
@@ -67,6 +68,13 @@ def _inside_instance(node, by_id):
             return True
         cur = parent
     return False
+
+
+def _inside_a_replaced_card(node, by_id, swapped_node_ids):
+    """The run hides such a card, and verify may need it as it was."""
+    while node and node['id'] not in swapped_node_ids:
+        node = by_id.get(node.get('parentId'))
+    return bool(node)
 
 
 def _infer_color_role(nodes_for_color, field, idx):
@@ -188,13 +196,15 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
     return variable_promotions[:cap_vars]
 
 
+_STYLED = ('fontName', 'fontSize', 'lineHeight', 'letterSpacing')
+
+
 def _fits_a_plain_text_style(node):
-    """The new style sets font, size, line height and letter spacing, and Figma resets the rest on the layer and cuts off its variables."""
-    mixed = node.get('unavailable_fields') or {}
-    if any((node.get('boundVariables') or {}).get(field) for field in ('fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent')):
-        return False
-    return (node.get('textCase', 'ORIGINAL') == 'ORIGINAL' and node.get('textDecoration', 'NONE') == 'NONE' and not node.get('paragraphSpacing')
-            and not any(field in mixed for field in ('lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration')))
+    """The new style sets these four values, and Figma resets every other text setting on the layer and cuts off its variables."""
+    look, runs = node['look'], node['look'].get('runs')
+    return bool(runs) and not {'leadingTrim', 'hangingList', 'hangingPunctuation'} & set(look) and all(
+        set(run) <= {*_STYLED, 'fills', 'fillStyleId', 'boundVariables', 'end'} and set(run.get('boundVariables') or {}) <= {'fills'}
+        and all(run.get(field) == runs[0].get(field) for field in _STYLED) for run in runs)
 
 
 def _fits_a_grid_style(grids):
@@ -213,18 +223,18 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     for n in nodes:
         if n.get('type') in ('DOCUMENT', 'PAGE', 'COMPONENT_SET') or n.get('visible') is False or _inside_instance(n, by_id):
             continue
-        if n.get('type') == 'TEXT' and not n.get('textStyleId') and _fits_a_plain_text_style(n):
+        if n.get('type') == 'TEXT' and 'look' in n and not n.get('textStyleId') and _fits_a_plain_text_style(n):
             fn = n.get('fontName')
             fs = n.get('fontSize')
             if isinstance(fn, dict) and isinstance(fn.get('family'), str) and fn['family'] and isinstance(fn.get('style'), str) and fn['style'] and _finite(fs) and fs > 0:
                 lh = n.get('lineHeight') if isinstance(n.get('lineHeight'), dict) else None
                 ls = n.get('letterSpacing') if isinstance(n.get('letterSpacing'), dict) else None
                 sig = (
-                    fn['family'], fn['style'], round(float(fs), 2),
+                    json.dumps(fn, sort_keys=True), round(float(fs), 3),
                     json.dumps(lh, sort_keys=True, separators=(',', ':')) if lh else '',
                     json.dumps(ls, sort_keys=True, separators=(',', ':')) if ls else '',
                 )
-                text_style_buckets.setdefault(sig, {'fontName': {'family': fn['family'], 'style': fn['style']}, 'fontSize': round(float(fs), 2), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
+                text_style_buckets.setdefault(sig, {'fontName': fn, 'fontSize': round(float(fs), 3), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
         if not n.get('effectStyleId'):
             effects = native_schema.literal_effects_for_style(n.get('effects'))
             if effects and any(e.get('visible', True) is not False for e in effects):
@@ -257,24 +267,11 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     )
 
 
-# An instance can only change the text and the visibility of a direct child. All else must be the same.
-_LOOK_FIELDS = (
-    *_NUMERIC_LAYOUT_FIELDS, 'type', 'fills', 'strokes', 'strokeWeight', 'effects', 'opacity', 'clipsContent', 'explicitVariableModes', 'mainComponentId',
-    'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'layoutMode', 'layoutWrap', 'primaryAxisAlignItems', 'counterAxisAlignItems',
-    'fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration', 'textAlignHorizontal', 'textAlignVertical',
-)
-
-
-def _look(node, children_map, depth=0):
-    fields = _LOOK_FIELDS if depth < 2 else (*_LOOK_FIELDS, 'characters', 'visible', 'textSegments')
-    size = [round(side / 8) for side in (_node_box(node) or (0, 0, 0, 0))[2:]] if depth else None
-    return [size, [node.get(field) for field in fields], [_look(child, children_map, depth + 1) for child in children_map.get(node['id'], [])]]
-
-
 def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_comps):
     pattern_buckets = {}
+    linked = figma_refactor_look.link_targets(nodes, by_id)
     for n in nodes:
-        if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or _inside_instance(n, by_id):
+        if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or n['id'] in linked or _inside_instance(n, by_id):
             continue
         parent = by_id.get(n.get('parentId'))
         if parent and parent.get('type') in ('COMPONENT', 'COMPONENT_SET'):
@@ -284,7 +281,7 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
         box = _node_box(n)
         if not box or box[2] <= 0 or box[3] <= 0:
             continue
-        sig = (n.get('type'), n.get('layoutMode', 'NONE'), int(round(box[2] / 4.0) * 4), int(round(box[3] / 4.0) * 4), len(children_map[n['id']]), json.dumps(_look(n, children_map), sort_keys=True))
+        sig = (n.get('type'), n.get('layoutMode', 'NONE'), len(children_map[n['id']]), json.dumps(figma_refactor_look.look(n, children_map), sort_keys=True))
         pattern_buckets.setdefault(sig, []).append((box[1], box[0], n))
 
     component_extractions = []
@@ -294,6 +291,8 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
             continue
         rows.sort(key=lambda r: (r[0], r[1], r[2]['id']))
         template = rows[0][2]
+        if any('look' not in member for _y, _x, member in rows):
+            continue
         t_children = children_map.get(template['id'], [])
         template_texts = [c.get('characters', '') for c in t_children if c.get('type') == 'TEXT']
         candidate_members = [m for _y, _x, m in rows[1:] if m['id'] not in swapped_node_ids]
@@ -371,10 +370,21 @@ def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layo
             break
         if n.get('type') != 'FRAME' or n.get('layoutMode', 'NONE') != 'NONE' or n.get('visible') is False:
             continue
-        if n['id'] in swapped_node_ids or _inside_instance(n, by_id):
+        if _inside_instance(n, by_id) or _inside_a_replaced_card(n, by_id, swapped_node_ids):
             continue
         ch = [c for c in children_map.get(n['id'], []) if c.get('visible') is not False]
         if len(ch) < 2 or len(ch) > 32:
+            continue
+        if (n.get('look') or {}).get('numberOfFixedChildren'):
+            # Auto Layout sorts the layers, and Figma counts the fixed ones from the top.
+            skipped_reasons.append({'frame_id': n['id'], 'reason': 'contains-fixed-layers'})
+            continue
+        group = by_id.get(n.get('parentId')) or {}
+        while group.get('type') == 'GROUP' and 'FILL' not in (group.get('layoutSizingHorizontal'), group.get('layoutSizingVertical')):
+            group = by_id.get(group.get('parentId')) or {}
+        if group.get('type') == 'GROUP':
+            # A new Auto Layout hugs its layers for a moment. The group gets smaller, and Figma stretches the other layers in it to fill the place again.
+            skipped_reasons.append({'frame_id': n['id'], 'reason': 'inside-a-group-that-fills'})
             continue
         if any(c.get('isMask') for c in ch):
             skipped_reasons.append({'frame_id': n['id'], 'reason': 'contains-mask'})
@@ -485,6 +495,10 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
     auto_layout_conversions, skipped_reasons = _diagnose_auto_layout(
         nodes, by_id, children_map, swapped_node_ids, cap_layouts
     )
+    # A reading of an earlier version does not say enough about a layer for a component or a text style.
+    old = next((n for n in nodes if n.get('type') not in ('DOCUMENT', 'PAGE') and 'look' not in n), None)
+    if old:
+        skipped_reasons.insert(0, {'frame_id': old['id'], 'reason': 'old-reading-read-the-page-again'})
 
     return {
         'schema': schema_ids.ID['nativeRefactorPlan'],
@@ -695,16 +709,6 @@ def verify(plan_doc, post_readback, apply_result=None):
                 checks.append({'kind': 'variable-binding', 'node_id': b['node_id'], 'field': field, 'variable_id': vid, 'status': 'match'})
 
     instances_by_target = {}
-    for n in merged_nodes:
-        if not isinstance(n, dict) or n.get('type') != 'INSTANCE':
-            continue
-        tk = (
-            n.get('refactorTargetKey')
-            or (n.get('declared_metadata') or {}).get('refactorTargetKey')
-            or (n.get('pluginData') or {}).get('refactorTargetKey')
-        )
-        if tk:
-            instances_by_target[tk] = n
     for receipt_src in (apply_result, post_readback):
         if not isinstance(receipt_src, dict):
             continue
@@ -715,10 +719,33 @@ def verify(plan_doc, post_readback, apply_result=None):
             inst_id = item.get('instance_id')
             if isinstance(src_tgt, str) and isinstance(inst_id, str) and inst_id in by_id and src_tgt not in instances_by_target:
                 instances_by_target[src_tgt] = by_id[inst_id]
+    named = set(instances_by_target)
+    for n in merged_nodes:
+        if not isinstance(n, dict) or n.get('type') != 'INSTANCE':
+            continue
+        tk = (
+            n.get('refactorTargetKey')
+            or (n.get('declared_metadata') or {}).get('refactorTargetKey')
+            or (n.get('pluginData') or {}).get('refactorTargetKey')
+        )
+        if tk and tk not in named:
+            instances_by_target[tk] = n
+    receipts = [doc['refactor'] for doc in (apply_result, post_readback) if isinstance(doc, dict) and isinstance(doc.get('refactor'), dict)]
+    kept_cards = next((receipt['kept_cards'] for receipt in receipts if receipt.get('kept_cards')), [])
+    kept = {card['node_id'] for card in kept_cards}
+    planned_targets = {tgt['node_id'] for ext in ref['component_extractions'] for tgt in ext['instance_targets']}
+    errors.extend(figma_refactor_look.card_errors(ref, post_readback, {target: inst for target, inst in instances_by_target.items() if target in planned_targets}))
+    pictures = (receipts[0].get('pictures') if receipts else None) or {}
+    errors.extend(f'card-picture-changed: {target}' for target, (before, after) in pictures.items() if before != after)
+    # The picture of a card inside a replaced card is part of the picture of that one.
+    rows = {n['id']: n for n in post_readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)}
+    not_compared = [target for target in sorted(planned_targets - set(pictures)) if not _inside_a_replaced_card(rows.get(rows.get(target, {}).get('parentId')), rows, instances_by_target)]
     for ext in ref['component_extractions']:
         comp_props = ext.get('component_properties') or []
         for tgt in ext['instance_targets']:
             inst = instances_by_target.get(tgt['node_id'])
+            if not inst and tgt['node_id'] in kept:
+                continue
             if not inst:
                 errors.append(f"missing-extracted-instance: {tgt['node_id']}")
                 continue
@@ -875,6 +902,8 @@ def verify(plan_doc, post_readback, apply_result=None):
         'checks': checks,
         'errors': errors,
         'unobserved': unobserved,
+        'kept_cards': kept_cards,
+        'pictures_not_compared': not_compared,
         'undo_guidance': _undo_guidance(plan_doc),
     }
 
@@ -940,12 +969,26 @@ def verify_restore(baseline, readback, plan_doc=None, apply_result=None):
             elif b_eff != c_eff:
                 prop_diffs.append({'node_id': nid, 'field': 'effects', 'issue': 'effects-order-or-field-mismatch'})
                 errors.append(f'restore-effects-mismatch: {nid}')
+        checked = {'effects', 'look', *_RESTORE_PROP_FIELDS, *_RESTORE_REF_FIELDS}
+        looks = [node.get('look') or {} for node in (bnode, cnode)]
+        for field in sorted({key for key in bnode if key in cnode} - checked - {'overrides', 'resolvedVariableModes', 'unavailable_fields'}) + [f'look.{key}' for key in sorted({*looks[0], *looks[1]}) if key not in bnode]:
+            before, after = (look.get(field[5:]) for look in looks) if field.startswith('look.') else (bnode[field], cnode[field])
+            if before != after and all(looks):
+                prop_diffs.append({'node_id': nid, 'field': field, 'issue': 'property-mismatch'})
+                errors.append(f'restore-property-mismatch: {nid}.{field}')
         for rfield in _RESTORE_REF_FIELDS:
             if rfield in bnode or rfield in cnode:
                 if (bnode.get(rfield) or ('' if rfield != 'boundVariables' else {})) != (cnode.get(rfield) or ('' if rfield != 'boundVariables' else {})):
                     ref_diffs.append({'node_id': nid, 'field': rfield, 'issue': 'reference-mismatch'})
                     errors.append(f'restore-reference-mismatch: {nid}.{rfield}')
 
+    order_before, order_after = figma_refactor_look.by_parent(base_by_id.values()), figma_refactor_look.by_parent(cur_by_id.values())
+    for parent in base_by_id:
+        # A missing or an added layer has its own message.
+        before, after = ([node['id'] for node in order.get(parent, []) if node['id'] in base_by_id and node['id'] in cur_by_id] for order in (order_before, order_after))
+        if before != after and sorted(before) == sorted(after):
+            prop_diffs.append({'node_id': parent, 'field': 'children', 'issue': 'property-mismatch'})
+            errors.append(f'restore-property-mismatch: {parent}.children')
     extra_node_ids = sorted(set(cur_by_id) - set(base_by_id))
     for nid in extra_node_ids:
         prop_diffs.append({'node_id': nid, 'issue': 'extra-node-retained'})
