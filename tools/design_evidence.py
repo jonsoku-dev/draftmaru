@@ -5,34 +5,13 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
 import re
 
-
-def _lazy(name):
-    value = globals().get(name)
-    if value is None:
-        return __getattr__(name)
-    return value
-
-
-def __getattr__(name):
-    if name == 'control':
-        import figma_control as _mod
-    elif name == 'workspace':
-        import figma_workspace as _mod
-    elif name == 'decode_json':
-        from graph_document import decode_json as _mod
-    elif name == 'private_io':
-        import private_io as _mod
-    elif name == 'base64':
-        import base64 as _mod
-    else:
-        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
-    globals()[name] = _mod
-    return _mod
+import private_io
 
 
 def drift_kind(row):
@@ -85,8 +64,9 @@ def claims(data):
 def _terminal_result(root, operation_id, state):
     if not re.fullmatch('[a-f0-9]{32}',operation_id):
         raise ValueError('Exact operation required')
-    ws = _lazy('workspace')
-    ctrl = _lazy('control')
+    import figma_control as ctrl
+    import figma_workspace as ws
+    from graph_document import decode_json
     root = ws.private_dir(root)
     directory = ws.private_dir(ws.child(root,'.control'))
     operation = ctrl._read_request(directory, operation_id)
@@ -107,12 +87,13 @@ def _terminal_result(root, operation_id, state):
     if (operation.get('result_payload_sha256') != ws.digest(json.dumps(payload,sort_keys=True,separators=(',',':')).encode())
             or not any(event.get('phase') == 'native-started' for event in operation.get('phase_events',[]))):
         raise ValueError('Missing native start or modified readback')
-    return operation, raw, _lazy('decode_json')(raw)
+    return operation, raw, decode_json(raw)
 
 
 def observed_operation(root, operation_id):
+    import figma_control as ctrl
     operation, raw, data = _terminal_result(root, operation_id, 'ok')
-    row = _lazy('control').task(root,operation)
+    row = ctrl.task(root,operation)
     if row['kind'] != 'native-edit':
         raise ValueError('Expected an admitted native-edit task')
     edit = data['native_edit']
@@ -124,7 +105,8 @@ def observed_operation(root, operation_id):
 
 def recovery_reactions(root, plan):
     """Bind a legacy orphan to the same admitted input across generator upgrades."""
-    ws = _lazy('workspace')
+    import figma_workspace as ws
+    from graph_document import decode_json
     flow = plan['prototype_flow']
     ids = flow['recovery']
     before, _, first = _terminal_result(root, ids['before'], 'ok')
@@ -147,7 +129,7 @@ def recovery_reactions(root, plan):
     row = rows[0]
     raw = ws.regular(Path(row['generator_args'][1]), limit=128_000).read_bytes()
     pin = ws.digest(raw)
-    original = _lazy('decode_json')(raw)['prototype_flow']
+    original = decode_json(raw)['prototype_flow']
     edge, = flow['actions']
     if (pin != row['input_pins']['--plan'] or 'recovery' in original or edge not in original['actions']
             or {**original, 'actions':[edge], 'recovery':ids} != flow):
@@ -167,9 +149,8 @@ def recovery_reactions(root, plan):
 
 
 def summarize(root, operation_id, out, write_id=None):
-    ws = _lazy('workspace')
-    ctrl = _lazy('control')
-    pio = _lazy('private_io')
+    import figma_control as ctrl
+    import figma_workspace as ws
     operation,row,raw,data = observed_operation(root,operation_id)
     edit = data['native_edit']
     observed = claims(data)
@@ -199,14 +180,14 @@ def summarize(root, operation_id, out, write_id=None):
                 'review':[d for d in drifts if d != 'text-fitting']}
         preview = screen.get('preview')
         if preview:
-            png = _lazy('base64').b64decode(preview['data'],validate=True)
+            png = base64.b64decode(preview['data'],validate=True)
             if preview['mimeType'] != 'image/png' or not png.startswith(b'\x89PNG\r\n\x1a\n'):
                 raise ValueError('Malformed preview')
             item.update(attachment=f'screen-{index}.png',sha256=hashlib.sha256(png).hexdigest())
-            pio.atomic_write(out/item['attachment'],png)
+            private_io.atomic_write(out/item['attachment'],png)
         result['rendered'].append(item)
     result['rendered'].sort(key=lambda r:-len(r['review']))
-    pio.atomic_write_json(out/'manifest.json',result)
+    private_io.atomic_write_json(out/'manifest.json',result)
     return result
 
 
@@ -217,6 +198,7 @@ if __name__ == '__main__':
     parser.add_argument('--write-id')
     parser.add_argument('--out',type=Path,required=True)
     args = parser.parse_args()
-    _lazy('control').require_work_current(args.workspace)
+    import figma_control
+    figma_control.require_work_current(args.workspace)
     value = summarize(args.workspace,args.id,args.out,args.write_id)
     print(json.dumps(value,ensure_ascii=False))
