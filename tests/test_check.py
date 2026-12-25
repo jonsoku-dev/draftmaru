@@ -64,6 +64,10 @@ class PushTest(unittest.TestCase):
         self.assertEqual(self.apps, [])
         self.assertEqual(self.git('worktree', 'list').count('\n'), 0)
 
+    def test_a_name_that_git_does_not_know_is_reported_with_the_reason_of_git(self):
+        with mock.patch.dict(check.os.environ), self.assertRaisesRegex(SystemExit, 'git rev-parse --verify absent.*fatal: '):
+            check.main(['absent'])
+
     def test_a_failure_stops_the_push_and_is_not_remembered_as_a_pass(self):
         bad = self.commit('state', 'bad')
         self.assertFalse(self.push(bad))

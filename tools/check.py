@@ -38,7 +38,10 @@ DATABASE_SECONDS = 120
 
 
 def git(*args, check=True):
-    return subprocess.run(['git', '-C', str(ROOT), *args], check=check, capture_output=True, text=True).stdout.strip()
+    done = subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True)
+    if check and done.returncode:
+        raise SystemExit(f'git {" ".join(args)} failed: {done.stderr.strip()}')
+    return done.stdout.strip()
 
 
 def run(name, command, cwd, env=None, show=False):
