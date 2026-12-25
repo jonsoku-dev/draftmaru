@@ -681,6 +681,20 @@ class FamilyProvisionRefusalTests(unittest.TestCase):
         self.readback.write_text(json.dumps(value))
         self.assertEqual(self.prepare()['position'], {'x': 9, 'y': 8})
 
+    def test_a_set_with_many_variants_reserves_a_wider_place(self):
+        self.prepare()
+        narrow = json.loads(self.out.read_text())['provision']['workbench_bounds']
+        self.out.unlink()
+        design = sample_six_family_design()
+        cell, = (family for family in design['componentFamilies'] if family['id'] == 'table-cell')
+        cell['axes'] = {'tone': ['default', 'header', 'c', 'd', 'e', 'f']}
+        variants = design['components']['table-cell']['variants']
+        variants.update({tone: dict(variants['default']) for tone in 'cdef'})
+        self.design.write_text(json.dumps(design))
+        self.prepare()
+        # Four variants fit. Each other one takes 280.
+        self.assertEqual(json.loads(self.out.read_text())['provision']['workbench_bounds'], {**narrow, 'width': narrow['width'] + 2 * 280})
+
     def test_a_changed_plan_names_the_tampered_pin(self):
         graph = self.base / 'graph.json'
         graph.write_text('{"id": "g", "design_source": "design.json"}')

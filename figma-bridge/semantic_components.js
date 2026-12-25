@@ -138,11 +138,11 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     "workbench": {
       "originX": 1680,
       "originY": 0,
-      "width": 1280,
+      "width": 1832,
       "minHeight": 720,
-      "libraryWidth": 640,
+      "libraryWidth": 1192,
       "instancesWidth": 568,
-      "instancesX": 688,
+      "instancesX": 1240,
       "sectionMinHeight": 320,
       "gutter": 24,
       "setPitch": 220,
@@ -1677,13 +1677,23 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     return [...map.values()];
   };
 
-  // The first place on the board from this slot down that no other set or instance covers.
-  const freeSlot = (frame, slot, pitch) => {
-    while (frame.children.some(child => Math.abs(child.y - BOARD.gutter - slot * pitch) < pitch)) slot += 1;
-    return slot;
+  // Puts a new set or instance at the first place on the board from this slot down that no other one covers.
+  const placeOnBoard = (node, slot, pitch, besideFrame) => {
+    const frame = node.parent;
+    const taken = [
+      ...frame.children.filter(child => child !== node).map(child => [child.y, Math.max(child.height, pitch)]),
+      // A wide set reaches over the instances.
+      ...besideFrame.children
+        .map(child => ({ x: child.x + besideFrame.x - frame.x, y: child.y + besideFrame.y - frame.y, width: child.width, height: child.height }))
+        .filter(box => box.x < BOARD.gutter + node.width && box.x + box.width > BOARD.gutter)
+        .map(box => [box.y, box.height])
+    ];
+    const covered = y => taken.some(([top, height]) => top < y + Math.max(node.height, pitch) && top + height > y);
+    while (covered(BOARD.gutter + slot * pitch)) slot += 1;
+    setCoordinates(node, BOARD.gutter, BOARD.gutter + slot * pitch);
   };
 
-  const createSetOnLibrary = (figma, libraryFrame, setPlan, setIndex, mainsByVariantKey, defaultFont, createdNodes) => {
+  const createSetOnLibrary = (figma, libraryFrame, instancesFrame, setPlan, setIndex, mainsByVariantKey, defaultFont, createdNodes) => {
     if (typeof figma.combineAsVariants !== 'function' ||
         (typeof figma.createComponent !== 'function' && typeof figma.createComponentFromNode !== 'function')) {
       throw new Error('Native component authoring APIs are unavailable');
@@ -1759,9 +1769,6 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     nativeSet.name = setPlan.name;
     if ('cornerRadius' in nativeSet) nativeSet.cornerRadius = 0;
     nativeSet.clipsContent = false;
-    setCoordinates(nativeSet, BOARD.gutter, BOARD.gutter + setIndex * BOARD.setPitch);
-    nativeSet.resize(Math.max(BOARD.setMinWidth, components.length * BOARD.variantPitch + BOARD.gutter), BOARD.setHeight);
-    components.forEach((main, idx) => setCoordinates(main, BOARD.gutter + idx * BOARD.variantPitch, BOARD.variantTop));
 
     for (const variantPlan of setPlan.variants) {
       const main = setMains.get(variantPlan.key);
@@ -1871,10 +1878,17 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       });
     }
 
+    // The default texts and the slots decide how large a component is, so the set gets its size last.
+    const pitch = Math.max(BOARD.variantPitch, ...components.map(main => Math.ceil(main.width) + BOARD.gutter));
+    const height = Math.max(BOARD.setHeight, ...components.map(main => BOARD.variantTop + Math.ceil(main.height) + BOARD.gutter));
+    nativeSet.resize(Math.max(BOARD.setMinWidth, components.length * pitch + BOARD.gutter), height);
+    components.forEach((main, idx) => setCoordinates(main, BOARD.gutter + idx * pitch, BOARD.variantTop));
+    placeOnBoard(nativeSet, setIndex, BOARD.setPitch, instancesFrame);
+
     return { nativeSet, setMains, declaredKeys, declaredContracts };
   };
 
-  const instantiateDeclaredInstance = (instancesFrame, instReq, index, setPlan, declaredKeys, mainsByVariantKey, createdNodes) => {
+  const instantiateDeclaredInstance = (instancesFrame, libraryFrame, instReq, index, setPlan, declaredKeys, mainsByVariantKey, createdNodes) => {
     const main = mainsByVariantKey.get(instReq.variantKey);
     if (!main) {
       throw new Error(`Missing main component for instance ${instReq.key}: ${instReq.variantKey}`);
@@ -1883,7 +1897,6 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     createdNodes.push(inst);
     instancesFrame.appendChild(inst);
     inst.name = instReq.name;
-    setCoordinates(inst, BOARD.gutter, BOARD.gutter + index * BOARD.instancePitch);
 
     const patch = {};
     const propsMeta = {};
@@ -1918,6 +1931,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       }
     }
 
+    placeOnBoard(inst, index, BOARD.instancePitch, libraryFrame);
     const authoredPlacement = readPlacement(inst);
     const mapping = buildInstanceSemanticMapping(inst, instReq.key, `component.${instReq.variantKey}`, setPlan);
     inst.setPluginData('semanticKey', instReq.key);
@@ -1977,7 +1991,6 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         instancesFrame.layoutMode = 'NONE';
         instancesFrame.fills = [];
         instancesFrame.clipsContent = false;
-        setCoordinates(instancesFrame, BOARD.instancesX, BOARD.gutter);
         instancesFrame.resize(BOARD.instancesWidth, Math.max(BOARD.sectionMinHeight, validated.instances.length * BOARD.instancePitch + BOARD.instancesBottom));
         instancesFrame.setPluginData('semanticKey', validated.workbench.instancesFrameKey);
 
@@ -1986,16 +1999,22 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
 
         for (const [idx, setPlan] of validated.orderedSets.entries()) {
           const setCreated = createSetOnLibrary(
-            figma, libraryFrame, setPlan, idx, mainsByVariantKey, validated.workbench.font, createdNodes
+            figma, libraryFrame, instancesFrame, setPlan, idx, mainsByVariantKey, validated.workbench.font, createdNodes
           );
           createdSets.set(setPlan.id, setCreated);
         }
+
+        // The instances begin to the right of the widest set.
+        const wider = Math.max(0, ...libraryFrame.children.map(set => set.x + set.width + BOARD.gutter - BOARD.libraryWidth));
+        libraryFrame.resize(BOARD.libraryWidth + wider, libraryFrame.height);
+        setCoordinates(instancesFrame, BOARD.instancesX + wider, BOARD.gutter);
+        workbenchFrame.resize(BOARD.width + wider, workbenchFrame.height);
 
         for (const [idx, instReq] of validated.instances.entries()) {
           const setPlan = validated.setsById.get(instReq.setId);
           const setCreated = createdSets.get(instReq.setId);
           instantiateDeclaredInstance(
-            instancesFrame, instReq, idx, setPlan, setCreated.declaredKeys, mainsByVariantKey, createdNodes
+            instancesFrame, libraryFrame, instReq, idx, setPlan, setCreated.declaredKeys, mainsByVariantKey, createdNodes
           );
         }
 
@@ -2101,8 +2120,9 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
           const created = createSetOnLibrary(
             figma,
             preflight.libraryFrame,
+            preflight.instancesFrame,
             setPlan,
-            freeSlot(preflight.libraryFrame, preflight.existingSets.size, BOARD.setPitch),
+            preflight.existingSets.size,
             mainsByVariantKey,
             validated.workbench.font,
             newlyCreatedNodes
@@ -2205,8 +2225,9 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         if (!iInfo) {
           instantiateDeclaredInstance(
             preflight.instancesFrame,
+            preflight.libraryFrame,
             instReq,
-            freeSlot(preflight.instancesFrame, preflight.existingInstances.size, BOARD.instancePitch),
+            preflight.existingInstances.size,
             setPlan,
             declaredKeys,
             mainsByVariantKey,

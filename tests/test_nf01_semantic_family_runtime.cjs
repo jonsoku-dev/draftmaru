@@ -1093,6 +1093,41 @@ test('a new instance or set in the workbench gets a free place', async () => {
   assert.deepEqual((await slots([2, 3, 1, 0])).instances, [3, 0, 2, 1]);
 });
 
+test('nothing in the workbench lies on something else, also when components are large, or sets are wide or come later', async () => {
+  const wide = deepCopy(buildSixFamiliesContract());
+  const input = wide.componentSets.find(set => set.family === 'input');
+  const sizes = ['s1', 's2', 's3', 's4', 's5', 's6'];
+  const [variant] = input.variants;
+  input.axes = { size: sizes };
+  input.variants = [variant, ...sizes.slice(1).map(size => ({ ...variant, key: `${variant.key}-${size}` }))].map((row, at) => ({ ...row, variant: sizes[at], props: { size: sizes[at] } }));
+  const later = contract => ({ ...contract, componentSets: contract.componentSets.filter(set => set.family.startsWith('table')), instances: contract.instances.filter(row => row.setId.includes('table')) });
+  wide.componentSets.forEach(set => set.properties.forEach(prop => (prop.preferredValues || []).concat(prop.defaultValue).forEach(ref => { if (ref.setId === input.id) ref.variantKey = variant.key; })));
+  wide.instances.forEach(row => {
+    if (row.setId === input.id) row.variantKey = variant.key;
+    Object.values(row.propertyValues).forEach(ref => { if (ref.setId === input.id) ref.variantKey = variant.key; });
+  });
+  for (const [size, ...runs] of [[[220, 48], buildSixFamiliesContract()], [[400, 160], buildSixFamiliesContract()], [[220, 48], wide], [[220, 48], later(wide), wide]]) {
+    const { figma, page } = createMockFigmaWorld();
+    const create = figma.createComponent;
+    figma.createComponent = () => Object.assign(create(), { resize() { [this.width, this.height] = size; } });
+    let result;
+    for (const run of runs) result = await ensureSemanticComponents(figma, page, run);
+    const box = id => {
+      const node = page.findOne(row => row.id === id);
+      let [x, y] = [0, 0];
+      for (let at = node; at !== page; at = at.parent) { x += at.x; y += at.y; }
+      return { id: node.name, x, y, right: x + node.width, bottom: y + node.height };
+    };
+    const sets = result.componentSets.map(set => box(set.id));
+    const variants = result.componentSets.flatMap(set => set.variants.map(row => ({ ...box(row.id), set: box(set.id) })));
+    const covers = rows => rows.flatMap((a, at) => rows.slice(at + 1).filter(b => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom).map(b => [a.id, b.id]));
+    assert.deepEqual([covers([...sets, ...result.instances.map(row => box(row.id))]), covers(variants)], [[], []]);
+    assert.ok(variants.every(({ set, right, bottom }) => right < set.right && bottom < set.bottom));
+    const [workbench, library] = [result.workbenchFrameId, page.findOne(node => node.name.endsWith('Library')).id].map(box);
+    if (runs.length === 1) assert.ok(sets.every(set => set.right < library.right) && library.right < workbench.right);
+  }
+});
+
 test('a new property on a component that exists is refused by name', async () => {
   const { figma, page, snapshotTree } = createMockFigmaWorld();
   const contract = buildSixFamiliesContract();

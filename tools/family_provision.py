@@ -114,9 +114,11 @@ def _subtree_ids(root_id, parents):
 def _workbench_bounds(contract):
     set_count = len(contract.get('componentSets') or ())
     inst_count = len(contract.get('instances') or ())
+    board = design_system.FAMILY_CONTRACT['native']['workbench']
+    widest = max((len(row['variants']) for row in contract.get('componentSets') or ()), default=0) * board['variantPitch'] + 3 * board['gutter']
     return {
-        'width': 1280,
-        'height': max(720, 220 * set_count + 104 * inst_count + 96),
+        'width': board['width'] + max(0, widest - board['libraryWidth']),
+        'height': max(board['minHeight'], board['setPitch'] * set_count + board['instancePitch'] * inst_count + board['verticalPadding']),
     }
 
 
