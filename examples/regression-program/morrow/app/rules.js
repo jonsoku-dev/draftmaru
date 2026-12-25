@@ -185,7 +185,6 @@
   function dispatch(state, action, payload) {
     payload = payload || {};
     if (action === 'navigate') return remember(state, payload.path || state.path);
-    if (action === 'back') return remember(state, '/checkout/contact');
     if (action === 'set-filter') return router.patch(state, { list: Object.assign({}, state.list, { filter: payload.filter || '', page: 1 }) });
     if (action === 'set-page') return router.patch(state, { list: Object.assign({}, state.list, { page: Number(payload.page) || 1 }) });
     if (action === 'retry') {
@@ -214,9 +213,9 @@
       const contact = payload['contact-name'] != null ? payload['contact-name'] : state.checkout.contact;
       return remember(router.patch(state, { checkout: Object.assign({}, state.checkout, { contact: contact }) }), '/checkout/delivery');
     }
-    if (action === 'ACT-MORROW-09') {
+    if (action === 'back' || action === 'ACT-MORROW-09') {
       const delivery = payload['delivery-note'] != null ? payload['delivery-note'] : state.checkout.delivery;
-      return remember(router.patch(state, { checkout: Object.assign({}, state.checkout, { delivery: delivery }) }), '/checkout/review');
+      return remember(router.patch(state, { checkout: Object.assign({}, state.checkout, { delivery: delivery }) }), action === 'back' ? '/checkout/contact' : '/checkout/review');
     }
     if (action === 'ACT-MORROW-10') {
       if (state.role !== 'customer') return router.patch(state, { notice: { kind: 'error', text: '고객 역할에서만 접수합니다.' } });

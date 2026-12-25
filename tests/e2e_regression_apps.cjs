@@ -85,6 +85,15 @@ for (const reload of [true, false]) {
   });
 }
 
+visit('The previous step keeps the delivery note', '/morrow/checkout/delivery', async ({wait, click, type, value}) => {
+  await type('#delivery-note', '문 앞에 놓아 주세요');
+  await click('#back');
+  await wait("location.pathname === '/morrow/checkout/contact'");
+  await click('#primary-action');
+  await wait("location.pathname === '/morrow/checkout/delivery'");
+  assert.equal(await value('#delivery-note'), '문 앞에 놓아 주세요');
+});
+
 visit('An order empties the cart, and the next one is a new order', '/morrow/products/linen', async ({evaluate, wait, click, text}) => {
   const order = async (page) => {
     for (const next of ['/morrow/cart', '/morrow/checkout/contact', '/morrow/checkout/delivery', '/morrow/checkout/review', page]) {
