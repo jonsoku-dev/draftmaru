@@ -765,6 +765,12 @@ test('values that Figma cannot hold change one layer and never stop the import o
   }
 });
 
+test('a long label is cut between characters', async t => {
+  const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><title>Label</title><section aria-label="${'a'.repeat(99)}😀 more">Text</section>`), { screenId: 'WEB-label' });
+  if (!observed) return;
+  assert.equal(observed.capture.screen.elements[0].name, 'a'.repeat(99) + '😀');
+});
+
 test('width limits in percent, limits that cross and a very fine grid do not stop the import', async t => {
   const columns = count => `background:#eeeeee;display:grid;grid-template-columns:repeat(${count},1fr)`;
   const html = `<!doctype html><title>Limits</title><style>body{margin:0}</style><nav aria-label="percent" style="display:flex;min-width:10rem;max-width:90%">a</nav>

@@ -1699,7 +1699,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
           if(minW>0 && minW<MAX_FRAME) layoutHints.minWidth = Math.min(round(minW), b.width);
           if(maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = Math.max(round(maxW), b.width);
         }
-        push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
+        push({id,path,kind:'frame',name:[...el.getAttribute('aria-label')||tag].slice(0,100).join(''),clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
         // The color of the body belongs to the page, so nothing goes behind it.
         if(!clips&&tag!=='body'&&!stackingContext(s,parentStyle))host={item:elements.at(-1),context,painted:Object.keys(p).length>0||cssImages(s,'background').length>0};
         if(clips)cut={path,context:childContext,box:b};
