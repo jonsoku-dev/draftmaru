@@ -176,7 +176,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return b.width>0 && b.height>0 && b.x<width && b.y<height && b.x+b.width>0 && b.y+b.height>0;
   }
   let currentStack = [1, 0];
-  const markers = [];
+  const markers = [], outlines = [];
   function push(layer, list = elements) {
     if (list === elements && elements.length + unboundImages.length + canvases.length >= maxLayers) throw Error('Screen exceeds the approved layer budget. Choose a smaller viewport or section.');
     list.push({...layer,path:[...layer.path],stack:[...currentStack,++sequence]});
@@ -1242,7 +1242,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const place=inset?within(b,lineOn('left'),lineOn('top'),lineOn('right'),lineOn('bottom')):{x:round(b.x-sides.left),y:round(b.y-sides.top),width:round(b.width+sides.left+sides.right),height:round(b.height+sides.top+sides.bottom)};
       const grow=inset?-Math.max(...['top','right','bottom','left'].map(lineOn)):Math.max(0,effect.spread), around=size=>size?round(Math.max(0,size+grow)):0;
       if(intersects(place))push({id:id+'-shadow-'+(++line),path,kind:'frame',name:'shadow',clipsContent:false,box:place,
-        paint:{borderColor:effect.color,...(sizes.every(size=>size===sizes[0])?{borderWidth:sizes[0]}:{borderSides:sides}),...(p.borderRadius?{borderRadius:around(p.borderRadius)}:p.cornerRadii?{cornerRadii:p.cornerRadii.map(around)}:{}),...(p.opacity===undefined?{}:{opacity:p.opacity})}});
+        paint:{borderColor:effect.color,...(sizes.every(size=>size===sizes[0])?{borderWidth:sizes[0]}:{borderSides:sides}),...(p.borderRadius?{borderRadius:around(p.borderRadius)}:p.cornerRadii?{cornerRadii:p.cornerRadii.map(around)}:{}),...(p.opacity===undefined?{}:{opacity:p.opacity})}},outlines);
     }
     if(kept.length)p.effects=kept.reverse();else delete p.effects;
   }
@@ -1536,9 +1536,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   try{visit(document.body,[]);}
   finally{for(const face of variedFonts.values())if(face)document.fonts.delete(face);for(const [root,sheet] of probeSheets)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(item=>item!==sheet);}
-  // A page that is full without its bullets still arrives.
-  if(elements.length+unboundImages.length+canvases.length+markers.length<=maxLayers)elements.push(...markers);
-  else limitations.add('list bullets and numbers');
+  // A page that is full without its bullets or shadow lines still arrives.
+  for(const [extra,limitation] of [[markers,'list bullets and numbers'],[outlines,'shadow of a transparent box']]){
+    if(elements.length+unboundImages.length+canvases.length+extra.length<=maxLayers)elements.push(...extra);
+    else limitations.add(limitation);
+  }
   // Emit each Figma parent's children in CSS paint order, keeping every frame before its subtree.
   liftHosts([...elements,...unboundImages,...canvases]);
   const groups=new Map();

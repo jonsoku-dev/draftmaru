@@ -11,6 +11,9 @@ let corruptInstanceLineHeight = false;
 let previewExports = [];
 
 let nextId = 1;
+// Figma refuses to change words in a font that is not loaded. A new text has Inter Regular.
+let loadedFonts = new Set();
+const fontKey = font => `${font.family} ${font.style}`;
 class MockNode {
   constructor(type) {
     this.id = String(nextId++);
@@ -32,7 +35,7 @@ class MockNode {
     Object.defineProperties(this, {
       x: { get: () => this._x, set: value => { if (this.parent?.type === 'INSTANCE') throw Error('relative-transform cannot be overridden in an instance'); this.geometryWrites++; this._x = value; } },
       y: { get: () => this._y, set: value => { if (this.parent?.type === 'INSTANCE') throw Error('relative-transform cannot be overridden in an instance'); this.geometryWrites++; this._y = value; } },
-      characters: { get: () => this._characters, set: value => { this._characters = value; if (this.type === 'TEXT' && this.textAutoResize === 'WIDTH_AND_HEIGHT') this.width = String(value).length * (this.fontSize || 14) * 0.5; } },
+      characters: { get: () => this._characters, set: value => { const font = fontKey(this.fontName || { family: 'Inter', style: 'Regular' }); if (this.type === 'TEXT' && !loadedFonts.has(font)) throw Error(`Cannot write to node with unloaded font "${font}"`); this._characters = value; if (this.type === 'TEXT' && this.textAutoResize === 'WIDTH_AND_HEIGHT') this.width = String(value).length * (this.fontSize || 14) * 0.5; } },
       fontSize: { get: () => this._fontSize, set: value => { this._fontSize = value; if (this.type === 'TEXT' && this.textAutoResize === 'WIDTH_AND_HEIGHT') this.width = String(this._characters || '').length * value * 0.5; } },
       textAutoResize: { get: () => this._textAutoResize, set: value => { this._textAutoResize = value; if (this.type === 'TEXT' && value === 'WIDTH_AND_HEIGHT') this.width = String(this._characters || '').length * (this.fontSize || 14) * 0.5; } },
       layoutSizingHorizontal: { get: () => this._layoutSizingHorizontal, set: value => { if (!this.parent || !this.parent.layoutMode || this.parent.layoutMode === 'NONE') throw Error('layout sizing requires an auto-layout parent'); this._layoutSizingHorizontal = value; } },
@@ -90,7 +93,7 @@ class MockNode {
 function cloneNode(original) {
   const copy = new MockNode(original.type);
   for (const key of ['name', 'x', 'y', 'width', 'height', 'opacity', 'fills', 'strokes', 'strokeWeight', 'cornerRadius', 'characters', 'fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize']) {
-    if (original[key] !== undefined) copy[key] = structuredClone(original[key]);
+    if (original[key] !== undefined) copy[key === 'characters' ? '_characters' : key] = structuredClone(original[key]);
   }
   for (const child of original.children) copy.appendChild(cloneNode(child));
   return copy;
@@ -98,6 +101,7 @@ function cloneNode(original) {
 
 function harness(discovery = async () => ({ schema: 'draftmaru-graph-native-discovery-v1' })) {
   nextId = 1;
+  loadedFonts = new Set();
   const page = new MockNode('PAGE');
   page.id = '1:1';
   page.flowStartingPoints = [];
@@ -127,7 +131,7 @@ function harness(discovery = async () => ({ schema: 'draftmaru-graph-native-disc
       return { async getSizeAsync() { imageSizeReads.push(hash); timeline.push('image-ready'); return { width: 2, height: 2 }; } };
     },
     async listAvailableFontsAsync() { fontListReads++; return fonts; },
-    async loadFontAsync() { fontLoads++; },
+    async loadFontAsync(font) { fontLoads++; loadedFonts.add(fontKey(font)); },
   };
   const context = vm.createContext({ figma, nativeEditScope: () => {}, nativeEditDiscovery: discovery, setTimeout, clearTimeout });
   vm.runInContext(source, context);
@@ -583,6 +587,7 @@ test('disclosure triggers with aria-expanded capture as local frames while norma
 function legacyImportedFrame(harnessState, sourcePlan, nativeFont = { family: 'Inter', style: 'Medium' }) {
   const screen = sourcePlan.web_design.screens[0];
   const page = harnessState.page;
+  loadedFonts.add('Inter Regular');
   const root = new MockNode('FRAME');
   root.name = screen.title;
   root.resize(screen.layout.width, screen.layout.height);
@@ -1121,6 +1126,81 @@ test('a font that Figma lists but does not draw is left out, and its substitute 
   const node = h.page.findAll(item => item.getPluginData('draftmaru-web-element-id') === 'system')[0];
   assert.ok(Math.abs(node.width - 140) < 1);
   assert.equal(h.page.findAll(item => item.name === 'Draftmaru · font measurement').length, 0);
+});
+
+// Text as wide as its letters and its spacing. The page font is missing, so Inter Regular or Medium takes its place.
+function spacingHarness() {
+  corruptInstanceLineHeight = false;
+  const h = harness();
+  Object.defineProperty(MockNode.prototype, 'letterWidth', { configurable: true, get() { return (this.fontSize || 12) * 0.5 + (this.letterSpacing?.value || 0); } });
+  const create = h.figma.createText;
+  h.figma.createText = () => {
+    const node = create();
+    Object.defineProperty(node, 'width', { set() {}, get() { return (node.characters || '').length * node.letterWidth; } });
+    return node;
+  };
+  const line = (id, characters, width, more = {}) => ({ id, kind: 'text', path: [], box: { x: 20, y: 280, width, height: 20 }, text: { characters, fontFamily: 'system-ui', fontSize: 16, fontWeight: 500, ...more } });
+  const button = id => ({ ...line(id, 'Sign up', 100), kind: 'component', componentKey: 'control-button', paint: { background: '#eeeeee' }, props: { label: 'Sign up', labelBox: { x: 20, y: 0, width: 56, height: 20 } } });
+  const pages = (screens, graph = 'spacing') => {
+    const data = plan(), [first] = data.web_design.screens;
+    Object.assign(data.web_design, { graph_id: graph, screens: Object.entries(screens).map(([id, elements]) => ({ ...first, id: 'WEB-' + id, title: id, elements })) });
+    return data;
+  };
+  const node = id => h.page.findAll(item => item.getPluginData('draftmaru-web-element-id') === id)[0];
+  return { h, line, button, pages, node };
+}
+
+test('replaced fonts are measured when Inter Regular was never loaded, without form fields and without other scripts', async () => {
+  const { h, line, button, pages, node } = spacingHarness();
+  await h.apply(pages({ login: [line('a', 'Sign in to your account', 184), line('email-placeholder', 'Email address', 368), line('go-label', 'Sign in', 368),
+    { ...button('wrapped'), text: line('', 'A headline that wraps to two lines in its card', 0).text, props: { label: 'A headline', labelBox: { x: 0, y: 0, width: 100, height: 48 } } }] }));
+  assert.equal(h.counts().fontLoads > 0 && loadedFonts.has('Inter Regular'), false, 'the page uses only Inter Medium');
+  assert.equal(node('a').width, 184, 'the wide box of a field does not spread the letters');
+  await h.apply(pages({ mixed: [line('latin', 'Twenty letters here.', 140), line('hangul', '\uac00'.repeat(20), 160)] }, 'scripts'));
+  assert.deepEqual([node('latin').width, node('hangul').width], [140, 160]);
+});
+
+test('a screen that is added or restored later keeps the letter spacing of the shared button', async () => {
+  const { h, line, button, pages, node } = spacingHarness();
+  const first = [button('b1'), line('t1', 'Twenty letters here.', 140)], second = [button('b2'), line('t2', 'Twenty letters here.', 170)];
+  await h.apply(pages({ one: first }));
+  const all = pages({ one: first, two: second });
+  const { receipt } = await h.apply(all);
+  assert.deepEqual(Array.from(receipt.screens, row => row.reused === true), [true, false]);
+  const label = id => node(id).findAll(item => item.type === 'TEXT')[0];
+  assert.equal(label('b2').letterSpacing.value, label('b1').letterSpacing.value);
+  assert.notEqual(label('b1').letterSpacing.value, 0);
+  assert.equal((await h.apply(all)).receipt.screens[1].reused, true);
+  // A half hundredth of a pixel in the CSS does not make the two buttons differ.
+  const tight = id => ({ ...button(id), text: { ...button(id).text, fontSize: 13, letterSpacing: -0.325 } });
+  for (const width of [40, 43, 46, 49]) await h.apply(pages({ tight: [tight('b3'), tight('b4'), line('t3', 'Twenty letters here.', width * 3, { fontSize: 13, letterSpacing: -0.325 })] }, 'tight-' + width));
+});
+
+test('a restored screen gets a button of its own when the substitute font has changed', async () => {
+  const { h, button, pages, node } = spacingHarness();
+  const all = pages({ one: [button('b1')], two: [button('b2')] });
+  await h.apply(all);
+  h.page.children.find(frame => frame.name === 'two').remove();
+  h.fonts.push({ fontName: { family: 'system-ui', style: 'Medium' } });
+  const later = harness();
+  later.page.children = h.page.children;
+  later.fonts.push(...h.fonts.slice(2));
+  assert.deepEqual(Array.from((await later.apply(all)).receipt.screens, row => row.reused === true), [true, false]);
+  const restored = later.page.findAll(item => item.getPluginData('draftmaru-web-element-id') === 'b2')[0];
+  assert.deepEqual([restored.type, restored.findAll(item => item.type === 'TEXT')[0].fontName.family, node('b1').type], ['COMPONENT', 'system-ui', 'COMPONENT']);
+  assert.equal((await later.apply(all)).receipt.screens[1].reused, true);
+});
+
+test('a mark with a font chosen by the user can still be used by a later import', async () => {
+  const { h, line, pages } = spacingHarness();
+  const gap = id => ({ id, kind: 'annotation', path: [], box: { x: 0, y: 0, width: 250, height: 40 }, label: 'embedded page (iframe)' });
+  await h.apply(pages({ one: [line('a', 'Words', 40), gap('g1')] }));
+  const main = h.page.findAll(node => node.type === 'COMPONENT' && node.getPluginData('draftmaru-web-gap'))[0];
+  main.children[0].fontName = { family: 'Roboto', style: 'Bold' };
+  loadedFonts.clear();
+  await h.apply(pages({ two: [line('a', 'Words', 40), gap('g2')] }, 'later'));
+  assert.ok(loadedFonts.has('Roboto Bold'));
+  assert.equal(h.page.findAll(node => node.type === 'INSTANCE' && node.getPluginData('draftmaru-web-gap')).length, 1);
 });
 
 test('browser control keys stay short and typography family is added natively', () => {

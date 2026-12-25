@@ -247,6 +247,9 @@ class MediaRuleTest(unittest.TestCase):
         validate_svg(svg)
         for part in ('clip-rule="evenodd"', '<clipPath id="m-box"><rect x="0" y="0" width="1" height="2" /></clipPath>', '<g clip-path="url(#m)"><g clip-path="url(#m-box)"><g><path'):
             self.assertIn(part, svg)
+        # Design tools write the rule once, on a group around the mask.
+        group = '<g fill-rule="evenodd"><mask id="m"><path fill="#fff" d="M0 0h2v2H0zM1 1h1v1H1z"/></mask><g mask="url(#m)"><path d="M0 0h2v2z"/></g></g>'
+        self.assertIn('clip-rule="evenodd"', normalize_svg((SVG % group).encode()))
         with self.assertRaises(ValueError):
             normalize_svg((SVG % ('<style>.a{clip-path:url(#c)}</style><clipPath id="c"><rect width="1" height="1"/></clipPath>'
                 f'<mask id="m">{shape}</mask><g class="a" mask="url(#m)"/>')).encode())
@@ -260,7 +263,22 @@ class MediaRuleTest(unittest.TestCase):
         start = time.monotonic()
         for text in slow[1:]:
             normalize_svg(text.encode())
+        with self.assertRaises(ValueError):
+            normalize_svg((SVG % f'<path fill="rgb(1,2,3 {"1" * 150_000}" d="M0 0"/>').encode())
+        names = [f'a{n}' for n in range(500)]
+        with self.assertRaises(ValueError):
+            normalize_svg((SVG % ('<style>' + ''.join(f'.{name}{{x:y}}' for name in names) + '</style>' + ''.join(f'<g class="{name}">' for name in names)
+                                  + '<mask id="m"><path fill="#fff" d="M0 0h2v2z"/></mask>' * 500 + '</g>' * 500)).encode())
+        self.assertFalse(media.svg_stretches((SVG % ('<!--' + '<svg ' * 39_000 + '-->')).encode(), False))
+        self.assertFalse(media.svg_stretches(('<svg ' * 39_000).encode(), False))
         self.assertLess(time.monotonic() - start, 5)
+
+    def test_a_file_that_stretches_keeps_its_shape_when_object_fit_says_so(self):
+        for size, fitted, stretches in (('', False, True), ('', True, True), ('width="20" height="20px" ', False, True),
+                                        ('width="20" height="20px" ', True, False), ('width="100%" height="20" ', True, True)):
+            with self.subTest(size=size, fitted=fitted):
+                self.assertEqual(media.svg_stretches(f'<!--<svg>--><svg {size}preserveAspectRatio="none" viewBox="0 0 2 2"/>'.encode(), fitted), stretches)
+        self.assertFalse(media.svg_stretches((SVG % '<svg preserveAspectRatio="none"/>').encode(), False))
 
     def test_a_turned_picture_without_a_usable_size_is_refused(self):
         turn = {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}

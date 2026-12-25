@@ -85,6 +85,14 @@ def _without(text, start, end):
     return first + ''.join(part.partition(end)[2] for part in rest)
 
 
+def svg_stretches(data, fitted):
+    """preserveAspectRatio="none" stretches, as wave dividers do. `object-fit` keeps the shape of a file with its own size."""
+    root = re.search(r'<svg\b[^<>]*>', _without(data.decode('utf-8'), '<!--', '-->'))
+    if not root or not re.search(r'\spreserveAspectRatio\s*=\s*["\']\s*none', root[0]):
+        return False
+    return not (fitted and all(re.search(rf'\s{key}\s*=\s*["\']\s*[\d.]+(?:px)?\s*["\']', root[0]) for key in ('width', 'height')))
+
+
 def _mask_bounds(look, root):
     """The box that cuts a mask off, or None when it covers the whole picture."""
     keys = ('x', 'y', 'width', 'height')
@@ -107,6 +115,11 @@ def masks_to_clips(root, styled):
     name = lambda node: node.tag.split('}')[-1]
     space = root.tag[:-len('svg')]
     clips = {}
+    # Design tools often write fill-rule once, on a group around everything.
+    rule = {root: styled(root).get('fill-rule')}
+    for node in root.iter():
+        for child in node:
+            rule[child] = styled(child).get('fill-rule') or rule[node]
     # Without its blur a soft glow would be a hard patch. A drop shadow leaves the shape itself.
     blurs = {f"url(#{node.get('id')})" for node in root.iter() if name(node) == 'filter' and len(node) and name(node[-1]) == 'feGaussianBlur'}
     for parent in list(root.iter()):
@@ -129,8 +142,8 @@ def masks_to_clips(root, styled):
             for node, style in shapes:
                 for key in ('fill', 'fill-rule', 'clip-rule'):
                     node.attrib.pop(key, None)
-                if 'fill-rule' in style:
-                    node.set('clip-rule', style['fill-rule'])
+                if rule[node]:
+                    node.set('clip-rule', rule[node])
                 clip.append(node)
             parent.remove(mask)
             defs = root.find(space + 'defs')
@@ -267,7 +280,7 @@ def normalize_svg(data):
                 r'url\s*\(|javascript:|data:|https?:|file:', value, re.I
             ):
                 raise ValueError('SVG contains an unsupported or external attribute')
-            faded = re.fullmatch(r'rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(\d*\.?\d+))?\s*\)', value) if name in ('fill', 'stroke') else None
+            faded = re.fullmatch(r'rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(\d*\.?\d+))?\s*\)', value) if name in ('fill', 'stroke') and len(value) < 100 else None
             if faded:
                 value = '#' + ''.join(f'{min(255, int(part)):02x}' for part in faded.groups()[:3])
                 if faded.group(4) and float(faded.group(4)) < 1:

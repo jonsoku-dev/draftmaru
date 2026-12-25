@@ -16,7 +16,7 @@ import re
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
-from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, turn_svg, video_signature
+from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, svg_stretches, turn_svg, video_signature
 import private_io
 import runtime_limits
 
@@ -347,8 +347,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                             limitations.append('unsupported CSS filter chain')
                     if item.get('cssPlacement'):
                         layer['box'] = place_css_svg(svg, item['box'], item['cssPlacement']) or item['box']
-                    # preserveAspectRatio="none" stretches, as wave dividers do.
-                    stretch = re.search(rb'<svg\b[^>]*\spreserveAspectRatio\s*=\s*["\']\s*none', original)
+                    stretch = svg_stretches(original, item.get('objectFit') == 'contain' or item.get('svgFit') == 'cover')
                     svg = fit_svg(svg, layer['box'], 'stretch' if stretch else item.get('svgFit', 'contain'))
                     if item.get('turn'):
                         svg, layer['box'] = turn_svg(svg, layer['box'], item['turn'])

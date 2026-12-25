@@ -1430,14 +1430,16 @@ async function webFitTracking(figma, screens, fonts) {
     const loaded = webFontFor(element, fonts), { characters, fontSize } = element.text;
     if (!loaded.fallback || loaded.fallback.requested.family === loaded.font.family) continue;
     if (!(fontSize > 0) || !/^[\u0020-\u024f\u2010-\u2027]{4,}$/.test(characters)) continue;
+    // The box of a placeholder or a submit label is the whole field, and that of a wrapped label holds several lines.
+    if (/-(?:placeholder|label)$/.test(element.id) || (element.kind === 'component' && !element.props?.labelBox)
+      || webLabelBounds(element).height > (element.text.lineHeight || fontSize * 1.5) * 1.5) continue;
     if (!runs.has(loaded)) runs.set(loaded, new Map());
     if (!runs.get(loaded).has(fontSize)) runs.get(loaded).set(fontSize, []);
     runs.get(loaded).get(fontSize).push({ characters: characters.trim(), spacing: element.text.letterSpacing || 0, width: webLabelBounds(element).width });
   }
-  if (!runs.size) return;
-  await webTextSample(figma, sample => {
-    for (const [loaded, sizes] of runs) for (const [fontSize, lines] of sizes) {
-      sample.characters = '';
+  for (const [loaded, sizes] of runs) for (const [fontSize, lines] of sizes) {
+    await webTextSample(figma, sample => {
+      // First the font: a new text has Inter Regular, and Figma accepts no words in a font that is not loaded.
       sample.fontName = loaded.font;
       sample.fontSize = fontSize;
       let missing = 0, letters = 0;
@@ -1450,8 +1452,13 @@ async function webFitTracking(figma, screens, fonts) {
       }
       const limit = fontSize * 0.08, tracking = Math.round(Math.max(-limit, Math.min(limit, missing / letters)) * 100) / 100;
       if (tracking) (loaded.tracking ||= loaded.fallback.letter_spacing = {})[fontSize] = tracking;
-    }
-  });
+    });
+  }
+}
+
+// The spacing was measured on Latin lines, so Korean or Japanese lines keep their own.
+function webTracking(text, loaded) {
+  return /(?![\u0000-\u024f\u1e00-\u1eff])\p{L}/u.test(text.characters || '') ? undefined : loaded.tracking?.[text.fontSize];
 }
 
 function webLetterSpacing(text, tracking) {
@@ -1535,7 +1542,7 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
   node.characters = text.characters || '';
   if (Number.isFinite(text.fontSize) && text.fontSize > 0) node.fontSize = text.fontSize;
   if (Number.isFinite(text.lineHeight) && text.lineHeight > 0) node.lineHeight = { unit: 'PIXELS', value: text.lineHeight };
-  const spacing = webLetterSpacing(text, loaded.tracking?.[text.fontSize]);
+  const tracking = webTracking(text, loaded), spacing = webLetterSpacing(text, tracking);
   if (spacing !== null) node.letterSpacing = { unit: 'PIXELS', value: spacing };
   if (text.textDecoration) node.textDecoration = WEB_TEXT_LINES[text.textDecoration];
   const align = { left: 'LEFT', center: 'CENTER', right: 'RIGHT', justified: 'JUSTIFIED' }[String(text.textAlign || text.textAlignHorizontal || 'left').toLowerCase()];
@@ -1548,7 +1555,7 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
     fallbackReport.push({ element_id: element.id, type: 'text-gradient', status: 'solid-color-fallback', reason: 'The captured CSS text gradient was unsupported; using its first gradient stop.' });
   }
   node.textAutoResize = 'WIDTH_AND_HEIGHT';
-  node.setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded));
+  node.setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded.font, tracking));
   if (element.kind === 'component') {
     const observedWidth = webLabelBounds(element).width;
     const difference = node.width - observedWidth;
@@ -1642,8 +1649,11 @@ function webPrepareControls(figma, screens, existing, fonts, created) {
       .map(node => [node.getPluginData(WEB_ELEMENT_ID), node]));
     for (const element of screen.elements) {
       if (element.kind !== 'component' || !originals.has(element.id)) continue;
-      const family = webComponentFamily(element, fonts);
-      if (!families.has(family)) families.set(family, originals.get(element.id));
+      const family = webComponentFamily(element, fonts), main = originals.get(element.id);
+      // An earlier import may have used another font for this label. Then the new screen gets a main of its own.
+      const used = element.text && main.findAll(node => node.type === 'TEXT')[0]?.fontName, font = element.text && webFontFor(element, fonts).font;
+      if (used && (used.family !== font.family || used.style !== font.style)) continue;
+      if (!families.has(family)) families.set(family, main);
     }
   }
   for (const screen of screens) {
@@ -2322,8 +2332,11 @@ function webCreateTextOverride(instance, element, fonts, fallbackReport, layoutD
   const loaded = webFontFor(element, fonts);
   if (loaded.fallback) fallbackReport.push({ element_id: element.id, ...loaded.fallback });
   labels[0].characters = element.text.characters || '';
-  webVerifyTextTypography(labels[0], element, { ...loaded.font, tracking: loaded.tracking?.[element.text.fontSize] });
-  labels[0].setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded));
+  // The main sets the spacing. An earlier import fitted it to other lines, or 4.0.0 did not fit it at all.
+  const kept = loaded.fallback && labels[0].letterSpacing;
+  const tracking = kept?.unit === 'PIXELS' ? kept.value - (element.text.letterSpacing || 0) : undefined;
+  webVerifyTextTypography(labels[0], element, { ...loaded.font, tracking });
+  labels[0].setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded.font, tracking));
   const observedWidth = webLabelBounds(element).width;
   const difference = labels[0].width - observedWidth;
   if (Math.abs(difference) > 1) layoutDrifts.push({ element_id: element.id, observed_width: observedWidth, native_width: labels[0].width, drift: difference });
@@ -2351,8 +2364,7 @@ function webTextStyleSpec(element) {
   return spec;
 }
 
-function webTextStyleRecord(element, { font, tracking: spacings }) {
-  const tracking = spacings?.[webTextInput(element).fontSize];
+function webTextStyleRecord(element, font, tracking) {
   return JSON.stringify({ schema: 1, element_id: element.id, requested: webTextStyleSpec(element),
     native_font: { family: font.family, style: font.style, ...(tracking ? { tracking } : {}) } });
 }
@@ -2561,6 +2573,23 @@ function webFitLineWrapper(row, element, node, frames, screen) {
   return { ...row, box: { ...box, height } };
 }
 
+function webGapMain(figma) {
+  return figma.currentPage.findAll(node => {
+    if (node.type !== 'COMPONENT' || !node.getPluginData(WEB_GAP)) return false;
+    const labels = node.findAll(child => child.type === 'TEXT');
+    return labels.length === 1 && !labels[0].hasMissingFont;
+  })[0] || null;
+}
+
+// The user may give the shared mark another font. Its words can be changed only after that font is loaded.
+async function webLoadGapFonts(figma, screens) {
+  const main = screens.some(screen => screen.elements.some(element => element.kind === 'annotation')) && webGapMain(figma);
+  if (!main) return;
+  const label = main.findAll(child => child.type === 'TEXT')[0];
+  const fonts = label.fontName?.family ? [label.fontName] : label.getRangeAllFontNames(0, label.characters.length);
+  await Promise.all(fonts.map(font => figma.loadFontAsync(font)));
+}
+
 // Marks what the import could not bring over. The first one on the page is the main component of all others.
 function webGapNode(figma, element, main, fonts, created) {
   const node = main ? main.createInstance() : figma.createComponent();
@@ -2642,8 +2671,7 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
 
   const gaps = new Map((screen.coverage?.omissions || []).map(row => [row.elementId, { element_id: row.elementId, label: row.reason }]));
   for (const element of screen.elements) if (element.kind === 'annotation') gaps.set(element.id, { element_id: element.id, label: element.label || element.id });
-  let gapMain = screen.elements.some(element => element.kind === 'annotation')
-    ? figma.currentPage.findAll(node => node.type === 'COMPONENT' && Boolean(node.getPluginData(WEB_GAP)) && node.findAll(child => child.type === 'TEXT').length === 1)[0] : null;
+  let gapMain = screen.elements.some(element => element.kind === 'annotation') ? webGapMain(figma) : null;
   for (const element of screen.elements) {
     const path = element.path || [];
     const owner = frames.get(path[path.length - 1]);
@@ -2983,6 +3011,7 @@ async function webApply(figma, plan) {
     nativeEditScope(figma, plan);
     await webPrimeGlyphs(figma, plan, newScreens, fonts);
     await webFitTracking(figma, newScreens, fonts);
+    await webLoadGapFonts(figma, newScreens);
     nativeEditScope(figma, plan);
     await webCheckOwners(figma, plan, existingByScreen);
     nativeEditScope(figma, plan);

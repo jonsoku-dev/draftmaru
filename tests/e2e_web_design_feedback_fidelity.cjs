@@ -340,11 +340,11 @@ test('icons keep their shape, color, size and place however the page draws them'
     const { page, result } = await applyPlan(iconPlan);
     assert.equal(result.receipt.screens[0].gradients.length, elements.filter(element => element.paint?.linearGradient).length);
     assert.deepEqual(plain(byElement(page, icon('fade-pixels', 'frame').id).fills.map(fill => fill.type)), ['SOLID', 'GRADIENT_LINEAR']);
-    // A page that is full without its bullets still arrives.
-    const layers = capture.screen.elements.length + capture.images.length + capture.canvases.length;
-    const full = await capturePage(t, `http://127.0.0.1:${server.address().port}/icons.html`, { screenId: 'WEB-full', maxLayers: layers - 1 });
-    assert.ok(!full.capture.screen.elements.some(element => element.id.endsWith('-marker')));
-    assert.ok(capture.screen.elements.some(element => element.id.endsWith('-marker')));
+    // A page that is full without its bullets and shadow lines still arrives.
+    const extra = element => /-marker$|-shadow-\d+$/.test(element.id), layers = capture.screen.elements.length + capture.images.length + capture.canvases.length;
+    const full = await capturePage(t, `http://127.0.0.1:${server.address().port}/icons.html`, { screenId: 'WEB-full', maxLayers: layers - capture.screen.elements.filter(extra).length });
+    assert.ok(!full.capture.screen.elements.some(extra));
+    for (const part of [/-marker$/, /-shadow-\d+$/]) assert.ok(capture.screen.elements.some(element => part.test(element.id)), String(part));
     // What lies above in the page lies above in the import, also inside a layer without a frame.
     assert.deepEqual(row('stacked').map(element => element.kind), ['frame', 'vector']);
     // A link keeps the look of what is in it, and shows no hidden words.
