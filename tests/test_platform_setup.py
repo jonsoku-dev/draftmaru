@@ -429,6 +429,18 @@ echo "$@" >> "{log}"; cp "{parts}/adb" "{self.adb}"; cp "{parts}/emulator" "{sel
         self.assertEqual(setup.inspect('android', True)['state'], 'ready')
         self.assertEqual(len(log.read_text().splitlines()), 3)
 
+    def test_prepare_creates_a_deleted_device_again(self):
+        ini, saved = self.home / 'avd/Draftmaru-BookingReview.ini', self.home / 'saved.ini'
+        ini.rename(saved)
+        fakes.executable(self.sdk / 'cmdline-tools/latest/bin/avdmanager', f'#!/bin/sh\ncp "{saved}" "{ini}"\n')
+        for arch in ('arm64-v8a', 'x86_64'):
+            (self.sdk / 'system-images/android-36/google_apis' / arch).mkdir(parents=True)
+        # An approved run remembers its device.
+        platform_target.remember('android', {**setup.android_environment(), 'DRAFTMARU_AVD': setup.AVD, 'DRAFTMARU_ANDROID_SERIAL': setup.SERIAL})
+        with patch.dict(os.environ, DRAFTMARU_AVD=setup.AVD):
+            self.assertEqual(setup.inspect('android', True)['state'], 'missing-device')
+        self.assertEqual(setup.inspect('android', True)['state'], 'ready')
+
     def test_prepare_failures(self):
         manager = self.sdk / 'cmdline-tools/latest/bin'
         self.adb.unlink()
