@@ -728,6 +728,9 @@ def main(argv=None):
         except SetupStop as stop:
             say(f'Stopped: {stop}')
             return 1
+        except KeyboardInterrupt:
+            say('\nStopped. Run the same command again to continue.')
+            return 130
         say(f'Installed: {plugin}')
         go_on(plugin, [*(value for value in args if value not in ('--update', '--all-workspaces')), '--all-workspaces'])
     # The short name only where a terminal finds this Python under it. A Python of uv or of an environment is not on the PATH.

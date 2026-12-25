@@ -306,6 +306,12 @@ class RunTests(unittest.TestCase):
             quick_setup.main(['--update', '--no-wait'])
         self.assertEqual(run.call_args.args[1][1:], ['-B', '/new/2.0.0/tools/quick_setup.py', '--no-wait', '--all-workspaces'])
 
+    def test_an_interrupted_update_says_how_to_go_on(self):
+        output = io.StringIO()
+        with mock.patch.object(quick_setup, 'update_plugin', side_effect=KeyboardInterrupt), contextlib.redirect_stdout(output):
+            self.assertEqual(quick_setup.main(['--update', '--no-wait']), 130)
+        self.assertIn('Run the same command again to continue.', output.getvalue())
+
     def test_a_plugin_that_was_replaced_during_the_setup_hands_over_to_its_successor(self):
         self.installed('git')
         successor = Path(os.environ['CODEX_HOME']) / 'plugins/cache/market' / quick_setup.NAME / '1.0.0'
