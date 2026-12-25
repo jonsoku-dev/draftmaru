@@ -334,6 +334,13 @@ class GraphTests(unittest.TestCase):
         self.assertNotIn("![remote]", graph_text.replace(f"`{hostile}`", ""))
         self.assertNotIn("[click]", graph_text.replace(f"`{hostile}`", ""))
 
+    def test_markdown_pads_edge_backticks_and_leaves_empty_cells_empty(self):
+        self.sample["nodes"][0].update(id="req", title="`Save` button", source="", detail="")
+        self.sample["nodes"][1]["title"] = "press `Save`"
+        markdown = graph.render_markdown(self.sample)
+        self.assertIn("| ``` `Save` button ``` |  |  |\n", markdown)
+        self.assertIn("| ``` press `Save` ``` |", markdown)
+
     def test_markdown_links_only_safe_https_source_urls(self):
         self.sample["nodes"][0]["source"] = "https://www.figma.com/file/Abc123/Design_(draft)|node`1"
         self.sample["nodes"][0]["title"] = "![title](https://evil.example/pixel) *bold*"

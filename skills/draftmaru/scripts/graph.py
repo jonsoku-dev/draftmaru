@@ -349,8 +349,10 @@ def _mermaid_text(value):
 
 
 def _markdown_code_span(value):
+    if not value:
+        return ""
     delimiter = "`" * (value.count("`") + 1)
-    padding = " " if value and (value.startswith(" ") or value.endswith(" ")) else ""
+    padding = " " if value.startswith((" ", "`")) or value.endswith((" ", "`")) else ""
     return f"{delimiter}{padding}{value}{padding}{delimiter}"
 
 
