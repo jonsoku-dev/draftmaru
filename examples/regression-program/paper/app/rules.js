@@ -203,7 +203,12 @@
       if (decision.status !== 200) return router.patch(state, { drafts: drafts, notice: { kind: 'error', text: '자동 저장에 실패했습니다. 본문은 유지됩니다.' }, focus: 'article-body' });
       return router.patch(state, { drafts: drafts, notice: { kind: 'saved', text: '자동 저장했습니다.' }, focus: null });
     }
-    if (action === 'ACT-PAPER-08') return remember(state, '/studio/articles/draft-1/edit');
+    if (action === 'ACT-PAPER-08') {
+      const articleId = 'draft-' + (state.articles.length + 1);
+      const draft = currentDraft(state, articleId, payload);
+      const article = { id: articleId, slug: articleId, title: draft.title, status: 'draft', body: draft.body };
+      return remember(router.patch(state, { articles: state.articles.concat([article]), drafts: Object.assign({}, state.drafts, { [articleId]: draft }) }), '/studio/articles/' + articleId + '/edit');
+    }
     if (action === 'ACT-PAPER-09') {
       const articleId = located.params.articleId;
       const body = payloadFor(state, action, payload);

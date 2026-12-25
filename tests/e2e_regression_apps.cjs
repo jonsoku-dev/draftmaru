@@ -54,3 +54,16 @@ for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '�
     await wait(shown);
   });
 }
+
+visit('A new article opens in the editor with the text that was typed', '/paper/studio/articles/new?role=author', async ({wait, click, type, text, value}) => {
+  await type('#article-title', '새 제목');
+  await type('#article-body', '새 본문');
+  await click('#primary-action');
+  await wait("location.pathname.endsWith('/edit')");
+  assert.deepEqual([await value('#article-title'), await value('#article-body')], ['새 제목', '새 본문']);
+  await click('a[href="/paper/studio"]');
+  await wait("location.pathname === '/paper/studio'");
+  await click('#primary-action');
+  await wait("location.pathname === '/paper/studio/articles'");
+  assert.match(await text('#data-table'), /아직 제목이 짧은 초고draft새 제목draft/);
+});
