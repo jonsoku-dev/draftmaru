@@ -108,6 +108,14 @@ test('preflight rejects unknown refs, invalid types, recursive swaps and unbound
   }
 });
 
+test('a component may be on its own list of allowed swap components',async()=>{
+  const {context,library}=fixture();
+  context.PAYLOAD.components.button.swap_targets=['symbol','button'];
+  vm.runInContext('validateDeclaredComponentProperties(PAYLOAD)',context);
+  await author(context);
+  assert.equal(library.children.length,Object.keys(payload.components).length);
+});
+
 test('a text property may say risk-management-tools but not hold an API key',()=>{
   const check=value=>{
     const {context}=fixture();

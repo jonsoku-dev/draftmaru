@@ -760,7 +760,6 @@ function bindDeclaredComponentProperties(components, definitions) {
       if (prop.type === "INSTANCE_SWAP") {
         bind(prop.default_value.component);
         for (const pref of prop.preferred_values || []) bind(pref.component);
-        for (const ac of prop.allowed_components || definition.swap_targets || []) if (Object.prototype.hasOwnProperty.call(definitions, ac)) bind(ac);
       }
     }
     const mains = [...components.entries()].filter(([key]) => JSON.parse(key)[0] === name).map(([, main]) => main);
