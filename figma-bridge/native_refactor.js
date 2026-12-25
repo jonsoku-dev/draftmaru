@@ -438,6 +438,15 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       const scalars = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'gridColumnGap', 'gridRowGap', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight']
         .filter(f => frame[f] !== undefined).map(f => [f, frame[f]]);
       const put = (node, f, value) => { if (node[f] !== value) node[f] = value; };
+      const sizeVariables = [];
+      for (const f of ['width', 'height']) {
+        const id = frame.boundVariables?.[f]?.id, variable = id && await figma.variables.getVariableByIdAsync(id);
+        if (variable) sizeVariables.push([f, variable]);
+      }
+      // A resize cuts the variables off the width and the height.
+      const putVariables = () => {
+        for (const [f, variable] of sizeVariables) if (frame.boundVariables?.[f]?.id !== variable.id) frame.setBoundVariable(f, variable);
+      };
       // The way back runs from the last of these steps to the first: spacing, no Auto Layout, size, layers.
       for (const { child, x, y, w, h } of (frame.children || []).map(c => ({ child: c, x: c.x, y: c.y, w: c.width, h: c.height })).reverse()) {
         undo.push(() => {
@@ -448,6 +457,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
       undo.push(() => {
         if (frame.width !== width || frame.height !== height) frame.resizeWithoutConstraints(width, height);
+        putVariables();
         put(frame, 'layoutSizingHorizontal', layoutSizingHorizontal);
         put(frame, 'layoutSizingVertical', layoutSizingVertical);
       });
@@ -462,7 +472,9 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       frame.paddingLeft = pad[3] || 0;
       frame.layoutMode = conv.direction;
       // Auto Layout starts to hug the layers. The frame keeps its size, and only a fixed width can wrap.
+      // It also ends the hugging, so it runs when the size is still the same: the gap would widen the frame.
       if (typeof frame.resize === 'function') frame.resize(width, height);
+      putVariables();
       if (conv.direction === 'GRID') {
         // A layer that someone added after the plan goes to the end.
         const planned = new Set(ordered.map(child => child.id));

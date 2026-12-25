@@ -477,10 +477,11 @@ test('native_refactor keeps the size of a frame that gets Auto Layout, so that i
 });
 
 /** Fails each write in turn, and returns how the page then differs from the page before. */
-async function brokenApplies(layers, plan) {
+async function brokenApplies(layers, plan, prepare = () => {}) {
   const left = [];
   for (let at = 1; ; at += 1) {
     const h = await strictPage(layers);
+    prepare(h);
     const before = h.fake.serialize();
     h.fake.failAtWrite = h.fake.calls.writes + at;
     try { await h.run(plan); return left; } catch (error) {
@@ -502,6 +503,31 @@ test('native_refactor puts a frame back as it was when a layout step fails, and 
   const h = await strictPage(layers);
   h.fake.failFrom = h.fake.calls.writes + 8;
   await assert.rejects(() => h.run(plan), error => /injected failure/.test(error.message) && error.rollback_conflicts.length > 0 && /injected failure/.test(error.rollback_conflicts[0]));
+});
+
+test('native_refactor keeps the variables on the size of a frame that gets Auto Layout, also when a step fails', async () => {
+  const bind = ({ figma, nodes }) => {
+    const collection = figma.variables.createVariableCollection('Size');
+    for (const [field, value] of [['width', 300], ['height', 60]]) {
+      const variable = figma.variables.createVariable(field, collection, 'FLOAT');
+      variable.setValueForMode(collection.defaultModeId, value);
+      nodes.Bar.setBoundVariable(field, variable);
+    }
+  };
+  // Auto Layout first hugs the boxes without a gap. That is smaller than the first frame, and exactly as wide as the second.
+  const row = [['a', 16, 14, 40, 32], ['b', 72, 14, 40, 32]], rows = [['a', 16, 8, 100, 20], ['b', 132, 8, 100, 20], ['c', 16, 32, 68, 20]];
+  for (const [boxes, layout] of [[row, { padding: [14, 188, 14, 16] }], [rows, { padding: [8, 16, 8, 16], wrap: true, counter_axis_spacing: 4 }]]) {
+    const layers = [['Bar', 0, 0, 300, 60, boxes]];
+    const plan = { layouts: [{ frame: 'Bar', direction: 'HORIZONTAL', gap: 16, children: boxes.map(([name]) => name), ...layout }] };
+    const h = await strictPage(layers);
+    bind(h);
+    const [before, links] = [h.look(), h.nodes.Bar.boundVariables];
+    await h.run(plan);
+    assert.deepEqual(h.look(), before);
+    assert.deepEqual(h.nodes.Bar.boundVariables, links);
+    assert.deepEqual(Object.keys(links).sort(), ['height', 'width']);
+    assert.deepEqual(await brokenApplies(layers, plan, bind), []);
+  }
 });
 
 test('native_refactor leaves no new layer on the page when a component step fails', async () => {
