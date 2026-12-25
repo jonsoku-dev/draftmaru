@@ -77,6 +77,12 @@ def _facts(booking):
             'revision': booking.revision, 'unit_price_krw': booking.unit_price_krw}
 
 
+def _session_facts(session):
+    return {'course': str(session.course), 'room': str(session.room), 'starts_at': str(timezone.localtime(session.starts_at)),
+            'ends_at': str(timezone.localtime(session.ends_at)), 'capacity': str(session.capacity), 'price_krw': str(session.price_krw),
+            'revision': session.revision, 'cancellation_cutoff_minutes': session.cancellation_cutoff_minutes}
+
+
 def _session_label(session):
     return f'{timezone.localtime(session.starts_at):%Y.%m.%d %H:%M}~{timezone.localtime(session.ends_at):%H:%M} · {session.room.name}'
 
@@ -232,7 +238,7 @@ def save_session(*, actor, values, request_id, session_id=None, expected_revisio
                     raise BookingError('예약 이력이 있는 회차의 시간·공간·강좌는 변경할 수 없습니다. 회차를 취소한 뒤 새로 만들어 주세요.')
         if session_id and all(getattr(session, key) == value for key, value in values.items()):
             return {'session_id': session.pk}
-        before = {key: str(getattr(session, key, '')) for key in values}
+        before = _session_facts(session) if session_id else {}
         for key, value in values.items():
             setattr(session, key, value)
         if not session_id:
@@ -250,8 +256,7 @@ def save_session(*, actor, values, request_id, session_id=None, expected_revisio
         except ValidationError:
             raise BookingError('회차 입력값을 확인해 주세요.', 400)
         AuditEvent.objects.create(actor=actor, action='session_edit' if session_id else 'session_create', session=session,
-            before=before, after={key: str(getattr(session, key)) for key in values} | {'revision': session.revision,
-                'cancellation_cutoff_minutes': session.cancellation_cutoff_minutes})
+            before=before, after=_session_facts(session))
         if session_id:
             for booking in Booking.objects.select_for_update().filter(session=session, status__in=['confirmed', 'waitlisted']).order_by('pk'):
                 Notification.objects.get_or_create(member=booking.member, event_key=f'session:{session.pk}:{session.revision}:booking:{booking.pk}', defaults={

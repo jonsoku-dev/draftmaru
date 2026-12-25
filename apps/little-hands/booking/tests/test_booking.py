@@ -496,6 +496,21 @@ class BookingTests(TransactionTestCase):
         self.assertEqual(self.session.revision, 1)
         self.assertEqual(counts, (AuditEvent.objects.count(), Notification.objects.count()))
 
+    def test_session_audit_lists_only_real_changes(self):
+        self.client.force_login(self.operator)
+        start = timezone.localtime(self.start + timedelta(days=5)).replace(second=0, microsecond=0)
+        data = {'course': self.course.pk, 'room': self.room.pk, 'starts_at': f'{start:%Y-%m-%dT%H:%M}',
+                'ends_at': f'{start + timedelta(hours=1):%Y-%m-%dT%H:%M}', 'capacity': 4, 'price_krw': 45000}
+        self.client.post(reverse('staff_session_create'), data | {'request_id': uuid.uuid4()})
+        created = AuditEvent.objects.get(action='session_create')
+        self.assertEqual(created.before, {})
+        self.client.post(reverse('staff_session_edit', args=[created.session_id]),
+                         data | {'capacity': 5, 'request_id': uuid.uuid4(), 'expected_revision': 1})
+        event = AuditEvent.objects.get(action='session_edit')
+        self.assertEqual(event.before.keys(), event.after.keys())
+        self.assertEqual({key: (event.before[key], after) for key, after in event.after.items() if event.before[key] != after},
+                         {'capacity': ('4', '5'), 'revision': (1, 2)})
+
     def test_session_that_cannot_be_reserved_shows_a_notice_and_no_form(self):
         page, form = reverse('session_detail', args=[self.session.pk]), reverse('reserve_preview', args=[self.session.pk])
         self.client.force_login(self.users[0])
