@@ -684,7 +684,7 @@ const row = () => byId['issues-body'].children[0].children;
 const pictures = {};
 for (const mode of input.modes) {
   byId['view-mode'].value = mode; byId['view-mode'].onchange();
-  pictures[mode] = byId['visual-stage'].children.map(({src, style}) => ({src, style}));
+  pictures[mode] = byId['visual-stage'].children[0].children.map(({src, style}) => ({src, style}));
 }
 (async () => {
   const messages = [];
@@ -714,6 +714,13 @@ class StudioPageTests(unittest.TestCase):
         seen = self.page(400, {'error': 'disk full'}, press=True)
         self.assertEqual((seen['badge'], seen['messages']), ('fix-required', ['disk full'] * 6))
         self.assertEqual(self.page(200, {'ok': True}, press=True)['badge'], 'platform-variance')
+
+    def test_every_view_compares_the_device_with_the_design(self):
+        seen = self.page(modes=('side-by-side', 'swipe', 'onion'))['pictures']
+        for mode, pictures in seen.items():
+            self.assertEqual([picture['src'][:10] for picture in pictures], ['api/blob/a', 'api/blob/b'], mode)
+        self.assertEqual(seen['swipe'][1]['style']['clipPath'], 'inset(0 70% 0 0)')
+        self.assertEqual(seen['onion'][1]['style']['opacity'], '0.3')
 
 
 class StudioRequestTests(unittest.TestCase):
