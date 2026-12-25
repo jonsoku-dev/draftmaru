@@ -203,6 +203,10 @@ function createRichFixture() {
     fills: [{type: 'IMAGE', imageHash: 'img-hash-1', scaleMode: 'FILL'}],
   }, {rasterAsset: 'hero.png'});
 
+  const slot = makeNode('5:1', 'SLOT', 'Content', {
+    layoutMode: 'VERTICAL', primaryAxisSizingMode: 'AUTO', itemSpacing: 12, paddingTop: 8, paddingLeft: 8, clipsContent: true,
+  });
+
   const foreignPage = {id: '99:1', type: 'PAGE', name: 'Other', children: []};
   const foreignRect = makeNode('99:2', 'RECTANGLE', 'Foreign');
   attach(foreignPage, foreignRect);
@@ -210,6 +214,7 @@ function createRichFixture() {
   attach(page, cardFrame);
   attach(cardFrame, btnInstance);
   attach(cardFrame, photoRect);
+  attach(cardFrame, slot);
 
   const nodeMap = new Map([
     [page.id, page],
@@ -219,6 +224,7 @@ function createRichFixture() {
     [badgeGroup.id, badgeGroup],
     [badgeText.id, badgeText],
     [photoRect.id, photoRect],
+    [slot.id, slot],
     [foreignRect.id, foreignRect],
   ]);
 
