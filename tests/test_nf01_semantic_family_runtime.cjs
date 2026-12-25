@@ -1077,3 +1077,18 @@ test('the native family workbench consumes the projected sizing contract', async
   const indicator = variant.findOne(node => node.name === 'indicator');
   assert.equal(indicator.width, geometry.component.indicatorSize);
 });
+
+test('a new instance or set in the workbench gets a free place', async () => {
+  const { gutter, instancePitch, setPitch } = require('../library/component-families.json').native.workbench;
+  const contract = buildSixFamiliesContract();
+  const { figma, page } = createMockFigmaWorld();
+  const slots = async (instances, componentSets = contract.componentSets) => {
+    const result = await ensureSemanticComponents(figma, page, { ...contract, componentSets, instances: instances.map(index => contract.instances[index]) });
+    const slot = (row, pitch) => (page.findOne(node => node.id === row.id).y - gutter) / pitch;
+    return { instances: result.instances.map(row => slot(row, instancePitch)), sets: result.componentSets.map(row => slot(row, setPitch)).sort() };
+  };
+  assert.deepEqual(await slots([3], contract.componentSets.slice(4)), { instances: [0], sets: [0, 1] });
+  assert.deepEqual(await slots([3, 0]), { instances: [0, 1], sets: [0, 1, 2, 3, 4, 5] });
+  assert.deepEqual((await slots([3, 1, 0])).instances, [0, 2, 1]);
+  assert.deepEqual((await slots([2, 3, 1, 0])).instances, [3, 0, 2, 1]);
+});

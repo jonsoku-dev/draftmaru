@@ -1651,6 +1651,12 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     return [...map.values()];
   };
 
+  // The first place on the board from this slot down that no other set or instance covers.
+  const freeSlot = (frame, slot, pitch) => {
+    while (frame.children.some(child => Math.abs(child.y - BOARD.gutter - slot * pitch) < pitch)) slot += 1;
+    return slot;
+  };
+
   const createSetOnLibrary = (figma, libraryFrame, setPlan, setIndex, mainsByVariantKey, defaultFont, createdNodes) => {
     if (typeof figma.combineAsVariants !== 'function' ||
         (typeof figma.createComponent !== 'function' && typeof figma.createComponentFromNode !== 'function')) {
@@ -2063,14 +2069,14 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       const mainsByVariantKey = new Map(preflight.mainsByVariantKey);
       const setDeclarations = new Map();
 
-      for (const [setIdx, setPlan] of validated.orderedSets.entries()) {
+      for (const setPlan of validated.orderedSets) {
         const sInfo = preflight.existingSets.get(setPlan.id);
         if (!sInfo) {
           const created = createSetOnLibrary(
             figma,
             preflight.libraryFrame,
             setPlan,
-            preflight.existingSets.size + setIdx,
+            freeSlot(preflight.libraryFrame, preflight.existingSets.size, BOARD.setPitch),
             mainsByVariantKey,
             validated.workbench.font,
             newlyCreatedNodes
@@ -2169,7 +2175,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       }
 
       // Reconcile existing & newly added instances
-      for (const [instIdx, instReq] of validated.instances.entries()) {
+      for (const instReq of validated.instances) {
         const setPlan = validated.setsById.get(instReq.setId);
         const declaredKeys = setDeclarations.get(instReq.setId);
         const iInfo = preflight.existingInstances.get(instReq.key);
@@ -2178,7 +2184,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
           instantiateDeclaredInstance(
             preflight.instancesFrame,
             instReq,
-            preflight.existingInstances.size + instIdx,
+            freeSlot(preflight.instancesFrame, preflight.existingInstances.size, BOARD.instancePitch),
             setPlan,
             declaredKeys,
             mainsByVariantKey,
