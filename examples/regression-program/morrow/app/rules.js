@@ -227,7 +227,7 @@
       }
       if (decision.body.duplicate) return remember(state, '/orders/complete/' + decision.body.orderId, { notice: { kind: 'info', text: '이미 접수된 주문입니다.' } });
       const order = { id: decision.body.orderId, signature: body.signature, cart: router.copy(state.cart), price: state.faults.price ? 18000 : state.cart.reduce(function (sum, item) { return sum + item.price * item.qty; }, 0) };
-      return remember(router.patch(state, { orders: state.orders.concat([order]), cart: [] }), '/orders/complete/' + order.id);
+      return remember(router.patch(state, { orders: state.orders.concat([order]), cart: [] }), '/orders/complete/' + order.id, { notice: { kind: 'saved', text: '주문을 접수했습니다.' } });
     }
     if (action === 'ACT-MORROW-14') {
       const body = payloadFor(state, action, payload);

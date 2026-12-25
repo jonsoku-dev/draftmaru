@@ -313,6 +313,21 @@ visit("The browser's Back during a save does not save the text to another task",
   assert.deepEqual(await evaluate("JSON.parse(sessionStorage['draftmaru-regression-atlas']).savedTasks"), {'task-0002': {detail: '두 번째 할 일'}});
 });
 
+visit("The browser's Back during an order says that the order was placed", '/morrow/products/linen', async ({evaluate, wait, click, text}) => {
+  for (const next of ['/morrow/cart', '/morrow/checkout/contact', '/morrow/checkout/delivery', '/morrow/checkout/review']) {
+    await click('#primary-action');
+    await wait(`location.pathname === ${JSON.stringify(next)}`);
+  }
+  await evaluate(HOLD_ANSWERS);
+  await click('#primary-action');
+  await evaluate('history.back()');
+  await wait("location.pathname === '/morrow/checkout/delivery' && Boolean(document.querySelector('#delivery-note'))");
+  await evaluate('answer()');
+  await wait("JSON.parse(sessionStorage['draftmaru-regression-morrow']).orders.length === 1");
+  assert.equal(await evaluate('location.pathname'), '/morrow/checkout/delivery');
+  assert.equal(await text('#notice'), '주문을 접수했습니다.');
+});
+
 visit('An article without a draft keeps its text when it is edited or published', '/paper/studio/articles/desk-lamp/edit?role=editor', async ({evaluate, wait, click, text, value}) => {
   await wait("Boolean(document.querySelector('#article-body'))");
   assert.equal(await value('#article-title'), '책상 위의 램프');
