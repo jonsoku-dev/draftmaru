@@ -1,6 +1,7 @@
 """Screens customers see: shop, classes, stories and the app of the studio."""
 from __future__ import annotations
 
+import itertools
 import math
 
 import design_pattern_art as art
@@ -747,7 +748,7 @@ def profile_member(s):
     next_class = row('Next class', col('Words', s.text(t['next'], 'body/md', w='fill'), s.text(name, 'heading/md', w='fill'), s.text(s.facts(day, time), 'body/md', w='fill'), s.text(teacher, 'body/md', 'text/secondary', w='fill'), gap=s.d(4), w='fill'), piece, gap=s.d(12), padding=[s.d(20), s.d(12), s.d(20), s.d(20)], w='fill', radius=s.d('radius/card'), fill=wall)
     # The state goes under the words when the longest one would squeeze them.
     under = s.phone and max(s.kit.wide(s.t['status'][piece[2]][0], 'label/sm') for piece in t['pieces']) > s.width - 40 - 256
-    shelf = col('Shelf', s.text(t['shelf'], 'heading/sm', w='fill'), col('Pieces', *(row(piece, s.picture(s.t['products'][at], 56, 56, radius=s.d('radius/4')), col('Words', s.text(piece, 'body/md-strong', w='fill'), s.text(note, 'body/sm', 'text/secondary', w='fill'), s.badge(status) if under else None, gap=s.d(2), w='fill'), None if under else s.badge(status), gap=s.d(12), padding=[s.d(12), 0], w='fill', stroke=s.edge('bottom')) for (piece, note, status), at in zip(t['pieces'], (0, 7, 1))), gap=0, w='fill'), gap=s.d(4), w='fill')
+    shelf = col('Shelf', s.text(t['shelf'], 'heading/sm', w='fill'), col('Pieces', *(row(piece, s.picture(s.t['products'][at], 56, 56, radius=s.d('radius/4')), col('Words', s.text(piece, 'body/md-strong', w='fill'), s.text(note, 'body/sm', 'text/secondary', w='fill'), s.badge(status) if under else None, gap=s.d(2), w='fill'), None if under else s.badge(status), gap=s.d(12), padding=[s.d(12), 0], w='fill', stroke=s.edge('bottom')) for (piece, note, status), at in zip(t['pieces'], itertools.cycle((0, 7, 1)))), gap=0, w='fill'), gap=s.d(4), w='fill')
     links = col('Links', *(s.kit.use('list-row', {'Title': label, 'Icon': f'icon/{icon}', 'Show description': False, 'Show meta': False}, name_as=label, w='fill') for label, icon in t['links']), gap=0, w='fill')
     who = row('Member', s.avatar(user[0], 'Extra large'), col('Words', s.text(user, 'heading/lg', w='fill'), s.text(t['member'], 'body/md', 'text/secondary', w='fill'), gap=s.d(2), w='fill'), None if s.phone else s.kit.use('icon-button', {'Icon': 'icon/settings'}, name_as='Settings'), gap=s.d(16), w='fill')
     if s.phone:

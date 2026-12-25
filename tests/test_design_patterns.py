@@ -221,6 +221,15 @@ class PatternTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^dashboard.values takes no value below 0$'):
             patterns.build('dashboard', content={'dashboard': {'values': [1, 0, 0, -1, 0, 0]}})
 
+    def test_a_member_sees_every_piece(self):
+        pieces = [*content(CONTENT / 'en.json')['profile']['pieces'], ['Tea caddy', 'Bisque on Monday', 'paid']]
+        for width in patterns.WIDTHS:
+            with self.subTest(width=width):
+                document = patterns.build('profile', variant='member', width=width, content={'profile': {'pieces': pieces}})
+                self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+                shown = next(layer for layer in layers(document) if layer.get('name') == 'Pieces')
+                self.assertEqual([layer['name'] for layer in shown['children']], [name for name, *_ in pieces])
+
     def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
         ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
         documents = [patterns.build('dashboard', width=width, content={'dashboard': {'ranges': ranges}}) for width in patterns.WIDTHS]
