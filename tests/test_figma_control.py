@@ -937,7 +937,7 @@ class ControlTests(unittest.TestCase):
             for flags in refused:
                 with self.subTest(refused=flags), contextlib.redirect_stderr(io.StringIO()) as error:
                     self.assertEqual(control.main([*common, *flags]), 2)
-                    self.assertIn('figma-control: rejected', error.getvalue())
+                    self.assertRegex(error.getvalue(), '^figma-control: (Property reads require|Carousel flags|Viewer flags|Geometry-only)')
             self.assertEqual(queued, [])
             for flags, options in accepted:
                 with self.subTest(accepted=flags), contextlib.redirect_stdout(io.StringIO()) as output:
@@ -968,7 +968,7 @@ class ControlTests(unittest.TestCase):
             for flags in (['status'], complete[:3], complete[:5], [*complete, '--timeout', '0']):
                 with self.subTest(flags=flags), contextlib.redirect_stderr(io.StringIO()) as error:
                     self.assertEqual(control.main([*base, *flags]), 2)
-                    self.assertIn('figma-control: rejected', error.getvalue())
+                    self.assertRegex(error.getvalue(), '^figma-control: Profile (status|set) requires --')
             self.assertEqual(calls, [])
             for flags, code, call in (
                     (['get', '--file-key', 'fixturefile'], 0, ('profile-get', {'file_key': 'fixturefile', 'session_id': None})),
@@ -981,11 +981,11 @@ class ControlTests(unittest.TestCase):
 
     def test_setup_and_first_read_flags_are_checked_before_any_work(self):
         for argv, message in (
-                (['setup-status', '--key', 'discovery'], 'figma-control: rejected'),
-                (['setup-status', '--workspace', str(self.root), '--key', 'discovery', '--expected-revision', 'x'], 'figma-control: rejected'),
+                (['setup-status', '--key', 'discovery'], 'requires --workspace, --key and --expected-revision'),
+                (['setup-status', '--workspace', str(self.root), '--key', 'discovery', '--expected-revision', 'x'], 'Exact task revision SHA256 required'),
                 (['first-read', '--file-key', 'fixturefile'], 'Pass --file-key and --page-id together'),
                 (['first-read', '--timeout', '0'], 'valid first-read timeout'),
-                (['changes', '--workspace', str(self.root), '--file-key', 'fixturefile', '--page-id', '12:1', '--timeout', '61'], 'figma-control: rejected')):
+                (['changes', '--workspace', str(self.root), '--file-key', 'fixturefile', '--page-id', '12:1', '--timeout', '61'], 'between 0 and 60 seconds')):
             with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()) as error:
                 self.assertEqual(control.main(argv), 2)
                 self.assertIn(message, error.getvalue())

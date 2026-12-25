@@ -20,7 +20,7 @@ def require_ready(root, key, operation, file_key, page_id, revision, *, focus_pa
     task_request = {'key': key, 'operation': operation, 'file_key': file_key,
                     'page_id': page_id, 'revision': revision, 'focus_page': focus_page}
     if operation in relay_view.OPERATIONS | _fc().CAROUSEL_OPERATIONS:
-        task_request['viewer_options'] = _fc().operation_options(operation, viewer_options or {})
+        task_request['viewer_options'] = checked(_fc().operation_options, operation, viewer_options or {})
     row = _fc().task(root, task_request)
     _fc().require_scope_ready(root, file_key, page_id, focus_page=focus_page, kind=row['kind'], operation=operation)
 
@@ -112,7 +112,7 @@ def task(root, request):
             'Use --replace-expected only for an approved replacement. Do not retry a write blindly.')
     row = matches[0]
     if request['operation'] not in _fc().OPERATIONS.get(row['kind'], set()):
-        raise ValueError('Operation is not admitted for this task kind')
+        raise _fc().ControlDiagnostic('Operation is not admitted for this task kind')
     if 'fresh' in request and (not isinstance(request['fresh'], bool) or request['fresh'] and request['operation'] != 'import'):
         raise ValueError('Fresh import flag is invalid for this operation')
     selection = request.get('selection')
@@ -123,7 +123,7 @@ def task(root, request):
             or not isinstance(selection.get('selected_ids'), list) or not 0 < len(selection['selected_ids']) <= 500
             or len(set(selection['selected_ids'])) != len(selection['selected_ids'])
             or any(not isinstance(item, str) or not re.fullmatch(r'[^\x00-\x1f]{1,240}', item) for item in selection['selected_ids'])):
-        raise ValueError('Partial apply selection is malformed')
+        raise _fc().ControlDiagnostic('Partial apply selection is malformed, or the task is not a sync task')
     if request['operation'] in relay_view.OPERATIONS | _fc().CAROUSEL_OPERATIONS:
         if request.get('viewer_options') != _fc().operation_options(request['operation'], request.get('viewer_options', {})):
             raise ValueError('Viewer options are malformed')
@@ -138,14 +138,14 @@ def task(root, request):
             or not re.fullmatch(r'[a-f0-9]{64}', request['handoff_manifest_sha256'])
             or (request['operation'], request.get('viewer_options')) != ('selection-info', {'include_text': False})
             or (row['kind'], row.get('fileKey'), row.get('pageId')) != ('discover', request['file_key'], request['page_id'])):
-        raise ValueError('Handoff requires a manifest SHA-256 and a selected-node read on an exact prepared file and page')
+        raise _fc().ControlDiagnostic('Handoff requires a manifest SHA-256 and a selected-node read on an exact prepared file and page')
     if 'handoff_manifest_sha256' in request and not hmac.compare_digest(
             str(request.get('handoff_request_signature', '')), _fc().handoff_request_signature(root, request)):
         raise ValueError('Handoff request signature mismatch')
     if not isinstance(request.get('focus_page', False), bool):
         raise ValueError('Page focus must be an explicit boolean')
     if request.get('focus_page') and (row.get('fileKey') != request['file_key'] or row.get('pageId') != request['page_id']):
-        raise ValueError('Page focus requires exact signed task file and page pins')
+        raise _fc().ControlDiagnostic('Page focus requires exact signed task file and page pins')
     try:
         bundle = _fc().workspace.task_artifacts(root, row)
     except _fc().workspace.StaleTaskInputsError as err:
@@ -153,7 +153,7 @@ def task(root, request):
     if request['operation'] == 'sync':
         # The compiler seals this capability into the generated import UI.
         if not (bundle / 'code.js').read_text(encoding='utf-8').startswith('const LOCAL_SYNC = '):
-            raise ValueError('Import task has no paired app sync capability')
+            raise _fc().ControlDiagnostic('Import task has no paired app sync capability')
     return row
 
 
@@ -801,7 +801,7 @@ def control_embedded_in_manifest(root, control_value):
 
 
 def enable(root, port, *, refresh=False):
-    port = _fc().workspace.checked_port(port)
+    port = checked(_fc().workspace.checked_port, port)
     with _fc().workspace.locked(root) as root:
         _fc().workspace.current(root)
         _fc().state_dir(root)
@@ -830,7 +830,7 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
     scope(file_key, page_id, revision)
     max_wait = runtime_limits.LIMITS['control']['maxWaitSeconds']
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 1 <= timeout <= max_wait:
-        raise ValueError(f'Timeout must be between 1 and {max_wait} seconds')
+        raise _fc().ControlDiagnostic(f'Timeout must be between 1 and {max_wait} seconds')
     with _fc().workspace.locked(root) as root:
         _fc().config(root)
         directory = _fc().state_dir(root)
@@ -848,7 +848,7 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
                 '--file-key FILE_KEY. Run a prepared --operation read for the affected file and page and reconcile '
                 'the result before submitting another write.')
         if not isinstance(fresh, bool) or (fresh and operation != 'import'):
-            raise ValueError('Fresh import is available only for import operations')
+            raise _fc().ControlDiagnostic('Fresh import is available only for import operations')
         selection = None
         if selected_ids is not None or plan_sha256 is not None:
             if operation != 'apply' or not isinstance(plan_sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', plan_sha256):
@@ -860,7 +860,7 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
                     '--plan-sha256 needs at least one --selected-id, because it applies part of a plan. To apply every change, leave out both.')
             if not isinstance(selected_ids, list) or len(selected_ids) > 500 or any(
                     not isinstance(item, str) or not re.fullmatch(r'[^\x00-\x1f]{1,240}', item) for item in selected_ids) or len(set(selected_ids)) != len(selected_ids):
-                raise ValueError('Partial apply requires unique bounded selected IDs')
+                raise _fc().ControlDiagnostic('Partial apply requires unique bounded selected IDs')
             selection = {'protocol': 2, 'plan_sha256': plan_sha256, 'selected_ids': selected_ids}
         request = {'schema': _fc().SCHEMA, 'id': secrets.token_hex(16), 'key': key, 'operation': operation,
                    'file_key': file_key, 'page_id': page_id, 'revision': revision,

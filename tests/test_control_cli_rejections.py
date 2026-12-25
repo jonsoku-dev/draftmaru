@@ -55,6 +55,34 @@ class RunRejectionTests(unittest.TestCase):
         self.assertIn('read', message)
         self.assertIn('status --workspace', message)
 
+    def test_a_wrong_argument_is_named(self):
+        root, revision = str(self.fixture.root), self.fixture.prepared['revision']
+        page = ('--file-key', 'fixturefile', '--page-id', '12:1')
+        run = ('run', *page, '--key', 'discovery', '--expected-revision', revision, '--operation')
+        for arguments, reason in (
+                ((*run, 'select-node'), 'exact Design scene node ID'),
+                ((*run, 'viewer-language', '--language', 'fr'), 'Unsupported viewer language'),
+                ((*run, 'selection-info', '--inspect-node-id', '1:2'), 'Choose supported fields'),
+                ((*run, 'read', '--node-id', '1:2'), 'Viewer flags do not match'),
+                ((*run, 'read', '--timeout', '0.5'), 'Timeout must be between 1 and'),
+                ((*run, 'read', '--fresh'), 'Fresh import is available only for import'),
+                ((*run, 'apply'), 'not admitted for this task kind'),
+                (('changes', *page, '--timeout', '90'), 'between 0 and 60 seconds'),
+                (('changes', *page, '--cursor', '{private'), '--cursor'),
+                (('profile', 'status'), '--request-id'),
+                (('profile', 'set'), '--expected-context'),
+                (('status', '--id', 'private'), 'Invalid operation ID'),
+                (('setup-status', '--key', 'discovery'), '--expected-revision'),
+                (('setup-status', '--key', 'discovery', '--expected-revision', 'private'), 'revision'),
+                (('enable', '--port', '80'), 'port')):
+            with self.subTest(arguments=[value for value in arguments if value != revision]):
+                result = fixtures.run_fixture_cli(*arguments, '--workspace', root)
+                self.assertEqual((result.returncode, result.stdout), (2, ''))
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn('inspect private configuration', result.stderr)
+                for private in (root, revision, 'fixturefile', 'private'):
+                    self.assertNotIn(private, result.stderr)
+
     def test_unclassified_private_error_stays_redacted(self):
         path = self.fixture.root / 'active-private-path-marker'
         result = self.run_cli('--workspace', str(path))

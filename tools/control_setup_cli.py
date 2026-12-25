@@ -226,9 +226,9 @@ def setup_status(root=None):
 
 def prepared_status(root, key, revision):
     """Private response for Codex. Never accept a write or echo identifiers on stderr."""
-    _fc().identity(key, 'task key')
+    _fc().checked(_fc().identity, key, 'task key')
     if not isinstance(revision, str) or not re.fullmatch('[0-9a-f]{64}', revision):
-        raise ValueError('Expected a revision')
+        raise _fc().ControlDiagnostic('Exact task revision SHA256 required')
     root = _fc().workspace.private_dir(root)
     catalogue = _fc().workspace.current(root, repair=False)
     row = next((r for r in catalogue['tasks'] if r['key'] == key), None)
@@ -496,8 +496,8 @@ def main(argv=None):
             return code
         if args.command == 'setup-status':
             selected = args.key is not None or args.expected_revision is not None
-            if selected and not args.workspace:
-                raise ValueError('Select a registered workspace')
+            if selected and not (args.workspace and args.key and args.expected_revision):
+                raise _fc().ControlDiagnostic('A check of a prepared task requires --workspace, --key and --expected-revision')
             value = _fc().prepared_status(args.workspace,args.key,args.expected_revision) if selected else _fc().setup_status(args.workspace)
             print(json.dumps(value, ensure_ascii=True, allow_nan=False))
             return 0
@@ -580,9 +580,12 @@ def main(argv=None):
         elif args.command == 'context':
             value = _fc().relay_request(args.workspace, 'context', file_key=args.file_key, session_id=args.session_id)
         elif args.command == 'changes':
-            cursor = json.loads(args.cursor) if args.cursor else None
+            try:
+                cursor = json.loads(args.cursor) if args.cursor else None
+            except ValueError:
+                raise _fc().ControlDiagnostic('--cursor must be the JSON that a previous changes query returned') from None
             if not 0 <= args.timeout <= 60:
-                raise ValueError('Changes timeout must be between 0 and 60 seconds')
+                raise _fc().ControlDiagnostic('Changes timeout must be between 0 and 60 seconds')
             _fc().require_watch_current(args.workspace, args.file_key, args.page_id)
             value = _fc().change_request(args.workspace, args.file_key, args.page_id,
                                    cursor=cursor, timeout=args.timeout)
@@ -591,12 +594,12 @@ def main(argv=None):
                 value = _fc().relay_request(args.workspace, 'profile-get', file_key=args.file_key, session_id=args.session_id)
             elif args.action == 'status':
                 if not args.request_id:
-                    raise ValueError('Profile status requires --request-id')
+                    raise _fc().ControlDiagnostic('Profile status requires --request-id')
                 value = _fc().relay_request(args.workspace, 'profile-status', request_id=args.request_id)
             else:
                 max_wait = runtime_limits.LIMITS['control']['maxWaitSeconds']
                 if not args.plan or not args.seat or not args.expected_context or not 1 <= args.timeout <= max_wait:
-                    raise ValueError('Profile set requires --plan, --seat, --expected-context and a valid timeout')
+                    raise _fc().ControlDiagnostic('Profile set requires --plan, --seat, --expected-context and a valid timeout')
                 value = _fc().relay_request(args.workspace, 'profile-set', profile={'plan': args.plan, 'seat': args.seat},
                                       expected_context=args.expected_context, file_key=args.file_key, session_id=args.session_id)
                 if value.get('state') == 'pending':
@@ -607,32 +610,32 @@ def main(argv=None):
         else:
             viewer_options = {}
             if args.operation != 'selection-info' and (args.inspect_node_ids or args.inspect_fields):
-                raise ValueError('Property reads require selection-info')
+                raise _fc().ControlDiagnostic('Property reads require selection-info')
             if args.operation not in _fc().CAROUSEL_OPERATIONS and (args.execution_id is not None or args.state_id is not None):
-                raise ValueError('Carousel flags do not match the selected operation')
+                raise _fc().ControlDiagnostic('Carousel flags do not match the selected operation')
             if args.operation == 'select-node':
-                if args.language is not None or args.include_text or args.geometry_node_ids: raise ValueError('Viewer flags do not match select-node')
+                if args.language is not None or args.include_text or args.geometry_node_ids: raise _fc().ControlDiagnostic('Viewer flags do not match select-node')
                 viewer_options = {'node_id': args.node_id}
             elif args.operation == 'viewer-language':
-                if args.node_id is not None or args.include_text or args.geometry_node_ids: raise ValueError('Viewer flags do not match viewer-language')
+                if args.node_id is not None or args.include_text or args.geometry_node_ids: raise _fc().ControlDiagnostic('Viewer flags do not match viewer-language')
                 viewer_options = {'language': args.language}
             elif args.operation == 'selection-info':
-                if args.node_id is not None or args.language is not None: raise ValueError('Viewer flags do not match selection-info')
+                if args.node_id is not None or args.language is not None: raise _fc().ControlDiagnostic('Viewer flags do not match selection-info')
                 if args.geometry_node_ids is not None and args.include_text:
-                    raise ValueError('Geometry-only selection-info cannot include text')
+                    raise _fc().ControlDiagnostic('Geometry-only selection-info cannot include text')
                 viewer_options = {'include_text': args.include_text}
                 if args.geometry_node_ids is not None: viewer_options['geometry_node_ids'] = args.geometry_node_ids
                 if args.inspect_node_ids: viewer_options['inspect_node_ids'] = args.inspect_node_ids
                 if args.inspect_fields: viewer_options['fields'] = args.inspect_fields
             elif args.operation == 'viewer-history':
                 if args.node_id is not None or args.language is not None or args.include_text or args.geometry_node_ids:
-                    raise ValueError('Viewer flags do not match viewer-history')
+                    raise _fc().ControlDiagnostic('Viewer flags do not match viewer-history')
             elif args.operation in _fc().CAROUSEL_OPERATIONS:
                 if args.node_id is not None or args.language is not None or args.include_text or args.geometry_node_ids:
-                    raise ValueError('Viewer flags do not match carousel operation')
+                    raise _fc().ControlDiagnostic('Viewer flags do not match carousel operation')
                 viewer_options = {'execution_id': args.execution_id, 'state_id': args.state_id}
             elif args.node_id is not None or args.language is not None or args.include_text or args.geometry_node_ids:
-                raise ValueError('Viewer flags do not match the selected operation')
+                raise _fc().ControlDiagnostic('Viewer flags do not match the selected operation')
             value = _fc().run_control_operation(
                 args.workspace, args.key, args.operation, args.file_key, args.page_id, args.expected_revision, args.timeout,
                 focus_page=args.focus_page, fresh=args.fresh, selected_ids=args.selected_ids, plan_sha256=args.plan_sha256,
