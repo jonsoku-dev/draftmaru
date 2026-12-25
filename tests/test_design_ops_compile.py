@@ -749,6 +749,9 @@ class CommandTest(unittest.TestCase):
         _, value, _ = self.live('look', '--node', '1:2', '--fix-out', target, reply=self.result('looked', inspect={'nodes': [node]}))
         self.assertIn('1 fixes written', value['lint']['fixes'])
         self.assertEqual(self.call('check', target)[0], 0)
+        _, value, _ = self.live('look', '--node', '1:2', '--fix-out', self.folder / 'missing/fix.json', reply=self.result('looked', inspect={'nodes': [node]}))
+        self.assertTrue(value['lint'].get('findings'), value['lint'])
+        self.assertIn('the fixes were not written', value['lint']['fixes'])
 
     def test_a_plan_with_fewer_modes_gets_the_option_that_helps(self):
         failed = {'index': 0, 'op': 'collection-create', 'code': 'figma-error', 'message': 'in addMode: Limited to 1 modes only'}

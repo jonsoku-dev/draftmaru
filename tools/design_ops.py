@@ -167,7 +167,12 @@ def _write_lists(lists, out_dir):
 def _lint(result, profile, theme, fix_out=None):
     import design_lint
     found = design_lint.lint_snapshot(result, profile=profile, theme=theme)
-    fixes = {'fixes': design_lint.write_fixes(found, fix_out)} if fix_out else {}
+    fixes = {}
+    if fix_out:
+        try:
+            fixes['fixes'] = design_lint.write_fixes(found, fix_out)
+        except OSError as problem:
+            fixes['fixes'] = f'the fixes were not written: {problem}'
     findings = found.pop('findings', [])
     result = {**found, **fixes, 'findings': findings[:MAX_FINDINGS]}
     if len(findings) > MAX_FINDINGS:
