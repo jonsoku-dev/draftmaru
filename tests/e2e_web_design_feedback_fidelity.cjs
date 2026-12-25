@@ -575,6 +575,17 @@ test('embedded files, audio players and image buttons keep their place', async t
   assert.deepEqual(plain(capture.images.map(item => [item.requestTarget, item.status, item.alt, item.box.width])), [[picture, 'loaded', 'Go', 40]]);
 });
 
+test('a filled text field is named as missing and its value stays private', async t => {
+  const html = `<!doctype html><title>Fields</title><style>*{border:1px solid #000}</style><input aria-label="empty"><input aria-label="hint" placeholder="Email"><input type="checkbox" checked><textarea aria-label="empty area"></textarea>
+    <input aria-label="filled" value="Private one"><input aria-label="filled hint" type="password" placeholder="Password" value="Private two"><textarea aria-label="filled area">Private three</textarea>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-fields' });
+  if (!observed) return;
+  const { capture } = observed, name = id => capture.screen.elements.find(element => element.id === id)?.name;
+  const missing = (capture.coverage.omissions || []).filter(item => item.reason === 'text of a form control is not read');
+  assert.deepEqual(missing.map(item => name(item.elementId)), ['filled', 'filled hint', 'filled area']);
+  assert.doesNotMatch(JSON.stringify({ ...capture, pathname: null }), /Private/);
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>

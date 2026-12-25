@@ -1560,6 +1560,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         // :placeholder-shown reports whether the browser renders it, without reading the control's value.
         let shown=true;
         try{if(typeof el.matches==='function')shown=el.matches(':placeholder-shown');}catch(_){}
+        // Without a placeholder of its own, a copy of the field with one tells whether something is in it.
+        if(!shown&&(tag==='textarea'||['text','search','url','tel','email','password','number'].includes(el.type))){
+          const probe=el.cloneNode?.();
+          if(probe)probe.placeholder=' ';
+          if(!probe?.matches(':placeholder-shown'))omit(id,'text of a form control is not read');
+        }
         const hint=typography(ps,el.placeholder||''), fade=numeric1(ps.opacity);
         if(fade<1&&hint.color){const [solid,alpha]=opaque(hint.color);hint.color=solid+Math.round(alpha*fade*255).toString(16).padStart(2,'0');}
         if(el.placeholder&&shown&&ink(ps))push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:b.y+(b.height-lineHeight)/2,height:lineHeight,width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:hint});
