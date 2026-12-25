@@ -198,6 +198,8 @@ def _validate_element_text(e):
             'color',
             'linearGradient',
             'paintApproximation',
+            'italic',
+            'textDecoration',
         }:
             raise ValueError('Unsupported observed text fields')
         if e.get('kind') == 'text' and not isinstance(text.get('characters'), str):
@@ -205,6 +207,8 @@ def _validate_element_text(e):
         if 'breakBefore' in text and (e.get('kind') != 'text'
                 or text['breakBefore'] not in ('space', 'none', 'hard')):
             raise ValueError('Invalid captured text break')
+        if text.get('italic', True) is not True or text.get('textDecoration', 'underline') not in ('underline', 'line-through'):
+            raise ValueError('Unsupported text slant or line')
         for key in ('fontSize', 'fontWeight', 'lineHeight', 'letterSpacing'):
             if key in text and (
                 type(text[key]) not in (int, float)

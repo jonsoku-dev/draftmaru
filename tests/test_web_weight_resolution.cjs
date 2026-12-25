@@ -60,3 +60,17 @@ const corner = fill(Math.atan2(50, -200) * 180 / Math.PI);
 assert.deepEqual([[0, 0], [1, 0], [0, 1], [1, 1]].map(point => along(corner, ...point)), [0, .5, .5, 1]);
 fill(90, '#ffffff');
 assert.deepEqual(Array.from(box.fills, paint => paint.type), ['SOLID', 'GRADIENT_LINEAR'], 'the color lies below the gradient');
+
+// The system font has another name in Figma, and families name their slanted faces in different ways.
+const face = (family, styles, text) => {
+  const element = { kind: 'text', text: { fontFamily: 'system-ui', fontWeight: 400, ...text } };
+  const available = [{ family: 'Inter', style: 'Regular' }, { family: 'Inter', style: 'Italic' }, ...styles.map(style => ({ family, style }))];
+  const found = bridge.webFontFor(element, bridge.webResolveFontMap(available, [{ elements: [element] }]));
+  return [found.font.family, found.font.style, found.fallback?.reason];
+};
+assert.deepEqual(face('SF Pro', ['Regular', 'Semibold'], { fontWeight: 600 }), ['SF Pro', 'Semibold', 'family-alias']);
+assert.deepEqual(face('SF Pro', ['Regular', 'Regular Italic'], { italic: true }), ['SF Pro', 'Regular Italic', 'family-alias']);
+assert.deepEqual(face('Other', ['Regular'], { italic: true }), ['Inter', 'Italic', 'family-not-installed']);
+assert.deepEqual(face('Arial', ['Regular', 'Bold', 'Bold Italic'], { fontFamily: 'Arial', fontWeight: 700, italic: true }), ['Arial', 'Bold Italic', undefined]);
+assert.deepEqual(face('Helvetica', ['Regular', 'Oblique'], { fontFamily: 'Helvetica', italic: true }), ['Helvetica', 'Oblique', undefined]);
+assert.deepEqual(face('Menlo', ['Regular'], { fontFamily: 'Menlo', italic: true }), ['Menlo', 'Regular', 'italic-not-installed']);

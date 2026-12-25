@@ -285,18 +285,31 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if (style.textTransform === 'capitalize') return characters.replace(/(^|\s)(\p{L})/gu, (_, space, letter) => space + letter.toUpperCase());
     return characters;
   }
-  function typography(style, characters) {
+  // CSS draws a line under or through all words inside the element that sets it, but not inside boxes of their own.
+  function textLine(el) {
+    const lines=new Set();
+    for(let up=el;up;up=up.parentElement){
+      const s=getComputedStyle(up);
+      if(s.textDecorationLine&&(!s.textDecorationColor||color(s.textDecorationColor)))for(const line of s.textDecorationLine.split(' '))lines.add(line);
+      if(['absolute','fixed'].includes(s.position)||['left','right'].includes(s.float)||/^inline-/.test(s.display))break;
+    }
+    return ['underline','line-through'].find(line=>lines.has(line));
+  }
+  function typography(style, characters, el) {
     characters = textTransform(style, characters);
     const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
     const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
     const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
-    const text={characters, fontFamily:style.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g,''),
+    const text={characters, fontFamily:drawnFamily(style.fontFamily),
       fontWeight:numeric(style.fontWeight,400),fontSize:numeric(style.fontSize,16),
       lineHeight:numeric(style.lineHeight,numeric(style.fontSize,16)*1.2),
       textAlignHorizontal:({center:'center',right:'right',end:'right'})[style.textAlign]||'left',
       color:gradient?undefined:color(style.color)||'#000000'};
     const measuredSpacing=/^(-?(?:\d+\.?\d*|\.\d+))px$/.exec(typeof style.letterSpacing==='string'?style.letterSpacing.trim():'');
     if(measuredSpacing){const value=Number(measuredSpacing[1]);if(Number.isFinite(value))text.letterSpacing=value;}
+    if(/^(?:italic|oblique)/.test(style.fontStyle||''))text.italic=true;
+    const line=el&&textLine(el);
+    if(line)text.textDecoration=line;
     if(gradient)text.linearGradient=gradient;
     else if(clipped){
       const first=cssGradient;
@@ -431,6 +444,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return radii.every(value=>value===radii[0])?{borderRadius:radii[0]}:{cornerRadii:radii};
   }
   const rounding=({borderRadius,cornerRadii})=>borderRadius?{borderRadius}:cornerRadii?{cornerRadii}:null;
+  // Chrome draws an unstyled control with a thin round line, whatever its computed border says.
+  // shortcut: light color scheme only, and a control that only sets border-radius:0 looks unstyled too.
+  function plainControl(style) {
+    if(!style.appearance||style.appearance==='none'||numeric(style.borderTopLeftRadius)
+      ||!['#efefef','#efefef4d','#ffffff'].includes(color(style.backgroundColor)))return null;
+    const same=key=>['Right','Bottom','Left'].every(side=>style['border'+side+key]===style['borderTop'+key])&&style['borderTop'+key];
+    const line=same('Style'), width=numeric(same('Width')), stroke=color(same('Color')||''), button=color(style.backgroundColor)!=='#ffffff';
+    if(!(width===2&&(line==='outset'&&button||line==='inset')||width===1&&line==='solid')||!['#000000','#767676','#7676764d'].includes(stroke)
+      ||stroke==='#000000'&&line!=='outset')return null;
+    return {borderWidth:1,borderColor:stroke==='#000000'?'#767676':stroke,borderRadius:2};
+  }
   function paint(style, allowColorFilters=false, bounds=null, captureSvgFilter=false, maskDrawn=false) {
     const p={},bg=color(style.backgroundColor),border=numeric(style.borderTopWidth);
     if (bg) p.background=bg;
@@ -460,7 +484,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const stroke=width>0?color(style['border'+side+'Color']):null;
       return stroke?{width,stroke,solid:lineStyle==='solid'}:{width:0,stroke:null,solid:true};
     });
-    const painted=sides.filter(side=>side.stroke);
+    const native=plainControl(style), painted=native?[]:sides.filter(side=>side.stroke);
     if(painted.some(side=>!side.solid))limitations.add('non-solid CSS border style drawn as solid');
     if(painted.length===4&&painted.every(side=>side.width===border&&side.stroke===painted[0].stroke)){p.borderWidth=border;p.borderColor=painted[0].stroke;}
     else if(painted.length){
@@ -474,7 +498,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         else limitations.add('mixed-color non-solid borders use the widest side color');
       }
     }
-    Object.assign(p,corners(style,bounds));
+    Object.assign(p,native||corners(style,bounds));
     if(p.borderSideColors&&rounding(p))limitations.add('mixed-color border edges are drawn with square corners');
     if(numeric(style.opacity,1)<1)p.opacity=numeric(style.opacity,1);
     const effects=[];
@@ -700,10 +724,36 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // An icon font of any name draws "arrow_back" as one picture, so the word is far from as wide as its letters. In text fonts
   // the two differ by a tenth, and by a quarter in a script such as Zapfino.
   let ruler;
-  function wordIsOneGlyph(style, word) {
-    if(!/^[a-z0-9_-]{2,40}$/i.test(word))return false;
+  function canMeasure() {
     if(ruler===undefined)ruler=document.createElement?.('canvas')?.getContext?.('2d')||null;
-    if(!ruler?.measureText)return false;
+    return !!ruler?.measureText;
+  }
+  // The first name of a font list is often one that this browser lacks, such as -apple-system in Chrome. Name the font that draws.
+  const COMMON_FONTS=['Arial','Helvetica','Times New Roman','Times','Menlo','Courier New','Courier','Apple SD Gothic Neo','AppleMyungjo','Hiragino Sans','Hiragino Mincho ProN',
+    'PingFang SC','Songti SC','Segoe UI','Malgun Gothic','Batang','Yu Gothic','Consolas','DejaVu Sans','DejaVu Serif','DejaVu Sans Mono','Liberation Sans','Liberation Serif','Liberation Mono'];
+  const drawnFamilies=new Map();
+  function drawnFamily(list) {
+    if(drawnFamilies.has(list))return drawnFamilies.get(list);
+    const bare=name=>name.trim().replace(/^['"]|['"]$/g,''), names=splitCssList(list);
+    let drawn=bare(names[0]);
+    if(canMeasure()){
+      const width=font=>{ruler.font='40px '+font;return ruler.measureText('mMwWiIlL0123&Qg').width;};
+      const faces=[...(document.fonts||[])], has=name=>{
+        const own=faces.filter(face=>bare(face.family)===bare(name));
+        return own.length?own.some(face=>face.status==='loaded'):['monospace','serif'].some(other=>width(name+','+other)!==width(other));
+      };
+      const used=names.find(has);
+      if(used&&!/^(?:serif|sans-serif|monospace|cursive|fantasy)$/.test(used.trim()))drawn=bare(used);
+      else{
+        const size=width(used||'"no such font"');
+        drawn=COMMON_FONTS.find(name=>has('"'+name+'"')&&width('"'+name+'"')===size)||bare(used||names[0]);
+      }
+    }
+    drawnFamilies.set(list,drawn);
+    return drawn;
+  }
+  function wordIsOneGlyph(style, word) {
+    if(!/^[a-z0-9_-]{2,40}$/i.test(word)||!canMeasure())return false;
     ruler.font=canvasFont(style);
     const whole=ruler.measureText(word).width, letters=[...word].reduce((sum,letter)=>sum+ruler.measureText(letter).width,0);
     return Math.min(whole,letters)<Math.max(whole,letters)*.6;
@@ -1054,7 +1104,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(!segment)return;
       const value=segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
-        const run=typography(style,value);
+        const run=typography(style,value,node.parentElement);
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){
@@ -1204,6 +1254,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(node.tagName==='BR')return false;
     const own=getComputedStyle(node), {borderRadius,cornerRadii,...look}=paint(own);
     if(Object.keys(look).length)return false;
+    if(node.textContent.trim()&&textLine(node)!==textLine(node.parentElement))return false;
     // MUI and Ant Design put an empty box for the click effect into each button.
     return !node.textContent.trim()||own.display!=='none'&&own.visibility!=='hidden'&&!['absolute','fixed'].includes(own.position)
       &&['color','fontFamily','fontSize','fontStyle','fontWeight','letterSpacing','textTransform'].every(key=>own[key]===s[key]);
@@ -1355,7 +1406,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       let labelBox=null;
       if(canLabelButton && el.getClientRects().length===1 && !mediaChild && !ownIcon && el.children.length<=1
         && [...(el.querySelectorAll?.('*')||[])].every(node=>plainLabel(node,s))){
-        const labelRange=document.createRange();labelRange.selectNodeContents(el);
+        // An empty box for the click effect fills the button. It is no part of the label.
+        const words=[...(el.childNodes||[])].filter(node=>node.textContent?.trim()), labelRange=document.createRange();
+        if(words.length&&words.length<el.childNodes.length){labelRange.setStartBefore(words[0]);labelRange.setEndAfter(words.at(-1));}
+        else labelRange.selectNodeContents(el);
         const measured=box(labelRange.getBoundingClientRect());
         labelBox={x:round(measured.x-b.x),y:round(measured.y-b.y),width:measured.width,height:measured.height};
         // In <a><code>…</code></a> the label can be taller than the link. That is text with its own box, not a control.
@@ -1365,7 +1419,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         // Reuse visually equivalent controls only. Identity also contains geometry
         // when its height and visual treatment match a prior control.
         pushShadows(id,path,b,p);
-        const text=typography(s,label);const roleToken=tag==='a'?'link':'button';
+        const text=typography(s,label,el);const roleToken=tag==='a'?'link':'button';
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)

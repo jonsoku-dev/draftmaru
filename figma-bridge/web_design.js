@@ -709,6 +709,7 @@ function webValidate(plan) {
       if (text.breakBefore !== undefined && (element.kind !== 'text' || !['space', 'none', 'hard'].includes(text.breakBefore))) {
         throw Error('Invalid captured text break');
       }
+      if ((text.italic ?? true) !== true || !['underline', 'line-through', undefined].includes(text.textDecoration)) throw Error('Unsupported text slant or line');
       if (text.letterSpacing !== undefined && !Number.isFinite(text.letterSpacing)) throw Error('Text letter spacing must be finite pixels');
       if (text.paintApproximation !== undefined && (text.paintApproximation !== 'first-gradient-stop'
           || !/^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(text.color || ''))) throw Error('Text gradient approximation needs a visible literal color');
@@ -1287,7 +1288,15 @@ function webImagePaint(node, element) {
   webStrokes(node, paint);
 }
 
+// The names that a page gives to the font of the system, and that font in Figma.
+const WEB_FONT_ALIASES = { geistsans: ['geist'], systemui: ['sfpro', 'segoeui'], applesystem: ['sfpro'], blinkmacsystemfont: ['sfpro', 'segoeui'] };
+
 function webFontStyle(text) {
+  const upright = webUprightStyle(text);
+  return !text.italic ? upright : upright === 'Regular' ? 'Italic' : `${upright} Italic`;
+}
+
+function webUprightStyle(text) {
   return ({ 100: 'Thin', 200: 'Extra Light', 300: 'Light', 400: 'Regular', 500: 'Medium',
     600: 'Semi Bold', 700: 'Bold', 800: 'Extra Bold', 900: 'Black' })[Number(text.fontWeight)] || 'Regular';
 }
@@ -1325,26 +1334,30 @@ function webResolveFontMap(available, screens) {
     const family = text.fontFamily || 'Inter';
     const style = webFontStyle(text);
     const key = `${family}\0${style}`;
-    if (!requests.has(key)) requests.set(key, { family, style, key, requestedWeight: text.fontWeight ?? 400 });
+    if (!requests.has(key)) requests.set(key, { family, style, upright: webUprightStyle(text), key, requestedWeight: text.fontWeight ?? 400 });
   }
   const resolved = new Map();
   const fontKey = value => String(value).normalize('NFKC').toLowerCase().replace(/[\s_-]/g, '');
   for (const request of requests.values()) {
     const family = fontKey(request.family);
-    const exact = available.find(font => fontKey(font.family) === family && fontKey(font.style) === fontKey(request.style));
-    const familyRegular = available.find(font => fontKey(font.family) === family && fontKey(font.style) === 'regular');
-    const resolvedFamily = family === 'geistsans' ? 'geist' : family;
-    const alias = resolvedFamily !== family && available.find(font => fontKey(font.family) === resolvedFamily && fontKey(font.style) === fontKey(request.style));
-    const fallback = exact || alias || webNearestUpright(available, family, request.style, fontKey) || familyRegular
-      || webNearestUpright(available, 'inter', request.style, fontKey)
-      || available.find(font => fontKey(font.family) === 'inter' && fontKey(font.style) === 'regular')
+    const italic = request.style !== request.upright;
+    const face = (name, style) => available.find(font => fontKey(font.family) === name && fontKey(font.style) === fontKey(style));
+    // SF Pro says "Regular Italic", Helvetica says "Oblique".
+    const wanted = name => face(name, request.style)
+      || (italic && (face(name, `${request.upright} Italic`) || face(name, request.style.replace('Italic', 'Oblique')))) || null;
+    const nearest = name => wanted(name) || (italic && face(name, request.upright))
+      || webNearestUpright(available, name, request.upright, fontKey) || face(name, 'Regular');
+    const resolvedFamily = (WEB_FONT_ALIASES[family] || []).find(name => available.some(font => fontKey(font.family) === name)) || family;
+    const exact = wanted(family), alias = resolvedFamily !== family && wanted(resolvedFamily);
+    const fallback = exact || alias || nearest(family) || nearest(resolvedFamily) || nearest('inter')
       || available.find(font => fontKey(font.style) === 'regular');
     if (!fallback) throw Error('No regular native font is available');
     const exactWeight = [100, 200, 300, 400, 500, 600, 700, 800, 900].includes(Number(request.requestedWeight));
     const sameFamily = [family, resolvedFamily].includes(fontKey(fallback.family));
     resolved.set(request.key, { font: fallback, fallback: exact && exactWeight ? null : {
-      requested: { family: request.family, weight: request.requestedWeight }, used: fallback,
-      reason: !sameFamily ? 'family-not-installed' : exact ? 'weight-without-named-style' : alias ? 'family-alias' : 'weight-not-installed',
+      requested: { family: request.family, weight: request.requestedWeight, ...(italic ? { italic } : {}) }, used: fallback,
+      reason: !sameFamily ? 'family-not-installed' : exact ? 'weight-without-named-style' : alias ? 'family-alias'
+        : italic && fontKey(fallback.style) === fontKey(request.upright) ? 'italic-not-installed' : 'weight-not-installed',
     } });
   }
   return resolved;
@@ -1434,6 +1447,8 @@ async function webPrimeGlyphs(figma, plan, screens, fonts) {
   }
 }
 
+const WEB_TEXT_LINES = { underline: 'UNDERLINE', 'line-through': 'STRIKETHROUGH' };
+
 function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, created) {
   const text = element.text || {};
   const loaded = webFontFor(element, fonts);
@@ -1445,6 +1460,7 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
   if (Number.isFinite(text.fontSize) && text.fontSize > 0) node.fontSize = text.fontSize;
   if (Number.isFinite(text.lineHeight) && text.lineHeight > 0) node.lineHeight = { unit: 'PIXELS', value: text.lineHeight };
   if (Number.isFinite(text.letterSpacing)) node.letterSpacing = { unit: 'PIXELS', value: text.letterSpacing };
+  if (text.textDecoration) node.textDecoration = WEB_TEXT_LINES[text.textDecoration];
   const align = { left: 'LEFT', center: 'CENTER', right: 'RIGHT', justified: 'JUSTIFIED' }[String(text.textAlign || text.textAlignHorizontal || 'left').toLowerCase()];
   if (align) node.textAlignHorizontal = align;
   if (element.kind === 'component') node.textAlignVertical = 'CENTER';
@@ -1500,6 +1516,7 @@ function webComponentFamily(element, fonts) {
       color: textColor,
       gradient: text.linearGradient || null,
       requestedFamily: text.fontFamily || 'Inter',
+      ...(text.textDecoration ? { textDecoration: text.textDecoration } : {}),
     } : null,
     paint: {
       background: paint.background || null,
@@ -2250,6 +2267,7 @@ function webTextStyleSpec(element) {
     color: text.color || element.paint?.color || null,
   };
   if (text.linearGradient) spec.linearGradient = text.linearGradient;
+  if (text.textDecoration) spec.textDecoration = text.textDecoration;
   if (text.paintApproximation) spec.paintApproximation = text.paintApproximation;
   return spec;
 }
@@ -2293,6 +2311,9 @@ function webVerifyTextTypography(textNode, element, expectedFont) {
         || Math.abs(lineHeight.value - expectedText.lineHeight) > 0.01) {
       throw Error(`Imported component text line height differs from the captured typography for ${element.id}`);
     }
+  }
+  if (expectedText.textDecoration && textNode.textDecoration !== WEB_TEXT_LINES[expectedText.textDecoration]) {
+    throw Error(`Imported text line differs from the captured typography for ${element.id}`);
   }
   if (Number.isFinite(expectedText.letterSpacing)) {
     if (typeof textNode.getRangeLetterSpacing !== 'function') {

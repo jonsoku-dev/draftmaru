@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "9327dc6d6ff0be0c109a8af30eb093c2a716fda3898bdadceae34cb7b267ae06"
+      "sha256": "fd5f97184f6103f130f9051385969bf92f128e3ac168b72c4453468a46f0b379"
     },
     {
       "path": "figma-bridge/workspace_changes.js",

@@ -367,6 +367,16 @@ test('icons keep their shape, color, size and place however the page draws them'
     assert.deepEqual(colors('float'), ['#eeeeee', '#ee1111']);
     // An empty box for the click effect does not change a button; two lines are no single label.
     assert.deepEqual(row('ripple').map(element => [element.kind, element.text?.characters]), [['component', 'Save']]);
+    assert.equal(row('ripple')[0].props.labelBox.x, 20);
+    // Chrome draws an unstyled control with a thin round line, not with the border that it reports.
+    assert.deepEqual(row('plain-controls').filter(element => element.paint?.borderWidth || element.paint?.borderSides).map(element => [element.paint.borderWidth, element.paint.borderColor, element.paint.borderRadius]),
+      [[1, '#767676', 2], [1, '#7676764d', 2], [1, '#767676', 2], [2, '#000000', undefined]]);
+    assert.deepEqual(row('font-list').filter(element => element.text).map(element => element.text.fontFamily), ['Arial', 'system-ui'], 'the font that draws, not the first name');
+    const looks = row('text-look').filter(element => element.text).map(element => [element.text.characters.trim(), element.text.textDecoration, element.text.italic]);
+    assert.deepEqual(looks.filter(look => look[1] || look[2]), [['link', 'underline', undefined], ['slanted', undefined, true], ['old', 'line-through', undefined], ['part', 'underline', undefined]]);
+    const nativeText = words => page.findAll(node => node.type === 'TEXT' && node.characters.trim() === words)[0];
+    assert.equal(nativeText('link').textDecoration, 'UNDERLINE');
+    assert.equal(nativeText('old').textDecoration, 'STRIKETHROUGH');
     assert.deepEqual(row('two-lines').map(element => element.text?.characters), [undefined, 'Buy', 'now']);
     assert.deepEqual(row('ghost-button').map(element => [element.kind, element.paint]), [['frame', { borderColor: '#222222', borderWidth: 1, borderRadius: 4 }], ['component', { borderRadius: 4 }]]);
     assert.deepEqual(row('ring-offset').map(element => element.paint.borderColor), ['#2222dd', '#ffffff', undefined]);

@@ -525,9 +525,9 @@
       "id": "AC-WEB-GAP-MARKS",
       "type": "acceptance",
       "title": "Each gap has a named mark in its place that the agent can list",
-      "status": "unverified",
+      "status": "verified",
       "source": "../../tests/e2e_web_design_feedback_fidelity.cjs",
-      "detail": "An embedded page, a sprite in another file and a control drawn by the browser each get one use of the same component at the measured box. The layer name and the plugin data hold the element ID and the reason. design_ops look --list not-imported returns the layer, ID, reason and screen. Figma Desktop readback is pending."
+      "detail": "An embedded page, a sprite in another file and a control drawn by the browser each get one use of the same component at the measured box. The layer name and the plugin data hold the element ID and the reason. design_ops look --list not-imported returns the layer, ID, reason and screen. In Figma Desktop, three imported pages kept eight marks at their places, and the list returned all eight."
     },
     {
       "id": "TEST-WEB-GAP-LIST",

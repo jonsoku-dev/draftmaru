@@ -48,7 +48,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 
 | On the page | In Figma |
 | --- | --- |
-| Text | Editable text per line, with the measured font, size, line height, weight, color, and supported `text-transform`. Placeholders use their `::placeholder` style. |
+| Text | Editable text per line, with the measured font, size, line height, weight, color, italics, underline or strikethrough, and supported `text-transform`. Placeholders use their `::placeholder` style. |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
 | Corners | One radius, or one for each corner |
@@ -58,7 +58,9 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Radial gradient with percentage centers and color stops | An editable fill |
 | One linear gradient behind a whole box | An editable fill above the background color. Repeated patterns and gradients over a picture are listed as left out. |
+| Font | The font that the browser really drew, which is not always the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma has it. |
 | Font that Figma does not have | Inter in the nearest weight |
+| Button or input without a style of its own | The thin round border that Chrome draws |
 | Same-origin images | Image layers from your local files |
 
 Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. Embedded pages and controls that the browser draws itself, such as sliders, are listed too. Each gap gets a [mark in Figma](#not-imported). An effect that cannot be applied has a reason. For example, the soft shadow of a box without a fill is left out, because Figma would draw it around the icons and text inside the box. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
