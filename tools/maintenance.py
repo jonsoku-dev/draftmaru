@@ -50,29 +50,6 @@ def _collect_json_imports(node, modules, decoders):
                 decoders.add(alias.asname or alias.name)
 
 
-def _walk_function_ast(root_node):
-    nodes = []
-    stack = [root_node]
-    pop = stack.pop
-    append = stack.append
-    append_node = nodes.append
-    AST = ast.AST
-    while stack:
-        node = pop()
-        append_node(node)
-        for field in node._fields:
-            value = getattr(node, field, None)
-            if value is None:
-                continue
-            if type(value) is list:
-                for item in value:
-                    if isinstance(item, AST):
-                        append(item)
-            elif isinstance(value, AST):
-                append(value)
-    return nodes
-
-
 def graph_decode_findings(root, *, parsed=None):
     findings = []
     for name, functions in policy(root)['graphDecoding'].items():
@@ -100,7 +77,7 @@ def graph_decode_findings(root, *, parsed=None):
             if function not in declared:
                 findings.append({'path':name, 'line':1, 'message':f'Register the replacement for graph boundary {function}.'})
                 continue
-            fn_nodes = _walk_function_ast(declared[function])
+            fn_nodes = list(ast.walk(declared[function]))
             fn_modules = modules
             fn_decoders = decoders
             for n in fn_nodes:
