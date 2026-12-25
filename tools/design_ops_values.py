@@ -78,7 +78,7 @@ class Values:
         self.errors, self.warnings = [], []
         self.paths = []
         self.refs, self.nodes = {}, {'page': Node('PAGE')}
-        self.names = {}  # (kind, name) -> "as" of a style, variable or collection that this batch creates
+        self.names = {}  # (kind, name) -> "as" names of the style, variable or collection that this batch creates
         self.declared = {}
         self.assets = {}
         self.at = None
@@ -144,6 +144,11 @@ class Values:
             at = name.rfind('/', 0, at)
         return False
 
+    def _created(self, kind, name, accept=None):
+        """The ``as`` names of what this batch creates under this name. Styles of different types can share one."""
+        found = self.names.get((kind, name), []) if isinstance(name, str) else []
+        return [item for item in found if accept and self.refs.get(item, {}).get('type') in accept] or found
+
     def named(self, value, kind, path, accept=None, library=None):
         """Check a style, variable or collection reference given as a string or an object."""
         library = kind != 'collection' if library is None else library
@@ -153,9 +158,12 @@ class Values:
             return None
         ref = self.refs.get(name)
         if ref is None:
-            local = self.names.get((kind, name))
+            local = self._created(kind, name, accept)
+            if len(local) > 1:
+                self.error(path, f'{len(local)} {kind}s of this batch are named {show(name)}; give the "as" name of one')
+                return None
             if local:
-                return self.refs[local]
+                return self.refs[local[0]]
             if IDS[kind].fullmatch(name) or library and KEY_REF.fullmatch(name):
                 return None
             if name.startswith('key:') and not library:
@@ -171,21 +179,21 @@ class Values:
             return None
         return ref
 
-    def _local(self, value, kind):
+    def _local(self, value, kind, accept=None):
         """Swap a path to something this batch creates for its ``as`` name, which resolves without a lookup."""
         key = next(iter(value)) if is_ref(value) else None
         name = value[key] if key else value
-        local = self.names.get((kind, name)) if isinstance(name, str) else None
-        if not local or name in self.refs:
+        local = self._created(kind, name, accept)
+        if len(local) != 1 or name in self.refs:
             return value
-        return {key: local} if key else local
+        return {key: local[0]} if key else local[0]
 
-    def _swap_locals(self, value):
+    def _swap_locals(self, value, accept=None):
         if is_ref(value):
             kind = {'$var': 'variable', '$style': 'style'}.get(next(iter(value)))
-            return self._local(value, kind) if kind else value
+            return self._local(value, kind, accept) if kind else value
         if isinstance(value, dict):
-            return {key: self._swap_locals(item) for key, item in value.items()}
+            return {key: self._swap_locals(item, (self.contract['props'].get(key, {}).get('style'),)) for key, item in value.items()}
         if isinstance(value, list):
             return [self._swap_locals(item) for item in value]
         return value

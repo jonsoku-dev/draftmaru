@@ -37,7 +37,7 @@ class Rules(Values):
         for field in ('props', 'values', 'ranges', 'track', 'expect', 'config', 'style', 'variable', 'collection'):
             if field in op:
                 kind = field if field in ('style', 'variable', 'collection') else None
-                op[field] = self._local(op[field], kind) if kind else self._swap_locals(op[field])
+                op[field] = self._local(op[field], kind, ('ANIMATION',) if name.startswith('motion') else (op.get('kind'),)) if kind else self._swap_locals(op[field])
         for field in spec['req']:
             options = field.split('|')
             present = [item for item in options if item in op]
@@ -594,13 +594,14 @@ class Rules(Values):
         """Declare a style, variable or collection so that later operations can use its name."""
         if not isinstance(name, str):
             return
-        if (kind, name) in self.names:
+        made = self.names.setdefault((kind, name), [])
+        if made and (kind != 'style' or any(self.refs.get(item, {}).get('type') == info['type'] for item in made)):
             self.error(f'{path}.name', f'this batch already creates a {kind} named {show(name)}')
             return
         if 'as' not in op:
             op['as'] = f'auto/{kind}-{self.at + 1}'
         self.declare(op['as'], path, kind, **info)
-        self.names[(kind, name)] = op['as']
+        made.append(op['as'])
 
     def _op_style_set(self, op, path, _nodes):
         ref = self.named(op['style'], 'style', f'{path}.style')

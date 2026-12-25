@@ -330,6 +330,13 @@ class RefusalTest(unittest.TestCase):
             ('ops[1].after', 'needs a PAINT style', [STYLE, {'op': 'style-move', 'kind': 'PAINT', 'style': 'Red', 'after': 'body'}]),
         ))
         self.assertEqual(compile_ops({**paint, 'props': {'fills': '#f00'}}).payload['ops'][0]['props']['paints'][0]['color'], {'r': 1, 'g': 0, 'b': 0})
+        # Styles of different kinds can share a name; the property or the operation says which one is meant.
+        effect = {'op': 'style-create', 'kind': 'EFFECT', 'name': 'Red'}
+        *_, made, move = compile_ops(paint, effect, STYLE, *frame(fillStyle='Red', effectStyle='Red'),
+                                     {'op': 'style-move', 'kind': 'EFFECT', 'style': 'Red', 'after': 'Red'}).payload['ops']
+        self.assertEqual((made['props']['fillStyle'], made['props']['effectStyle'], move['style']), ({'$style': 'auto/style-1'}, {'$style': 'auto/style-2'}, 'auto/style-2'))
+        self.table((('ops[2].name', 'already creates a style named "Red"', [paint, effect, effect]),
+                    ('ops[2].style', '2 styles of this batch are named "Red"; give the "as" name', [paint, effect, {'op': 'style-set', 'style': 'Red', 'props': {'description': 'x'}}])))
         bound = {'bind': {'fontSize': {'$var': 'S/a'}}}
         self.assertEqual(compile_ops({**STYLE, 'props': {'fontSize': {'$var': 'S/a'}}}).payload['ops'][0]['props'], bound)
 
