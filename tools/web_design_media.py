@@ -550,24 +550,39 @@ def _request_policy(url, page_origin, reviewed_origins):
         raise ValueError('Private, loopback, link-local, and metadata-service media hosts are refused')
 
 
+def _run_ffmpeg(command, temp, seconds, failure):
+    """Write temp, or say why there is none. One clip must not lose the other media."""
+    import subprocess
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
+        if not done.returncode and temp.is_file():
+            return None
+    except subprocess.TimeoutExpired:
+        failure += f' within {seconds} seconds'
+    temp.unlink(missing_ok=True)
+    return {'status': 'unavailable', 'reason': failure}
+
+
 def _video_fallback(source, output_dir):
     import shutil
-    import subprocess
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         return {'status': 'unavailable', 'reason': 'ffmpeg not installed'}
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     temp = output_dir / (source.stem + '.first-frame.tmp.png')
-    result = subprocess.run([
+    failure = 'ffmpeg could not extract frame at 0.5 seconds'
+    failed = _run_ffmpeg([
         ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file,pipe',
         '-ss', '0.5', '-i', str(source), '-frames:v', '1', '-vf',
         'scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2', '-an', '-sn', str(temp),
-    ], capture_output=True, text=True, timeout=45)
-    if result.returncode or not temp.is_file() or not temp.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'):
-        temp.unlink(missing_ok=True)
-        return {'status': 'unavailable', 'reason': 'ffmpeg could not extract frame at 0.5 seconds'}
+    ], temp, 45, failure)
+    if failed:
+        return failed
     raw = temp.read_bytes()
+    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+        temp.unlink()
+        return {'status': 'unavailable', 'reason': failure}
     width, height = struct.unpack('>II', raw[16:24])
     digest = hashlib.sha256(raw).hexdigest()
     target = output_dir / (digest + '.png')
@@ -607,12 +622,13 @@ def _video_metadata(source):
 
 def _video_derivative(source, output_dir, source_metadata):
     import shutil
-    import subprocess
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         return {'status': 'unavailable', 'reason': 'ffmpeg not installed'}
     if source_metadata.get('metadataStatus') != 'available':
         return {'status': 'unavailable', 'reason': 'source video metadata unavailable'}
+    if not source_metadata['durationSeconds']:
+        return {'status': 'unavailable', 'reason': 'video has no stored duration'}
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     temp = output_dir / (source.stem + '.bounded.tmp.mp4')
@@ -625,10 +641,9 @@ def _video_derivative(source, output_dir, source_metadata):
     else:
         command += ['-an']
     command.append(str(temp))
-    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
-    if result.returncode or not temp.is_file():
-        temp.unlink(missing_ok=True)
-        return {'status': 'unavailable', 'reason': 'ffmpeg could not produce bounded MP4'}
+    failed = _run_ffmpeg(command, temp, 120, 'ffmpeg could not produce bounded MP4')
+    if failed:
+        return failed
     raw = temp.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     target = output_dir / (digest + '.mp4')

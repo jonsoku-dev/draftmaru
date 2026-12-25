@@ -460,6 +460,21 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
         self.assertIn('CalledProcessError', row['videoMetadata']['reason'])
         self.assertEqual(row['derivativeStatus']['reason'], 'source video metadata unavailable')
 
+    def test_a_clip_that_cannot_be_reduced_does_not_lose_the_other_media(self):
+        both = {'images': [{'url': self.origin + '/a.png'}], 'videos': [{'url': self.origin + '/clip.webm'}]}
+        self.tools()
+        # A recording that was written as a stream has no length in its file.
+        self.tool('ffprobe', (self.bin / 'ffprobe').read_text().replace('w=1920; d=2', 'w=1920; d='))
+        rows = self.collect(both)[1]
+        self.assertEqual((rows['/a.png']['status'], rows['/clip.webm']['derivativeStatus']['reason']), ('available', 'video has no stored duration'))
+        self.tools()
+        self.tool('ffmpeg', 'exec sleep 60\n')
+        run = subprocess.run
+        with patch('subprocess.run', lambda command, **options: run(command, **{**options, **({'timeout': .1} if 'ffmpeg' in command[0] else {})})):
+            rows = self.collect(both)[1]
+        self.assertEqual((rows['/a.png']['status'], rows['/clip.webm']['derivativeStatus']['reason'], rows['/clip.webm']['fallbackStatus']['reason']),
+                         ('available', 'ffmpeg could not produce bounded MP4 within 120 seconds', 'ffmpeg could not extract frame at 0.5 seconds within 45 seconds'))
+
     def test_command(self):
         (self.root / 'survey.json').write_text(json.dumps({'origin': 'https://a.example', 'images': []}))
         done = subprocess.run([sys.executable, '-B', str(ROOT / 'tools/web_design_media.py'), '--survey', self.root / 'survey.json', '--out-dir', self.root / 'files', '--index', self.root / 'index.json'],
