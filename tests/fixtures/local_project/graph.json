@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "REQ-001",
+      "type": "requirement",
+      "title": "메모 목록과 빈 목록",
+      "status": "observed",
+      "source": "brief.md"
+    },
+    {
+      "id": "SCR-001",
+      "type": "screen",
+      "title": "메모 목록",
+      "status": "observed",
+      "source": "screen-spec.md"
+    },
+    {
+      "id": "SCR-002",
+      "type": "screen",
+      "title": "메모 작성",
+      "status": "observed",
+      "source": "screen-spec.md"
+    },
+    {
+      "id": "STATE-001",
+      "type": "state",
+      "title": "비어 있음",
+      "status": "observed",
+      "source": "screen-spec.md"
+    },
+    {
+      "id": "ACT-001",
+      "type": "action",
+      "title": "추가",
+      "status": "observed",
+      "source": "screen-spec.md",
+      "source_screen": "SCR-001",
+      "target_ids": [
+        "SCR-002"
+      ]
+    },
+    {
+      "id": "CODE-001",
+      "type": "code",
+      "title": "목록 화면",
+      "status": "verified",
+      "source": "app/app.js"
+    },
+    {
+      "id": "AC-001",
+      "type": "acceptance",
+      "title": "빈 목록 안내",
+      "status": "verified",
+      "source": "evidence/node-tests.tap"
+    },
+    {
+      "id": "TEST-001",
+      "type": "test",
+      "title": "빈 목록 안내",
+      "status": "verified",
+      "source": "evidence/node-tests.tap"
+    },
+    {
+      "id": "AC-002",
+      "type": "acceptance",
+      "title": "브라우저에서 목록 표시",
+      "status": "verified",
+      "source": "evidence/browser.json"
+    },
+    {
+      "id": "TEST-002",
+      "type": "test",
+      "title": "브라우저에서 목록 표시",
+      "status": "verified",
+      "source": "evidence/browser.json"
+    }
+  ],
+  "edges": [
+    {
+      "from": "SCR-001",
+      "to": "STATE-001",
+      "type": "has state"
+    },
+    {
+      "from": "SCR-001",
+      "to": "ACT-001",
+      "type": "triggers"
+    },
+    {
+      "from": "ACT-001",
+      "to": "SCR-002",
+      "type": "navigates to"
+    },
+    {
+      "from": "SCR-001",
+      "to": "CODE-001",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-002",
+      "to": "CODE-001",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-001",
+      "to": "SCR-001",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-001",
+      "to": "SCR-002",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-001",
+      "to": "AC-001",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-001",
+      "to": "TEST-001",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-001",
+      "to": "TEST-001",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-001",
+      "to": "TEST-001",
+      "type": "depends-on"
+    },
+    {
+      "from": "REQ-001",
+      "to": "AC-002",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-002",
+      "to": "TEST-002",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-001",
+      "to": "TEST-002",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-001",
+      "to": "TEST-002",
+      "type": "depends-on"
+    },
+    {
+      "from": "REQ-001",
+      "to": "CODE-001",
+      "type": "depends-on"
+    }
+  ]
+}

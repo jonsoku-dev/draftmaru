@@ -35,8 +35,7 @@
     "tools/figma_draft.py": ["_selected_production_inputs", "make_packet"],
     "tools/design_directions.py": ["require_implementation_selection"],
     "tools/direction_review_surface.py": ["_render"],
-    "tools/affected_tests.py": ["main"],
-    "tools/run_local.py": ["run_example"]
+    "tools/affected_tests.py": ["main"]
   },
   "profiles": {
     "graph": [

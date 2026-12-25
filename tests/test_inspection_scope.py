@@ -15,7 +15,7 @@ class InspectionScopeTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         project = self.root / 'project'
-        shutil.copytree(ROOT / 'examples/idea-notes', project)
+        shutil.copytree(ROOT / 'tests/fixtures/local_project', project)
         brief = project / 'brief.md'
         brief.write_text('기존 화면을 검토해 주세요. 앱 개발은 제외합니다.\n')
         self.inputs = ['--init', '--brief', brief, '--graph', project / 'graph.json',

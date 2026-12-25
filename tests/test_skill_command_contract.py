@@ -2,7 +2,6 @@
 import json
 from pathlib import Path
 import shlex
-import shutil
 import string
 import subprocess
 import sys
@@ -105,24 +104,6 @@ class SkillCommandContractTests(unittest.TestCase):
             rejected = subprocess.run(validate, cwd=root, capture_output=True, text=True)
             self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
             self.assertIn("accepted by", rejected.stderr)
-
-    @unittest.skipUnless(shutil.which("node"), "live example runner requires Node.js")
-    def test_published_live_example_first_command_produces_documented_artifacts(self):
-        guide = ROOT / "skills/draftmaru/references/live-example.md"
-        text = guide.read_text(encoding="utf-8")
-        self.assertIn("python3 -B tools/run_local.py --out /tmp/draftmaru-study-001", text)
-        with tempfile.TemporaryDirectory(prefix="draftmaru-live-example-") as temp:
-            out = Path(temp) / "study-001"
-            result = subprocess.run(
-                [sys.executable, str(ROOT / "tools/run_local.py"), "--out", str(out)],
-                cwd=ROOT, capture_output=True, text=True, timeout=120,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            receipt = json.loads((out / "run.json").read_text(encoding="utf-8"))
-            self.assertEqual(receipt["status"], "passed")
-            for relative in ("ssot-check.json", "manifest-001.json", "rendered/screen-graph.md",
-                             "trace.html", "screen-spec.md", "app", "tests"):
-                self.assertTrue((out / relative).exists(), relative)
 
     def test_the_discover_example_prepares_a_task(self):
         skill = (ROOT / "skills/graph-ssot/SKILL.md").read_text(encoding="utf-8")

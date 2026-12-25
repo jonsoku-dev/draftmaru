@@ -44,7 +44,7 @@ Answer the user in the language that the user writes in. The documents here are 
 | Mobile game campaign | `tools/campaign_forms.py` | [Campaign forms](../../library/campaign-forms.json), [campaign library](references/campaign-library.md) |
 | Figma handoff, specs, token sync, change watching | `tools/design_bundle.py` / `specifications.py` / `figma_follow.py` | [Required native handoff check](references/local-design-audit.md#required-native-handoff-check), [Figma workflow](references/figma-workflow.md), [token sync](references/token-sync.md), [live change sync](../../specs/live-change-sync/spec.md), [requirements](../../specs/README.md) |
 | Resume a review, compare before and after, text placement | `status` / `inspect-flow --require-text-geometry` | [Review status](../../docs/guide.md#review-status), [text placement at generation](../../docs/guide.md#generation-text-layout), [before and after](../../docs/guide.md#compare-flow), [readable specifications](../../docs/guide.md#readable-specifications) |
-| Local brief, catalog, build from a draft | `tools/idea_catalog.py` / `check_project.py` | [Graph contract](references/graph-contract.md), [run record](references/run-record.md), [draft build](references/draft-build.md), [live example](references/live-example.md), [workflow diagram](references/workflow.generated.md) |
+| Local brief, catalog, build from a draft | `tools/idea_catalog.py` / `check_project.py` | [Graph contract](references/graph-contract.md), [run record](references/run-record.md), [draft build](references/draft-build.md), [workflow diagram](references/workflow.generated.md) |
 
 ## Execution rules
 

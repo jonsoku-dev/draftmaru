@@ -27,7 +27,7 @@ The planner looks for acceptance criteria without evidence. The designer compare
 
 ## Handoff inside one project
 
-When the designer selects the Idea Notes list frame in Design, the developer can find `app/app.js#render`, which implements it in the same project. `REQ-dev-handoff` requires a signed selection read that binds the graph and a code baseline, and a state for each target.
+When the designer selects the frame of a list screen in Design, the developer can find the code symbol that implements it in the same project, such as `app/app.js#render`. `REQ-dev-handoff` requires a signed selection read that binds the graph and a code baseline, and a state for each target.
 
 `AC-dev-handoff` reads a real Design selection and checks that the file, page and node ID of the list screen and the code symbol agree in the report.
 

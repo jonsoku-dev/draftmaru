@@ -1151,17 +1151,20 @@ Annotations support Markdown. No supported API to control the **View → Annotat
 
 A developer can find the code for a screen that the designer selected. In `bindings.json`, add the graph target ID to `traceable_handoff.targets`. Give `figma` (`file_key`, `page_id`, `node_id`) and `code_node`. The graph needs an `implemented by` link from the screen, state or action to the code node. The `source` of the code node is a path in the graph folder and a top-level name, such as `app/app.js#render`. JavaScript and Python files are read, not run. [Requirements](../specs/graph-review/spec.md#traceable-project-handoff)
 
-The Idea Notes example links its list screen to `app/app.js#render`. In your own project, skip the first command.
+```json
+"traceable_handoff": {"targets": {"SCREEN_ID": {
+  "figma": {"file_key": "FILE_KEY", "page_id": "PAGE_ID", "node_id": "NODE_ID"},
+  "code_node": "CODE_ID"
+}}}
+```
 
 ```sh
-python3 -B examples/idea-notes/prepare-handoff.py --out PROJECT \
-  --file-key FILE_KEY --page-id PAGE_ID --node-id NODE_ID
 python3 -B tools/check_project.py --init --intent inspect \
   --brief PROJECT/brief.md --graph PROJECT/graph.json \
   --bindings PROJECT/bindings.json --out BASE
 ```
 
-This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the list frame in Design, with **Draftmaru** open. Then read it with a `discover` task of that page.
+This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the frame of the screen in Design, with **Draftmaru** open. Then read it with a `discover` task of that page.
 
 ```sh
 python3 -B tools/figma_control.py run --workspace WORKSPACE --key KEY \

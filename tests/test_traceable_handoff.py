@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,14 +33,21 @@ class TraceableHandoffTests(unittest.TestCase):
         workspace.init(self.workspace, assigned)
         self.prepared = self.prepare('Inspect Design frame')
         control.enable(self.workspace, 49198)
-        result = self.exec_cli('examples/idea-notes/prepare-handoff.py', '--out', self.source,
-                               '--file-key', 'fixturefile', '--page-id', '12:1', '--node-id', '13:4')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        shutil.copytree(ROOT / 'tests/fixtures/local_project', self.source)
+        self.edit('graph.json', lambda graph: next(row for row in graph['nodes'] if row['id'] == 'CODE-001').update(source='app/app.js#render'))
+        self.edit('bindings.json', lambda bindings: bindings.update(traceable_handoff={'targets': {'SCR-001': {
+            'figma': {'file_key': 'fixturefile', 'page_id': '12:1', 'node_id': '13:4'}, 'code_node': 'CODE-001'}}}))
         self.base = self.directory / 'base'
         report = self.init_project(self.base)
         self.assertEqual(self.status(report), 'missing-getter')
         self.manifest = self.base / 'manifest-001.json'
         self.pin = json.loads(self.manifest.read_text())['manifest_sha256']
+
+    def edit(self, name, change):
+        path = self.source / name
+        data = json.loads(path.read_text())
+        change(data)
+        path.write_text(json.dumps(data))
 
     def prepare(self, title, **kwargs):
         return workspace.prepare(self.workspace, 'design', title, 'discover',
@@ -95,7 +103,7 @@ class TraceableHandoffTests(unittest.TestCase):
         operation = self.read_selection(pin=self.pin)
         report, markdown = self.check_project('complete', [operation], expected=0)
         self.assertEqual(self.status(report), 'complete')
-        self.assertEqual(report['targets'][0]['code']['line'], 43)
+        self.assertEqual(report['targets'][0]['code']['line'], 3)
         self.assertEqual(report['targets'][0]['code']['symbol'], 'render')
         self.assertEqual(report['targets'][0]['figma']['type'], 'FRAME')
         self.assertIn('app/app.js#render', markdown)
