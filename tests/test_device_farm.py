@@ -581,11 +581,27 @@ class MatrixRunTests(unittest.TestCase):
             return [call for call in command.calls if 'input' in call]
         self.assertEqual(tap({'id': 'pay'}), [['shell', 'input', 'tap', '50', '30']])
         for target, app in (({'id': 'refund'}, {'package': 'com.example.shop'}), ({'id': 'refund'}, {})):
-            with self.subTest(app=app), self.assertRaisesRegex(ValueError, "not found: {'id': 'refund'}"):
+            with self.subTest(app=app), self.assertRaisesRegex(RuntimeError, "^android-0: ValueError: Target element not found: {'id': 'refund'}"):
                 tap(target, app)
         web = device_farm.WebViewCdpDriver({'cdp_port': 9222})
         with self.assertRaisesRegex(ValueError, "not found: {'id': 'refund'}"):
             web.perform('tap', {'target': {'id': 'refund'}}, None)
+
+
+    def test_a_device_that_cannot_be_reached_does_not_discard_the_others(self):
+        def factory(target):
+            if target['id'] == 'gone':
+                raise ConnectionRefusedError(61, 'Connection refused')
+            return device_farm.AndroidPersistentDriver(target, runner=_Command(self.PNG))
+        targets = [{'id': name, 'platform': 'android'} for name in ('gone', 'here')]
+        report = _run(_manifest(targets=targets), factory)
+        gone, here = report['runs']
+        self.assertEqual((report['status'], report['exit_code'], report['failed_runs']), ('failed', 1, 1))
+        self.assertEqual((gone['run_id'], gone['status'], gone['steps']), ('gone', 'failed', []))
+        self.assertIn('Connection refused', gone['error'])
+        self.assertEqual((here['run_id'], here['status'], len(here['steps'])), ('here', 'passed', 1))
+        with self.assertRaisesRegex(RuntimeError, 'gone: .*Connection refused'):
+            _run(_manifest(targets=targets[:1]), factory)
 
 
 class CommandDriverTests(unittest.TestCase):

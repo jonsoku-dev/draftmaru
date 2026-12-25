@@ -975,14 +975,31 @@ async def run_matrix(
 
     async def _run_guarded(entry: dict) -> dict:
         async with devices[_physical_device(entry['target'])], semaphore:
-            return await asyncio.to_thread(
-                _execute_single_run,
-                ws_path,
-                entry,
-                plan['steps'],
-                driver_factory=factory,
-                store_blobs=store_blobs,
-            )
+            try:
+                return await asyncio.to_thread(
+                    _execute_single_run,
+                    ws_path,
+                    entry,
+                    plan['steps'],
+                    driver_factory=factory,
+                    store_blobs=store_blobs,
+                )
+            except Exception as exc:
+                error = f'{type(exc).__name__}: {exc}'
+                if plan['run_count'] == 1:
+                    raise RuntimeError(f"{entry['run_id']}: {error}") from exc
+                # The other devices keep their results.
+                target = entry['target']
+                return {
+                    'run_id': entry['run_id'],
+                    'target_id': target['id'],
+                    'platform': target['platform'],
+                    'axis': entry['axis'],
+                    'failure_count': 1,
+                    'status': 'failed',
+                    'error': error,
+                    'steps': [],
+                }
 
     results = await asyncio.gather(*(_run_guarded(entry) for entry in plan['runs']))
     total_ms = round((time.monotonic() - started) * 1000.0, 2)
