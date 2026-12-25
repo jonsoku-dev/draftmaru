@@ -16,6 +16,7 @@ if __name__ == '__main__':
 
 import schema_ids
 import hmac
+import importlib
 import json
 import os
 from pathlib import Path
@@ -104,48 +105,32 @@ def _lazy_module(name):
     return value
 
 
+_LAZY = {  # name: (module, attribute)
+    'plugin_startup': ('plugin_startup', None), 'dynamic_plan': ('dynamic_plan', None),
+    'metrics': ('metrics', None), 'metrics_cli': ('metrics.cli', None), 'metrics_retouch': ('metrics.retouch', None),
+    'MetricSample': ('metrics.types', 'MetricSample'), 'ThreadingHTTPServer': ('http.server', 'ThreadingHTTPServer'),
+}
+
+
 def __getattr__(name):
     if name == 'LOADED_NATIVE_IMPLEMENTATION':
         return _loaded_native_implementation()
     if name == 'LOADED_IMPLEMENTATION':
         return _loaded_implementation()
-    if name == 'plugin_startup':
-        import plugin_startup as _plugin_startup
-        globals()['plugin_startup'] = _plugin_startup
-        return _plugin_startup
-    if name == 'dynamic_plan':
-        import dynamic_plan as _dynamic_plan
-        globals()['dynamic_plan'] = _dynamic_plan
-        return _dynamic_plan
     if name == '_DYNAMIC_PLAN_KINDS':
         return tuple(_lazy_module('dynamic_plan').KIND_ACCESS)
-    if name == 'metrics':
-        import metrics as _metrics
-        globals()['metrics'] = _metrics
-        return _metrics
-    if name == 'metrics_cli':
-        from metrics import cli as _metrics_cli
-        globals()['metrics_cli'] = _metrics_cli
-        return _metrics_cli
-    if name == 'metrics_retouch':
-        from metrics import retouch as _metrics_retouch
-        globals()['metrics_retouch'] = _metrics_retouch
-        return _metrics_retouch
-    if name == 'MetricSample':
-        from metrics.types import MetricSample as _MetricSample
-        globals()['MetricSample'] = _MetricSample
-        return _MetricSample
-    if name == 'ThreadingHTTPServer':
-        from http.server import ThreadingHTTPServer as _ThreadingHTTPServer
-        globals()['ThreadingHTTPServer'] = _ThreadingHTTPServer
-        return _ThreadingHTTPServer
     if name == 'Handler':
         from http.server import BaseHTTPRequestHandler
         class Handler(_HandlerMixin, BaseHTTPRequestHandler):
             pass
         globals()['Handler'] = Handler
         return Handler
-    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    if name not in _LAZY:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    source, attribute = _LAZY[name]
+    module = importlib.import_module(source)
+    globals()[name] = value = getattr(module, attribute) if attribute else module
+    return value
 
 
 METRICS_HUBS = {}

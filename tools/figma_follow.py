@@ -9,6 +9,7 @@ if __name__ == '__main__' and not __package__:
 import argparse
 from contextlib import contextmanager
 import hashlib
+import importlib
 import json
 import os
 from pathlib import Path
@@ -27,47 +28,23 @@ def _lazy(name):
     return value
 
 
+_LAZY = {  # name: (module, attribute)
+    'control': ('figma_control', None), 'workspace': ('figma_workspace', None),
+    **{name: (name, None) for name in ('shutil', 'subprocess', 'host_versions', 'runtime_limits', 'color_values')},
+    **{name: ('uuid', name) for name in ('UUID', 'uuid4')},
+    **{name: ('conditional_publish', name) for name in ('read_file', 'root_directory')},
+    **{name: ('graph_design_system', name) for name in ('load_graph', 'read_web_module', 'resolve_design_system', 'web_module_source')},
+    **{name: ('relay_view', name) for name in ('INSPECT_FIELDS', 'MAX_NODES')},
+}
+
+
 def __getattr__(name):
-    if name == 'control':
-        import figma_control as _mod
-    elif name == 'workspace':
-        import figma_workspace as _mod
-    elif name == 'shutil':
-        import shutil as _mod
-    elif name == 'subprocess':
-        import subprocess as _mod
-    elif name == 'host_versions':
-        import host_versions as _mod
-    elif name == 'runtime_limits':
-        import runtime_limits as _mod
-    elif name in ('UUID', 'uuid4'):
-        import uuid as _uuid
-        globals()['UUID'] = _uuid.UUID
-        globals()['uuid4'] = _uuid.uuid4
-        return globals()[name]
-    elif name in ('read_file', 'root_directory'):
-        import conditional_publish as _cp
-        globals()['read_file'] = _cp.read_file
-        globals()['root_directory'] = _cp.root_directory
-        return globals()[name]
-    elif name in ('load_graph', 'read_web_module', 'resolve_design_system', 'web_module_source'):
-        import graph_design_system as _gds
-        globals()['load_graph'] = _gds.load_graph
-        globals()['read_web_module'] = _gds.read_web_module
-        globals()['resolve_design_system'] = _gds.resolve_design_system
-        globals()['web_module_source'] = _gds.web_module_source
-        return globals()[name]
-    elif name in ('INSPECT_FIELDS', 'MAX_NODES'):
-        import relay_view as _rv
-        globals()['INSPECT_FIELDS'] = _rv.INSPECT_FIELDS
-        globals()['MAX_NODES'] = _rv.MAX_NODES
-        return globals()[name]
-    elif name == 'color_values':
-        import color_values as _mod
-    else:
+    if name not in _LAZY:
         raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
-    globals()[name] = _mod
-    return _mod
+    source, attribute = _LAZY[name]
+    module = importlib.import_module(source)
+    globals()[name] = value = getattr(module, attribute) if attribute else module
+    return value
 
 
 def sync_directory(directory):
