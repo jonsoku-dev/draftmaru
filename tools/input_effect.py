@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from collections import deque
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
@@ -351,6 +352,8 @@ class _HTMLAssets(HTMLParser):
         self.styles = []
         self.inline_styles = []
         self._style = None
+        self.title_at = None
+        self._svg = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -367,16 +370,22 @@ class _HTMLAssets(HTMLParser):
             self.references.extend((ref, False, 'image') for ref in _srcset_urls(attrs.get('srcset')))
         if attrs.get('style'):
             self.inline_styles.append(attrs['style'])
+        self._svg += tag == 'svg'
+        if tag == 'title' and not self._svg and self.title_at is None:
+            self.title_at = self.getpos()
         if tag.lower() == 'style':
             self._style = []
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
+        self._svg -= tag.lower() == 'svg'
         if tag.lower() == 'style' and self._style is not None:
             self.styles.append(''.join(self._style))
             self._style = None
 
     def handle_endtag(self, tag):
+        if tag.lower() == 'svg':
+            self._svg = max(0, self._svg - 1)
         if tag.lower() == 'style' and self._style is not None:
             self.styles.append(''.join(self._style))
             self._style = None
@@ -520,12 +529,15 @@ def html_channel(path, root, *, required_facts=None, asset_map=None):
     raw = path.read_bytes()
     text = raw.decode('utf-8')
     source = design_directions.Source(text)
-    title_match = TITLE.search(text)
-    title = re.sub(r'\s+', ' ', title_match.group(1)).strip() if title_match else ''
     visible = re.sub(r'\s+', ' ', ' '.join(source.text)).strip()
     parser = _HTMLAssets()
     parser.feed(text)
     parser.close()
+    title = ''
+    if parser.title_at:
+        line, column = parser.title_at
+        match = TITLE.match(text, sum(len(row) + 1 for row in text.split('\n')[:line - 1]) + column)
+        title = re.sub(r'\s+', ' ', unescape(match.group(1))).strip() if match else ''
     assets = []
     css_queue = deque()
     seen_css = set()
@@ -589,7 +601,7 @@ def html_channel(path, root, *, required_facts=None, asset_map=None):
         'layout': layout,
         'assets': assets,
         'visible_sha256': digest(visible.encode()),
-        'quarantine': _quarantine(text),
+        'quarantine': _quarantine(text) + _quarantine(title if title not in text else ''),
         'render': 'unverified',
     }
     if unresolved:
