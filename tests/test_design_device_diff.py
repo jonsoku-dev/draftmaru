@@ -536,6 +536,15 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(codes(1, far), ['color-drift', 'font-size-drift', 'radius-drift', 'padding-drift'])
         self.assertEqual(len(codes(200, far)), min(800, design_device_diff._diff_limits()['maxIssuesPerTarget']))
 
+    def test_a_native_read_compares_the_padding_of_an_auto_layout_frame(self):
+        def drift(**fields):
+            node = {'id': '1:2', 'semanticKey': 'pay', 'paddingTop': 12, 'paddingRight': 24, 'paddingBottom': 12, 'paddingLeft': 24, **fields}
+            issues = self.compare({'nodes': [node]}, {'nodes': [{'index': 0, 'semantic_id': 'pay', 'computed_style': {'padding': {'top': 12, 'right': 8, 'bottom': 12, 'left': 24}}}]})['issues']
+            return [(issue['code'], issue['sides']) for issue in issues]
+        self.assertEqual(drift(layoutMode='HORIZONTAL'), [('padding-drift', {'right': {'expected': 24.0, 'actual': 8.0, 'delta': 16.0}})])
+        self.assertEqual(drift(layoutMode='HORIZONTAL', paddingRight=8), [])
+        self.assertEqual(drift(layoutMode='NONE'), [], 'without auto layout the padding of a frame does nothing')
+
     def test_a_native_read_compares_fills_and_places_as_they_are_drawn(self):
         def row(node, kind, parent, box, fill, **fields):
             x, y, width, height = box

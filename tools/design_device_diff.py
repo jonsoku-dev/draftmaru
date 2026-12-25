@@ -281,6 +281,8 @@ def diff_tokens_and_styles(
                     emit('radius-drift', 'warning', fnode, dnode, delta_pt=delta_r, expected=float(f_rad), actual=float(d_rad), threshold=max_layout)
 
             f_pad = fstyle.get('padding')
+            if f_pad is None and fstyle.get('layoutMode') not in (None, 'NONE'):
+                f_pad = {side: fstyle.get(f'padding{side.title()}') for side in ('top', 'right', 'bottom', 'left')}
             d_pad = dstyle.get('padding')
             if isinstance(f_pad, dict) and isinstance(d_pad, dict):
                 diffs = {}
