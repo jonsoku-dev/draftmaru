@@ -88,7 +88,7 @@ async function withRoom(t,width,height,fn,failing=[]){
       const wait=code=>until(()=>probe('('+code+')||passTime(100)'),Date.now()+9000,code)
       const click=selector=>probe('document.querySelector('+JSON.stringify(selector)+').click();true')
       await until(()=>evaluate('window.preferences?.active||window.failing.length&&window.petOperations.length'),Date.now()+9000,'host handshake')
-      await fn({evaluate,probe,wait,click,until})
+      await fn({command,evaluate,probe,wait,click,until})
     })
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 }
@@ -348,6 +348,39 @@ test('a room picture that is too large is refused for its size, and a damaged on
     ]){
       await probe(picture(...size))
       await wait('document.querySelector(".pet-note").textContent==='+JSON.stringify(message))
+    }
+  })
+})
+
+test('a pet name that is too long shows the name that is saved, and leaves the typing alone',async t=>{
+  await withRoom(t,400,300,async({command,evaluate,probe,wait,click,until})=>{
+    const field='document.querySelector(".pet-entry input")'
+    const insert=text=>command('Input.insertText',{text})
+    const long='Captain Whiskers', kept='저장되는 이름: Captain Whis', local='이 기기에만 저장해요.'
+    for(const [name,at,change,shown,note,saved] of [
+      ['Captain ',8,()=>insert('Whiskers'),long,kept,'Captain Whis'],
+      ['',0,()=>insert(' Captain Whis'),' Captain Whis',local,'Captain Whis'],
+      ['Kaptain Whis',0,()=>insert('C'),'CKaptain Whis','저장되는 이름: CKaptain Whi','CKaptain Whi'],
+      ['Kaptain Whis',0,async()=>{await insert('C');await probe('document.execCommand("forwardDelete")')},'Captain Whis',local,'Captain Whis'],
+      ['Captain Whis',0,async()=>{await insert('X');await probe('document.execCommand("undo")')},'Captain Whis',local,'Captain Whis'],
+      ['🐶'.repeat(12),24,()=>insert('A'),'🐶'.repeat(12),local,'🐶'.repeat(12)],
+    ]){
+      await wait('document.querySelector(".pet-tools button:not([disabled])")!=null')
+      await click('.pet-tools button')
+      await wait('document.querySelector(".pet-actions button")!=null')
+      await click('.pet-actions button')
+      await wait(field+'!=null')
+      await probe(`${field}.focus();${field}.select();document.execCommand('delete')`)
+      if(name)await insert(name)
+      await wait(field+'.value==='+JSON.stringify(name))
+      await probe(`${field}.setSelectionRange(${at},${at});true`)
+      await change()
+      await wait(field+'.value==='+JSON.stringify(shown))
+      assert.equal(await probe('document.querySelector(".pet-modal form p").textContent'),note)
+      await evaluate('window.preferences.names.bronze="";true')
+      await click('form button[type=submit]')
+      await until(()=>evaluate('window.preferences.names.bronze==='+JSON.stringify(saved)),Date.now()+9000,'save '+saved)
+      await wait(field+'==null')
     }
   })
 })

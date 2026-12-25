@@ -14,6 +14,7 @@
   "relay.pet.save": {"ko":"저장","en":"Save","ja":"保存"},
   "relay.pet.local": {"ko":"이 기기에만 저장해요.","en":"Saved on this device.","ja":"この端末に保存します。"},
   "relay.pet.load": {"ko":"불러오기","en":"Import","ja":"読み込む"},
+  "relay.pet.kept": {"ko":"저장되는 이름: {name}","en":"Will be saved as: {name}","ja":"保存される名前: {name}"},
   "relay.pet.importHint": {"ko":"펫·배경·스킨 ZIP 또는 4:3 PNG","en":"Pet, room or skin ZIP, or 4:3 PNG","ja":"ペット・背景・スキンのZIPまたは4:3のPNG"},
   "relay.pet.invalid": {"ko":"파일을 확인해 주세요.","en":"Check your file.","ja":"ファイルを確認してください。"},
   "relay.pet.tooLarge": {"ko":"파일이 너무 커요.","en":"File too large.","ja":"ファイルが大きすぎます。"},

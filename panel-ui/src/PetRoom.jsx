@@ -14,7 +14,8 @@ const PLAY_DURATION_MS = 5700;
 const clamp = (x, a, b) => Math.min(b, Math.max(a,x));
 const duration = row => PetPack.actions[row][2].reduce((x,y) => x+y,0);
 const jsonFile = value => new Blob([JSON.stringify(value)]);
-const clean = s => typeof s === 'string' ? Array.from(s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,12).join('') : '';
+const tidy = s => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim() : '';
+const clean = s => Array.from(tidy(s)).slice(0,12).join('');
 
 function preferences(catalog, saved, extra, room) {
   const pets = [...catalog.first, ...catalog.second];
@@ -704,16 +705,17 @@ function Popup({title,close,art,children}) {
 
 function Rename({name,names,save,pet,words}) {
   const [draft,setDraft]=useState(name);
-  return <form onSubmit={e=>{e.preventDefault();if(clean(draft))save(clean(draft));}}>
+  const kept=clean(draft);
+  return <form onSubmit={e=>{e.preventDefault();if(kept)save(kept);}}>
     <label className="pet-entry">
       <Portrait pet={pet}/>
       <input aria-label={words('rename')} maxLength={24} value={draft} placeholder={name}
         onChange={e=>setDraft(e.target.value)} autoComplete="off" />
     </label>
-    <p>{words('local')}</p>
+    <p role="status">{kept===tidy(draft)?words('local'):words('kept',{name:kept})}</p>
     <div className="pet-actions">
       <button type="button" onClick={()=>setDraft(PetPack.randomName([...names,draft]))}>{words('shuffle')}</button>
-      <button type="submit" disabled={!clean(draft)}>{words('save')}</button>
+      <button type="submit" disabled={!kept}>{words('save')}</button>
     </div>
   </form>;
 }
@@ -740,7 +742,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
   const version=useRef(0);
   const fileRef=useRef(null);
   const open=next=>{version.current++;setPage(next);setPending(null);setError('');setReading(false);};
-  const words=key=>t('relay.pet.'+key);
+  const words=(key,params)=>t('relay.pet.'+key,params);
   const logTimeFormatter=useMemo(()=>new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'}),[locale]);
   const {state}=channel;
   const {art,backgrounds}=catalog;
