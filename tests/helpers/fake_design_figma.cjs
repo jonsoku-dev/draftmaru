@@ -918,6 +918,7 @@ function createFakeFigma(options = {}) {
       self.insertChild = (index, child) => insert(rec, index, get(child.id, 'insertChild'), 'insertChild');
       const search = visit => { calls.finds += 1; loaded(rec, 'findAll'); under(rec, visit); };
       self.findAll = test => { const found = []; search(child => { const node = handle(child.id); if (!test || test(node)) found.push(node); }); return found; };
+      self.findOne = test => self.findAll(test)[0] || null;
       self.findAllWithCriteria = ({types, pluginData}) => {
         const odd = (types || []).find(type => ['TEXT_PATH', 'TRANSFORM_GROUP', 'INTERACTIVE_SLIDE_ELEMENT', 'SLIDE_ROW', 'SLIDE_GRID'].includes(type));
         if (odd) fail('findAllWithCriteria', `Property "criteria" failed validation: Invalid option ${odd}`);

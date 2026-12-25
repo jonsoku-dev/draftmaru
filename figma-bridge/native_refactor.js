@@ -145,6 +145,19 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     };
   }
 
+  // Figma refuses to place, copy or lay out a layer while a font of a text inside it is not loaded.
+  const placed = new Set([...resolvedExtractions.flatMap(({ template, targets }) => [template, ...targets.map(({ node }) => node)]), ...resolvedLayouts.map(({ frame }) => frame)]);
+  const seenTexts = new Set();
+  for (const root of [...placed, ...resolvedBindings.filter(({ b }) => b.field !== 'fills' && b.field !== 'strokes').map(({ node }) => node)]) {
+    for (const text of typeof root.findAll === 'function' ? root.findAll(n => n.type === 'TEXT') : []) {
+      if (seenTexts.has(text.id)) continue;
+      seenTexts.add(text.id);
+      try { await nativeLoadTextNodeFonts(figma, text); } catch (error) {
+        if (placed.has(root)) throw Error(`Nothing was changed. Cannot move the text "${text.name}" (${text.id}): ${error?.message || error}`);
+      }
+    }
+  }
+
   const undo = [];
   try {
     // Stage 1: Scoped Variable collection + literal bindings (only when promotions exist)

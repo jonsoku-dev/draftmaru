@@ -4,6 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+const { createFakeFigma } = require('./helpers/fake_design_figma.cjs');
 const refactorSrc = combinedBridgeSource(['native_refactor.js']);
 
 function buildHarness({ failOnAutoLayout = false } = {}) {
@@ -396,4 +397,53 @@ test('native_refactor keeps the order of cards that become instances in a frame 
   plan.refactor.auto_layout_conversions = [{ frame_id: '3:0', before_layout_mode: 'NONE', direction: 'HORIZONTAL', ordered_children: ['3:10', '3:11', '3:12'] }];
   await h.ctx.nativeRefactorRun(h.figma, plan, 'apply');
   assert.deepEqual(section.children.filter(node => node.visible).map(node => node.getPluginData('refactorTargetKey') || node.id), ['3:10', '3:11', '3:12']);
+});
+
+/** A page in the strict fake. Layers are [name, x, y, width, height, characters or child layers]. */
+async function strictPage(layers) {
+  const fake = createFakeFigma(), { figma, page } = fake, nodes = {};
+  await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+  const add = (parent, [name, x, y, width, height, content]) => {
+    const node = typeof content === 'string' ? figma.createText() : content ? figma.createFrame() : figma.createRectangle();
+    parent.appendChild(node);
+    if (typeof content === 'string') node.characters = content; else node.resize(width, height);
+    Object.assign(node, { name, x, y });
+    nodes[name] = node;
+    if (Array.isArray(content)) content.forEach(child => add(node, child));
+  };
+  layers.forEach(layer => add(page, layer));
+  const look = (node = page) => (node.children || []).filter(child => child.visible).map(child => [child.name, child.x, child.y, child.width, child.height, ...(child.type === 'TEXT' ? [child.characters] : look(child))]);
+  const run = ({ variables = [], extractions = [], layouts = [] }) => {
+    const plan = makePlan();
+    plan.page_id = page.id;
+    plan.refactor.variable_promotions = variables.map(({ frame, field, before }) => ({ token_name: 'space/token', type: 'FLOAT', value: before, bindings: [{ node_id: nodes[frame].id, field, before }] }));
+    plan.refactor.component_extractions = extractions.map(({ template, targets, ...rest }) => ({
+      component_name: `Refactored/${template}`, template_node_id: nodes[template].id, width: nodes[template].width, height: nodes[template].height,
+      instance_targets: targets.map(({ name, ...values }) => ({ node_id: nodes[name].id, text_overrides: [], ...values })), ...rest,
+    }));
+    plan.refactor.auto_layout_conversions = layouts.map(({ frame, children, ...rest }) => ({ frame_id: nodes[frame].id, before_layout_mode: 'NONE', ordered_children: children.map(name => nodes[name].id), ...rest }));
+    return buildHarness().ctx.nativeRefactorRun(figma, plan, 'apply');
+  };
+  return { fake, figma, page, nodes, look, run };
+}
+
+test('native_refactor loads the font of every text that it moves before it changes the page', async () => {
+  const nav = () => strictPage([['Nav', 0, 0, 300, 60, [['Home', 16, 16, 0, 0, 'Home'], ['About', 120, 16, 0, 0, 'About']]]]);
+  const plan = { layouts: [{ frame: 'Nav', direction: 'HORIZONTAL', padding: [16, 0, 0, 16], gap: 75, children: ['Home', 'About'] }] };
+  const h = await nav();
+  h.fake.unloadFonts();
+  await h.run(plan);
+  assert.equal(h.nodes.Nav.layoutMode, 'HORIZONTAL');
+
+  h.fake.unloadFonts();
+  await h.run({ variables: [{ frame: 'Nav', field: 'itemSpacing', before: 75 }] });
+  assert.ok(h.nodes.Nav.boundVariables.itemSpacing);
+
+  const missing = await nav();
+  missing.fake.unloadFonts();
+  const before = missing.look();
+  const writes = missing.fake.calls.writes;
+  missing.figma.loadFontAsync = async font => { throw Error(`The font "${font.family} ${font.style}" could not be loaded`); };
+  await assert.rejects(() => missing.run(plan), /Nothing was changed\. Cannot move the text "Home" \(.+\): The font "Inter Regular" could not be loaded/);
+  assert.deepEqual([missing.look(), missing.fake.calls.writes], [before, writes]);
 });
