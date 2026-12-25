@@ -96,15 +96,10 @@ The 9.7 image upgrades a MySQL 8.4 volume at its first start, and 8.4 cannot ope
 
 ## 3. Create an operator
 
-There is no default administrator or password. Open a Django shell:
+There is no default administrator or password. Run this command. It asks for the ID and the password. Check that it raises no exception. The staging seed uses the same group name, which means "workshop operators".
 
 ```sh
-docker compose run --rm web python manage.py shell -i python
-```
-
-Then paste this code and check that no step raises an exception. The staging seed uses the same group name, which means "workshop operators".
-
-```python
+docker compose run --rm web python manage.py shell -c "
 from getpass import getpass
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
@@ -122,8 +117,7 @@ with transaction.atomic():
     group, _ = Group.objects.get_or_create(name='공방 운영자')
     group.permissions.add(Permission.objects.get(codename='manage_operations', content_type__app_label='booking'))
     user.groups.add(group)
-
-exit()
+"
 ```
 
 Do not make a normal operator a superuser. If you need an emergency administrator, create one with `docker compose run --rm web python manage.py createsuperuser`. Do not run the staging seed in production.

@@ -1,4 +1,9 @@
 import os
+import pty
+import select
+import shlex
+import subprocess
+import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -409,6 +414,36 @@ class BookingTests(TransactionTestCase):
         user = get_user_model().objects.get(username='new-member')
         self.assertFalse(user.is_staff or user.is_superuser)
         self.assertTrue(user.password.startswith('argon2$'))
+
+    def test_readme_command_creates_an_operator(self):
+        section = (settings.BASE_DIR / 'README.md').read_text(encoding='utf-8').split('## 3. Create an operator')[1]
+        command = section.split('```sh\n')[1].split('```')[0].replace('docker compose run --rm web python', shlex.quote(sys.executable))
+        terminal, side = pty.openpty()
+        process = subprocess.Popen(['sh', '-c', command], cwd=settings.BASE_DIR, stdin=side, stdout=side, stderr=side, start_new_session=True,
+            env=os.environ | {'LH_DB_NAME': connection.settings_dict['NAME']})
+        os.close(side)
+        password, output = 'correct horse battery 91', b''
+        answers = [(b'Operator ID: ', 'readme-operator'), (b'New password: ', password), (b'Repeat the new password: ', password)]
+        try:
+            # Read to the end, because macOS keeps the process until its output is read.
+            while select.select([terminal], [], [], 30)[0]:
+                try:
+                    chunk = os.read(terminal, 4096)
+                except OSError:  # Linux reports the end of a terminal as an error.
+                    chunk = b''
+                if not chunk:
+                    break
+                output += chunk
+                if answers and output.endswith(answers[0][0]):
+                    os.write(terminal, f'{answers.pop(0)[1]}\n'.encode())
+        finally:
+            process.kill()
+            os.close(terminal)
+            process.wait()
+        self.assertEqual(answers, [], output.decode())
+        operator = get_user_model().objects.get(username='readme-operator')
+        self.assertTrue(operator.is_staff and operator.check_password(password))
+        self.assertTrue(operator.has_perm('booking.manage_operations'))
 
     @override_settings(ENVIRONMENT='production')
     def test_seed_refuses_production(self):
