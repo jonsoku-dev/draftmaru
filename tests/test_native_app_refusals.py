@@ -185,6 +185,18 @@ class AndroidRuns(NativeTarget):
         self.refuses('Dedicated AVD required', self.run_spec, local)
 
 
+    def test_a_failed_device_command_says_why(self):
+        self.put(**{'local.apk': 'apk'})
+        spec = self.spec('android', {'apk': 'local.apk', 'install': True})
+        for fail in (' install ', 'am start'):
+            self.put(fail=fail + '\n')
+            with self.subTest(fail), self.assertRaises(subprocess.CalledProcessError) as failed:
+                self.run_spec(spec)
+            with contextlib.redirect_stderr(io.StringIO()) as said, patch.object(native_app_verify, 'run_spec', side_effect=failed.exception):
+                self.assertEqual(native_app_verify.main(['run', '--spec', 'spec.json']), 2)
+            self.assertEqual(json.loads(said.getvalue())['reason'], 'refused')
+
+
 class IosRuns(NativeTarget):
     def test_installed_app_is_checked_and_text_size_returns(self):
         steps = [LAUNCH, {'name': 'Link', 'action': 'open_url', 'url': 'shop://cart', 'wait_sec': 0.001}]
@@ -200,10 +212,10 @@ class IosRuns(NativeTarget):
     def test_failed_simulator_command_stops_the_run(self):
         link = [LAUNCH, {'name': 'Link', 'action': 'open_url', 'url': 'shop://cart'}]
         for fail, message, spec, large in (
-                ('simctl install', 'Failed to install iOS', self.spec(app={'app_path': 'Shop.app', 'install': True}), False),
+                ('simctl install', 'Failed to install iOS .*: refused', self.spec(app={'app_path': 'Shop.app', 'install': True}), False),
                 ('content_size accessibility', 'Failed to set iOS Dynamic Type', self.spec(), True),
-                ('simctl launch', 'Failed to launch iOS app in simulator: com.example.shop', self.spec(), False),
-                ('simctl openurl', 'Failed to open deep link', self.spec(steps=link), False),
+                ('simctl launch', 'Failed to launch iOS app in simulator: com.example.shop: refused', self.spec(), False),
+                ('simctl openurl', 'Failed to open deep link .*: refused', self.spec(steps=link), False),
                 (' screenshot ', 'Failed to capture', self.spec(), False)):
             self.put(fail=fail + '\n')
             self.refuses(message, self.run_spec, spec, large_override=large)

@@ -365,6 +365,12 @@ def validate_spec(raw: dict, base_dir: Path) -> dict:
     }
 
 
+def _said(command) -> str:
+    """What a device command that failed printed, on one line."""
+    said = command.stderr or command.stdout or b''
+    return ' '.join((said if isinstance(said, str) else said.decode('utf-8', 'replace')).split())[:500]
+
+
 def _adb(*args: str, readiness: dict, timeout: int = 45) -> bytes:
     return subprocess.run(
         [readiness['adb'], '-P', str(readiness['port']), '-s', readiness['serial'], *args],
@@ -565,7 +571,7 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
     if app['install']:
         res = platform_setup.command('xcrun', 'simctl', 'install', udid, app['app_path'], timeout=120)
         if res.returncode:
-            raise ValueError('Failed to install iOS .app bundle into simulator')
+            raise ValueError('Failed to install iOS .app bundle into simulator: ' + _said(res))
 
     previous_size = None
     if large:
@@ -644,11 +650,11 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
                 res = platform_setup.command('xcrun', 'simctl', 'launch', udid, bundle_id,
                                              *app['launch_args'], env=env, timeout=30)
                 if res.returncode:
-                    raise ValueError('Failed to launch iOS app in simulator: ' + bundle_id)
+                    raise ValueError(f'Failed to launch iOS app in simulator: {bundle_id}: {_said(res)}')
             elif action == 'open_url':
                 res = platform_setup.command('xcrun', 'simctl', 'openurl', udid, step['url'], timeout=30)
                 if res.returncode:
-                    raise ValueError('Failed to open deep link URL in iOS Simulator')
+                    raise ValueError('Failed to open deep link URL in iOS Simulator: ' + _said(res))
             if step['wait_sec'] > 0:
                 time.sleep(step['wait_sec'])
             deadline = time.monotonic() + BLANK_WAIT_SEC
@@ -1095,6 +1101,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except (ImportError, OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, (OSError, ValueError)) else type(exc).__name__
+        if isinstance(exc, subprocess.CalledProcessError):
+            reason = _said(exc) or reason
         next_action = 'choose-new-output' if getattr(exc, 'errno', None) in private_io.OUTPUT_ERRORS else 'inspect-app-spec'
         print(json.dumps({'status': 'not-run', 'reason': reason, 'next_action': next_action},
                          ensure_ascii=False), file=sys.stderr)
