@@ -414,6 +414,26 @@ class HubTests(MetricsCase):
                 hub.record_source('operations', OPERATION)
                 self.wait_for(lambda server=server: sum(len(body['items']) for body in server.received) == 2)
 
+    def test_the_waiting_events_stay_while_a_settings_file_cannot_be_read(self):
+        path = metrics.workspace_config_path(self.root)
+        for mistake in ('{"schema": ', {'enabled': 'yes'}, {'note': 1}, {'sinks': [{'id': 'rest', 'type': 'http-json', 'batch_size': 5000}]}):
+            with self.subTest(mistake=mistake):
+                server = self.receiver()
+                hub = self.hub(sinks=[{'id': 'rest', 'type': 'http-json', 'mode': 'events', 'url': server.url}])
+                config = json.loads(path.read_text())
+                hub.record_source('operations', OPERATION)
+                if isinstance(mistake, str):
+                    path.write_text(mistake)
+                else:
+                    private_io.atomic_write_json(path, {**config, **mistake})
+                self.assertEqual(hub.record_source('operations', OPERATION), 0)
+                self.assertEqual(hub.flush_all(), {'rest': None})
+                self.assertEqual((len(hub.doctor_report()['provenance']['errors']), server.received), (1, []))
+                private_io.atomic_write_json(path, config)
+                hub.record_source('operations', OPERATION)
+                self.assertTrue(hub.flush_all()['rest'].ok)
+                self.assertEqual(sum(len(body['items']) for body in server.received), 2)
+
     def test_a_flush_during_a_mistake_in_the_settings_saves_the_journal_and_keeps_the_events(self):
         server, path = self.receiver(), metrics.workspace_config_path(self.root)
         hub = self.hub(sinks=[{'id': 'rest', 'type': 'http-json', 'mode': 'events', 'url': server.url}])

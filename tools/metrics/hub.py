@@ -145,6 +145,8 @@ class _SinkWorker:
         with self._flush_lock:
             if not ignore_circuit and time.monotonic() < self.circuit_open_until:
                 return None
+            if not self.local_only and self.hub._provenance.get('errors'):
+                return None  # The events wait until somebody repairs the settings.
             with self._lock:
                 batch: list[dict[str, Any]] = []
                 while self._queue and len(batch) < self.batch_size:
@@ -257,6 +259,9 @@ class MetricsHub:
             if self._closed or (not force and fp == self._config_fp):
                 return False
             cfg, prov = load_effective_config(self.workspace_root, schema=self.schema, registry=self.registry)
+            if prov['errors'] and self._config:  # Keep the sinks with their waiting events until somebody repairs the settings.
+                self._config, self._provenance, self._config_fp = cfg, prov, fp
+                return True
             privacy_cfg = dict(cfg.get('privacy') or {})
             privacy = PrivacyFilter(self.schema, privacy_cfg, salt=self._salt)
             if privacy.include_host_tag and 'host' not in privacy.static_tags:
