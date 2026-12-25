@@ -2,7 +2,7 @@
 import copy
 import io
 import json
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import sys
 import tempfile
@@ -681,6 +681,17 @@ class Interface(unittest.TestCase):
             with redirect_stdout(io.StringIO()), patch.object(lint, 'lint_snapshot', wraps=lint.lint_snapshot) as call:
                 lint.main(['lint', str(source), '--theme', str(theme)])
         self.assertEqual({row['ref'].split('/')[0] for row in call.call_args.kwargs['tokens']}, {'Kit Color', 'Kit Dimension'})
+
+    def test_a_file_that_is_no_theme_is_named(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, theme = Path(directory) / 'look.json', Path(directory) / 'theme.json'
+            source.write_text(json.dumps({'inspect': {'nodes': neon_lorem()}}), encoding='utf-8')
+            for wrong in (dc.to_ops(THEME), [], {}):
+                theme.write_text(json.dumps(wrong), encoding='utf-8')
+                with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as said:
+                    code = lint.main(['lint', str(source), '--theme', str(theme)])
+                self.assertEqual((code, out.getvalue()), (2, ''))
+                self.assertEqual(said.getvalue(), f'error: {theme} is not a theme; save the output of "design_craft.py theme"\n')
 
     def test_command_line_writes_fixes(self):
         with tempfile.TemporaryDirectory() as directory:

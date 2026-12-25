@@ -1142,6 +1142,13 @@ def load_variables(path):
     return data
 
 
+def load_theme(path):
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or data.get('schema') != dc.THEME_SCHEMA:
+        raise ValueError(f'{path} is not a theme; save the output of "design_craft.py theme"')
+    return data
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True).add_parser('lint', help='lint a snapshot or a design-look result')
@@ -1156,7 +1163,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         nodes = json.loads(args.snapshot.read_text(encoding='utf-8'))
-        theme = json.loads(args.theme.read_text(encoding='utf-8')) if args.theme else None
+        theme = load_theme(args.theme) if args.theme else None
         tokens = [*(dc.tokens(theme, args.prefix) if theme else ()), *(variable_tokens(load_variables(args.variables)) if args.variables else ())]
         result = lint_snapshot(nodes, profile={'surface': args.profile, 'platform': args.platform, 'ignore': [r for r in args.ignore.split(',') if r]},
                                theme=theme, tokens=tokens or None)
