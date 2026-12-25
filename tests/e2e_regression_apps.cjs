@@ -116,6 +116,18 @@ for (const path of ['/atlas/members?signed=1&workspace=northwind', '/morrow/comp
   });
 }
 
+for (const [path, message] of [
+  ['/morrow/products/velvet', '상품을 찾지 못했습니다.'],
+  ['/atlas/approvals/velvet?signed=1&workspace=northwind&subject=adm-1', '승인 요청을 찾지 못했습니다.'],
+  ['/paper/studio/reviews/velvet?role=editor', '글을 찾지 못했습니다.'],
+]) {
+  visit(`An unknown address shows no other record on ${path}`, path, async ({evaluate, wait, text}) => {
+    await wait("Boolean(document.querySelector('#prose'))");
+    assert.equal(await text('#prose'), message);
+    assert.equal(await evaluate("document.querySelectorAll('button').length"), 0);
+  });
+}
+
 visit('The home page shows every product after a search', '/morrow/search', async ({evaluate, wait, click, type, text}) => {
   await type('#list-filter', '오크');
   await wait("!document.querySelector('#data-table').textContent.includes('리넨 냅킨')");

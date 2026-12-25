@@ -180,7 +180,8 @@
       return shell(state, route, { table: { columns: ['요청', '상태'], rows: state.approvals.map(function (item) { return [item.title, item.status === 'approved' ? '승인함' : '대기']; }), total: state.approvals.length, page: 1, pages: 1, measured: 'current page only' } });
     }
     if (route.id === 'SCR-ATLAS-09') {
-      const approval = state.approvals.find(function (item) { return item.id === located.params.approvalId; }) || state.approvals[0];
+      const approval = state.approvals.find(function (item) { return item.id === located.params.approvalId; });
+      if (!approval) return shell(state, route, { state: 'empty', prose: '승인 요청을 찾지 못했습니다.', primary: null });
       const readonly = role === 'member';
       return shell(state, route, {
         access: readonly ? 'readonly' : access,

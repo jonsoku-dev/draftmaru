@@ -147,7 +147,8 @@
       return shell(state, route, Object.assign(empty, { list: state.list, opens: page.total ? { productId: page.rows[0].id } : {}, cards: page.rows.map(function (item) { return { id: item.id, title: item.name, meta: item.price + '원 · 재고 ' + item.stock }; }), table: { columns: ['상품'], rows: page.rows.map(function (item) { return [item.name]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
     }
     if (route.id === 'SCR-MORROW-04') {
-      const product = products.find(function (item) { return item.id === located.params.productId; }) || products[0];
+      const product = products.find(function (item) { return item.id === located.params.productId; });
+      if (!product) return shell(state, route, { state: 'empty', prose: '상품을 찾지 못했습니다.', primary: null });
       return shell(state, route, { prose: product.name + ' · ' + product.price + '원 · 재고 ' + product.stock, secondary: [{ id: 'save-product', label: '보관', focus: 'save-product' }] });
     }
     if (route.id === 'SCR-MORROW-05') {

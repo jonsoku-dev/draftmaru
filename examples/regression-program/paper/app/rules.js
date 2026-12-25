@@ -155,7 +155,8 @@
       return shell(state, route, { fields: [{ id: 'article-title', label: '제목', value: draft.title }, { id: 'article-body', label: '본문', value: draft.body, multiline: true }], secondary: [{ id: 'autosave', label: '자동 저장', focus: 'autosave' }] });
     }
     if (route.id === 'SCR-PAPER-11') {
-      const article = state.articles.find(function (item) { return item.id === located.params.reviewId; }) || state.articles.find(function (item) { return item.id === 'draft-1'; });
+      const article = state.articles.find(function (item) { return item.id === located.params.reviewId; });
+      if (!article) return shell(state, route, { state: 'empty', prose: '글을 찾지 못했습니다.', primary: null });
       const draft = storedDraft(state, article.id);
       const secondary = state.role === 'editor' ? [{ id: 'reject', label: '반려', focus: 'reject' }, { id: 'request-changes', label: '수정 요청', focus: 'request-changes' }] : [];
       return shell(state, route, { prose: draft.title + '\n' + draft.body + '\n' + article.status, secondary: secondary });
