@@ -141,8 +141,10 @@ def running_pages(project):
             with opener.open(local_endpoint.origin(port), timeout=local_endpoint.timeout_seconds('request')) as answer:
                 if answer.headers.get_content_type() == 'text/html':
                     pages.append(local_endpoint.origin(port))
-        except (OSError, ValueError, HTTPException):
-            continue
+        except (OSError, ValueError, HTTPException) as error:
+            # The sandbox of Codex shows the server but does not let a command open it.
+            if isinstance(getattr(error, 'reason', None), PermissionError):
+                pages.append(local_endpoint.origin(port))
     return pages
 
 

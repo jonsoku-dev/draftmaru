@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
@@ -142,6 +143,12 @@ class FirstTask(unittest.TestCase):
             found = self.look()
         self.assertEqual(found['running_pages'], [page])
         self.assertEqual(found['tasks'][0]['command'], f'python3 -B tools/import_page.py {page}')
+
+    @unittest.skipUnless(shutil.which('lsof'), 'lsof finds the servers')
+    def test_a_server_that_the_sandbox_does_not_let_it_open_is_still_offered(self):
+        refused = urllib.error.URLError(PermissionError(1, 'Operation not permitted'))
+        with self.server(self.project) as page, patch('urllib.request.OpenerDirector.open', side_effect=refused):
+            self.assertEqual(self.look()['running_pages'], [page])
 
     def test_it_works_without_git_and_lsof(self):
         self.write('index.html')
