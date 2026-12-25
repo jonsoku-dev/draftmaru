@@ -161,6 +161,8 @@ class ComponentTest(Refusals):
             ('no axes', self.combined(axes={}), 'invalid cartesian_variants: card'),
             ('value twice', self.combined(axes={'size': ['small', 'small']}), 'invalid cartesian axis: card.size'),
             ('value name', self.combined(axes={'size': ['2x']}), 'invalid cartesian value: card.size.2x'),
+            ('two combinations with one name', self.combined(axes={'a': ['x', 'x_y'], 'b': ['y_z', 'z']}, base={'color': 'color.text'}),
+             'cartesian_variants give x_y_z for x \\+ y_z and for x_y \\+ z: card'),
             ('65 combinations', self.combined(axes={'a': [f'v{n}' for n in range(13)], 'b': [f'w{n}' for n in range(5)]}),
              'exceed 64 combinations: card'),
             ('base is a list', self.combined(base=['color']), 'invalid cartesian_variants styles: card'),
