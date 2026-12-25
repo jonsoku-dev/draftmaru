@@ -200,6 +200,8 @@ async function check({seed, plan}) {
   const now = page.children.filter(node => node.name !== 'Refactored Components').map(node => seen(node, replaced));
   shown.forEach((node, at) => problems.push(...pageChanges(node, now[at], converted, sources)));
   problems.push(...deadLinks(file, shown).filter(link => !dead.includes(link)));
+  // The reading that the guide asks for after a run.
+  const after = plain(await fast.readFastPage(figma, page));
   figma.triggerUndo();
   problems.push(...differences(before, fake.serialize()).map(change => `undo: ${change}`));
   const restored = await readPage(file);
@@ -215,7 +217,7 @@ async function check({seed, plan}) {
       problems.push(...[...error.rollback_conflicts].map(text => `write ${step}: conflict ${text}`), ...differences(clean, broken.fake.serialize()).map(change => `write ${step} of ${writes}: ${change}`));
     }
   }
-  return {seed, problems, result, restored};
+  return {seed, problems, result, after, restored};
 }
 
 async function main(input) {

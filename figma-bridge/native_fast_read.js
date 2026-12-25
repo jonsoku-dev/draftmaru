@@ -205,6 +205,10 @@ function readSingleNode(node, parentId, semanticKey, fields, state, options = {}
     }
   }
 
+  // The check of a refactor finds the instance of a card by this mark.
+  const refactorTargetKey = node.type === "INSTANCE" && typeof node.getPluginData === "function" ? node.getPluginData("refactorTargetKey") : "";
+  if (refactorTargetKey) row.refactorTargetKey = refactorTargetKey;
+
   if (includeTextDetails && node.type === "TEXT" && typeof node.getRangeHyperlink === "function") {
     try {
       state.gettersCalled++;
