@@ -163,7 +163,7 @@
     if (route.id === 'SCR-PAPER-12') {
       return shell(state, route, { table: { columns: ['발행'], rows: published.map(function (item) { return [item.title]; }), total: published.length, page: 1, pages: 1, measured: 'current page only' } });
     }
-    return shell(state, route, { fields: [{ id: 'article-title', label: '제목', value: '' }, { id: 'article-body', label: '본문', value: '', multiline: true }] });
+    return shell(state, route, { fields: route.id === 'SCR-PAPER-06' ? [] : [{ id: 'article-title', label: '제목', value: '' }, { id: 'article-body', label: '본문', value: '', multiline: true }] });
   }
 
   function updateArticle(state, articleId, values) {

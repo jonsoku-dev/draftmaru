@@ -214,6 +214,11 @@ visit('The main button of an article saves it and opens the saved list', '/paper
   assert.match((await text('#notice')) ?? '', /보관한 글에 넣었습니다/);
 });
 
+visit('The Paper workspace page has no fields whose text would be lost', '/paper/studio?role=author', async ({evaluate, wait}) => {
+  await wait("Boolean(document.querySelector('#primary-action'))");
+  assert.equal(await evaluate("document.querySelectorAll('input, textarea').length"), 0);
+});
+
 visit('A stopped mock server is reported and the typed text stays', '/paper/studio/articles/draft-1/edit?role=author', async ({server, wait, click, type, text, value}) => {
   await type('#article-body', '저장하지 않은 본문');
   server.kill();
