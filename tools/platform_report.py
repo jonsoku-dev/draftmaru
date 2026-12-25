@@ -14,6 +14,7 @@ import re
 import zlib
 
 from graph_document import read_json
+import private_io
 from platform_verify import GRAPH, judgment, sha, steps
 from platform_setup import PLATFORMS
 from platform_install import ROOT, fingerprint
@@ -195,8 +196,7 @@ img{display:block;width:auto;max-width:100%;height:auto;max-height:640px;margin:
                          f'<p>{state}</p><p>실제 총액　<strong>{amount}</strong></p><small>{why}</small>',
                          f'<img alt="{label} {index+1}단계 {amount} {why}" src="data:image/png;base64,{base64.b64encode(raw).decode()}"></section>'])
         page.append('</article>')
-    with out.open('xb') as stream:
-        stream.write((''.join(page)+'</main></body></html>').encode())
+    private_io.write_new(out, ''.join(page)+'</main></body></html>')
     return summary
 
 

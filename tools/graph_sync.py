@@ -868,8 +868,7 @@ def main(argv=None):
             output = Path(args.out)
             value = web_probe(graph, args.component) if args.command == 'probe' else _encode(combine_web_proofs(graph, args.proof)).decode('utf-8')
             output.parent.mkdir(parents=True, exist_ok=True)
-            with output.open('x', encoding='utf-8') as stream:
-                stream.write(value)
+            private_io.write_new(output, value)
             print(json.dumps({'output': str(output), 'kind': 'read-only-probe' if args.command == 'probe' else 'verified-supplied-composite'}))
             return 0
         pairing = read(args.pairing) if getattr(args, 'pairing', None) else None

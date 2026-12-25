@@ -12,6 +12,7 @@ import re
 
 from graph_document import decode_json
 from design_adoption import exact, require
+import private_io
 import schema_ids
 
 from platform_setup import PLATFORMS
@@ -115,8 +116,7 @@ def main():
                 platform_review=spec)
     from native_edit import validate_plan
     validate_plan(plan)
-    with Path(args.out).open('x') as output:
-        json.dump(plan, output, ensure_ascii=False, indent=2)
+    private_io.write_new(args.out, json.dumps(plan, ensure_ascii=False, indent=2))
     print(json.dumps(compile_review(spec), ensure_ascii=False))
 
 

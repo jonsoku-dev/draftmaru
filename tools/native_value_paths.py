@@ -17,6 +17,7 @@ import schema_ids
 from figma_api_inventory import MemberIndex, load as load_api_catalog
 from review_api_coverage import observed_member_evidence
 import api_priority
+import private_io
 
 RECIPE = ROOT / 'library/figma-recipes/inspection'
 POLICY = RECIPE / 'values.json'
@@ -597,8 +598,7 @@ def main(argv=None):
             graph, report = build_graph(receipts=args.exclude_receipt)
             target = _private_output_file(args.out)
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as output:
-                output.write(canonical(graph).encode())
+            private_io.write_new(target, canonical(graph))
             print(json.dumps({k: v for k, v in report.items() if k not in ('candidates', 'already_observed')}))
         elif args.command == 'prepare':
             print(json.dumps(prepare(args.out, file_key=args.file_key, page_id=args.page_id,
@@ -608,8 +608,7 @@ def main(argv=None):
             graph, summary = build_observation_graph(args.receipt, args.plan)
             target = _private_output_file(args.out)
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as output:
-                output.write(canonical(graph).encode())
+            private_io.write_new(target, canonical(graph))
             print(json.dumps(summary, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         parser.exit(2, f'native-value-paths: {error}\n')

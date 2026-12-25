@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO / 'tools'))
 from graph_document import decode_json
 from graph import validate_graph  # noqa: E402
 import local_endpoint  # noqa: E402
+import private_io  # noqa: E402
 import review_graph  # noqa: E402
 
 DEFAULT_ROOT = REPO / 'examples/owned-production-workspace'
@@ -417,8 +418,7 @@ def _outside(root, path):
 def write_new(root, path, text):
     if not _outside(root, path):
         raise WorkspaceError([f'refusing to write private output inside the public fixture: {path}'])
-    with open(path, 'x', encoding='utf-8') as handle:
-        handle.write(text)
+    private_io.write_new(path, text)
 
 
 def make_handler(root, entries, access_log=None):

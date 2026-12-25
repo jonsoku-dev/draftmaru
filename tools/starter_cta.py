@@ -18,6 +18,7 @@ from native_handoff import little_hands_source_labels, normalize
 from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, _check_js_safe_integers
 from family_provision import _exact_json_equal
 from native_appearance import appearance
+import private_io
 import runtime_limits
 
 
@@ -239,8 +240,7 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
     if len(payload) > MAX_PROVISION_PLAN_BYTES:
         raise ValueError('Bounded plan JSON required')
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open('xb') as stream:
-        stream.write(payload)
+    private_io.write_new(output, payload)
     return {'plan': str(output.resolve()), 'file_key': file_key, 'page_id': page_id,
             'graph_sha256': graph_sha256, 'readback_sha256': readback_sha256,
             'status': 'prepared-not-executed'}

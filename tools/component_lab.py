@@ -12,6 +12,7 @@ import re
 
 from design_adoption import exact, require, flatten
 from graph_document import read_json
+import private_io
 import schema_ids
 
 MAPPING = Path(__file__).resolve().parents[1] / 'examples/platform-design/astryx.json'
@@ -150,8 +151,7 @@ def main():
             preview['bindings'] = plan['adoption']['bindings']
     from native_edit import validate_plan
     validate_plan(plan)
-    with Path(args.out).open('x') as stream:
-        json.dump(plan,stream,indent=2)
+    private_io.write_new(args.out, json.dumps(plan,indent=2))
     print(json.dumps(preview,indent=2))
 
 

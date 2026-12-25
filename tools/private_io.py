@@ -142,6 +142,23 @@ def atomic_write_json(path, data, *, create_parent: bool = True) -> None:
     atomic_write(Path(path).expanduser().absolute(), raw, create_parent=create_parent)
 
 
+def write_new(path, content: bytes | str, *, mode: int | None = None) -> None:
+    """Create a file that does not exist yet. A failed write leaves no file, so the same command can run again."""
+    raw = content.encode('utf-8') if isinstance(content, str) else content
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    fd = os.open(path, flags, 0o666 if mode is None else mode)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            if mode is not None and os.name == 'posix':
+                os.fchmod(stream.fileno(), mode)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        os.unlink(path)
+        raise
+
+
 def write_private_new(path, content: bytes | str) -> None:
     """Create a new owner-only (0600) file without overwrite, rejecting symlinked paths."""
     path = Path(path).expanduser().absolute()
@@ -149,19 +166,7 @@ def write_private_new(path, content: bytes | str) -> None:
         raise ValueError('Output parent must exist and must not contain symlinks.')
     if path.exists():
         raise ValueError('Output must be a new path with an existing parent.')
-    raw = content.encode('utf-8') if isinstance(content, str) else content
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), PRIVATE_FILE_MODE)
-    try:
-        with os.fdopen(fd, 'wb') as stream:
-            if os.name == 'posix':
-                os.fchmod(stream.fileno(), PRIVATE_FILE_MODE)
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        # Half a file would refuse the next try, because this function never overwrites.
-        path.unlink(missing_ok=True)
-        raise
+    write_new(path, content, mode=PRIVATE_FILE_MODE)
 
 
 def read_private_json(path, *, limit: int, label: str = 'Private JSON', decoder=None) -> dict:

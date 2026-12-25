@@ -14,6 +14,8 @@ import re
 import sys
 from urllib.parse import urlsplit
 
+import private_io
+
 DEFAULT_DATA = Path(__file__).resolve().parents[1] / 'library/campaigns.json'
 
 
@@ -150,8 +152,7 @@ def main(argv=None):
             if args.out.suffix.lower() != '.html':
                 raise ValueError('Output must be a new .html file')
             rendered = report(data)
-            with args.out.open('x', encoding='utf-8') as stream:
-                stream.write(rendered)
+            private_io.write_new(args.out, rendered)
             print(json.dumps({'output': str(args.out), 'sources': len(data['sources']), 'patterns': len(data['patterns'])}, ensure_ascii=False))
         else:
             result = plan(data, args.category, args.market) if args.command == 'plan' else select(data, args.category, args.market)

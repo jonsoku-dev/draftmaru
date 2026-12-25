@@ -13,6 +13,7 @@ import re
 
 from graph_document import decode_json
 import local_endpoint
+import private_io
 from native_edit import PLAN_SCHEMA
 from native_handoff import normalize
 from specification_contract import NATIVE_SCHEMA, derive_specifications, render_screen_spec, validate_specification, connected_annotation_markdown
@@ -333,8 +334,7 @@ def main():
         if args.command=='export': result=export(args.graph,args.out)
         elif args.command=='plan':
             result=plan(args.graph,load(args.readback),args.target,args.board_key)
-            with Path(args.out).open('x') as stream: json.dump(result,stream,ensure_ascii=False,indent=2)
-            Path(args.out).chmod(0o600)
+            private_io.write_new(args.out,json.dumps(result,ensure_ascii=False,indent=2),mode=private_io.PRIVATE_FILE_MODE)
         else: result=verify(args.graph,load(args.plan),load(args.readback))
         print(json.dumps(result,ensure_ascii=False));return 1 if result.get('passed') is False else 0
     except (OSError,ValueError,TypeError,KeyError) as error:

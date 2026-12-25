@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from graph_document import contract as graph
 from design_system import compile_design
+import private_io
 
 
 def _read_json_and_sha(path):
@@ -282,9 +283,7 @@ def main():
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0 if report['clear'] else 1
         result = augment(product, design, args.graph, args.design, args.out, graph_sha=graph_sha, design_sha=design_sha)
-        with args.out.open('x', encoding='utf-8') as target:
-            json.dump(result, target, ensure_ascii=False, indent=2)
-            target.write('\n')
+        private_io.write_new(args.out, json.dumps(result, ensure_ascii=False, indent=2) + '\n')
         print(json.dumps({'graph': str(args.out), 'coverage': result['design_system']}, ensure_ascii=False))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         if args.audit:

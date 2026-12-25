@@ -64,6 +64,26 @@ class RevocationTests(unittest.TestCase):
                 self.assertEqual(self.after_selection(message), 'revoked')
 
 
+class SelectionRecordTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'needs a file size limit in place of a full disk')
+    def test_a_failed_write_of_a_selection_can_be_repeated(self):
+        import resource
+        import signal
+        limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as fixture:
+            fixture.selection_path.unlink()
+            handler = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (64, limits[1]))
+            try:
+                with self.assertRaises(OSError):
+                    design_directions.record_selection(fixture.manifest, fixture.user_event, fixture.selection_path)
+            finally:
+                resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+                signal.signal(signal.SIGXFSZ, handler)
+            self.assertEqual([path.name for path in fixture.selection_path.parent.glob('*selection.json*')], [])
+            self.assertEqual(design_directions.record_selection(fixture.manifest, fixture.user_event, fixture.selection_path)['candidate_id'], 'A')
+
+
 class ReloadNegationTests(unittest.TestCase):
     def audit(self, text):
         with tempfile.TemporaryDirectory() as tmp:
