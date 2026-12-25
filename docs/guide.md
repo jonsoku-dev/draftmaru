@@ -866,7 +866,7 @@ python3 -B tools/alignment_compare.py --before BEFORE/report.json --after AFTER/
 
 Draftmaru measures a page in a browser and creates editable text and shapes in Figma Design.
 
-- The capture tools need Chrome or Chromium, Node and Python on `PATH`. If the browser is somewhere else, pass `--chrome /path/to/chrome`.
+- The capture tools need Chrome or Chromium, Node and Python on `PATH`. If the browser is somewhere else, pass `--chrome /path/to/chrome`, or set `CHROME_BIN` for `import_page.py`.
 - They start a temporary headless browser profile, not the browser that you are signed in to. The page must open without a sign-in.
 - They need no browser extension.
 
@@ -887,13 +887,15 @@ The address can be http, https, `localhost` or a local HTML file. The command op
 
 The result also says what did not come over, with the largest missing area first, and what to do next.
 
+If your chat runs commands in a sandbox, as Codex does by default, this command has to run outside of it, because its browser and the local server do not work inside. The chat asks you to allow that.
+
 - `--width 390` sets the width of the browser window. `--viewport` takes only the first screen.
 - `--dry-run` reads the page and stops before Figma. The next run within one hour uses the same reading.
 - If Draftmaru is open in several files, the command lists them. Choose one with `--file-key`, and a page with `--page-id`.
 - The results are in `import-page-out/`, or in the folder of `--out`.
 - To import a page again, run the command again. You get a new frame, and the old one stays. The workspace keeps one task, `import-page`, for all imports.
-- One import holds 8 MB of pictures and 1,500 layers. Larger pictures are scaled down. A page with more layers arrives from the top down to where the limit is. The result says both.
-- The command does not accept a cookie banner, does not sign in, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, it stops and says so. A cookie banner over the page becomes part of the frame.
+- One import holds 8 MB of pictures and 1,500 layers, and a frame is at most 32,768 px high. Larger pictures are scaled down. A longer page arrives from the top down to where the limit is. The result says both.
+- The command does not accept a cookie banner, does not sign in, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, it stops and says so. To import a sign-in page itself, name its address. A cookie banner over the page becomes part of the frame. Messages that the page opens with `alert`, `confirm` or `prompt` are dismissed.
 
 Exit code 0 means done, 1 a problem with the page or the input, and 2 that Figma does not have the page yet.
 

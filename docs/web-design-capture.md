@@ -52,6 +52,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | --- | --- |
 | Text | Editable text per line, with the measured font, size, line height, weight, color, italics, underline or strikethrough, and supported `text-transform`. Placeholders use their `::placeholder` style. |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
+| CSS variables | Variables of the file, bound to the layers that show their value. A translucent color stays a plain color if Figma does not keep its opacity with the variable. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
 | Corners | One radius, or one for each corner |
 | SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. A PNG pattern inside a supported inline SVG stays an image layer. |

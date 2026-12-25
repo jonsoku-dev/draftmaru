@@ -32,7 +32,7 @@ In Codex:
    $draftmaru Put https://example.com into the open file.
    ```
 
-   The page becomes a frame with editable text, shapes and pictures. Codex asks you once to close Draftmaru and open it again.
+   The page becomes a frame with editable text, shapes and pictures. Codex asks you to allow a command outside of its sandbox, and once to close Draftmaru and open it again.
 4. Ask for a screen of your own. For example:
 
    ```text
