@@ -726,11 +726,12 @@ class CommandDriverTests(unittest.TestCase):
             self.android()[0].apply_axis({'locale': 'ko'})
 
     def test_wait_for_a_still_screen(self):
-        driver, _ = self.android()
-        self.assertEqual(driver.perform('wait_idle', {}, None), {'action': 'wait_idle', 'status': 'stable', 'attempts': 2})
-        frames = iter(range(3))
-        driver.observe = lambda: {'png': bytes([next(frames)])}
-        self.assertEqual(driver.perform('wait_idle', {}, None)['status'], 'settled')
+        for driver, _ in (self.android(), self.ios()):
+            with self.subTest(driver.driver_mode):
+                self.assertEqual(driver.perform('wait_idle', {}, None), {'action': 'wait_idle', 'status': 'stable', 'attempts': 2})
+                frames = iter(range(3))
+                driver.observe = lambda: {'png': bytes([next(frames)])}
+                self.assertEqual(driver.perform('wait_idle', {}, None)['status'], 'settled')
 
     def test_simctl_actions(self):
         driver, calls = self.ios()

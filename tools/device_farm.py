@@ -340,6 +340,17 @@ class BaseDeviceDriver:
         if axis.get('locale') is not None:
             self.perform('set_locale', {'locale': axis['locale']}, None)
 
+    def _wait_idle_loop(self) -> dict:
+        prev_digest = None
+        for attempt in range(3):
+            obs = self.observe()
+            digest = hashlib.sha256(obs['png']).hexdigest()
+            if prev_digest == digest:
+                return {'action': 'wait_idle', 'status': 'stable', 'attempts': attempt + 1}
+            prev_digest = digest
+            time.sleep(0.02)
+        return {'action': 'wait_idle', 'status': 'settled', 'attempts': 3}
+
     def observe(self) -> dict:
         raise NotImplementedError
 
@@ -466,17 +477,6 @@ class AndroidPersistentDriver(BaseDeviceDriver):
             raise ValueError(f'Android action {action} requires a persistent agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
-    def _wait_idle_loop(self) -> dict:
-        prev_digest = None
-        for attempt in range(3):
-            obs = self.observe()
-            digest = hashlib.sha256(obs['png']).hexdigest()
-            if prev_digest == digest:
-                return {'action': 'wait_idle', 'status': 'stable', 'attempts': attempt + 1}
-            prev_digest = digest
-            time.sleep(0.02)
-        return {'action': 'wait_idle', 'status': 'settled', 'attempts': 3}
-
     def observe(self) -> dict:
         if self.agent_port is not None:
             result = self._rpc('snapshot', {'package': self._package})
@@ -579,6 +579,8 @@ class IosPersistentDriver(BaseDeviceDriver):
             prev = self._simctl('ui', self._udid, 'content_size').decode('utf-8', errors='replace').strip()
             self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', prev if prev not in ('', 'unknown', 'unsupported') else 'large'))
             self._simctl('ui', self._udid, 'content_size', size_name)
+        elif action == 'wait_idle':
+            return self._wait_idle_loop()
         elif action in ('tap', 'scroll', 'swipe', 'long_press', 'input_text', 'back', 'set_locale', 'trigger_keyboard'):
             raise ValueError(f'iOS action {action} requires a persistent XCUITest runner agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
