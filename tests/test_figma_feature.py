@@ -198,6 +198,18 @@ class FeatureRoutesTests(unittest.TestCase):
                                 ('웹 화면 변환으로 만들어줘', 'web-design'), ('디자인 품질 개선 화면', 'design-quality'), ('publish library components', 'library-publish')):
             with self.subTest(query=query):
                 self.assertIn(expected, [row['id'] for row in feature.route(query)['routes']])
+        # Everyday words that also name a feature do not hide the canvas request.
+        for query, other in (('Make the rest of the buttons blue', 'rest'), ('Add a metrics card to the dashboard', 'metrics-export'),
+                             ('대시보드에 지표 카드 추가해줘', 'metrics-export'), ('Add a weather widget to the home screen', 'widget'),
+                             ('홈 화면에 날씨 위젯 추가해줘', 'widget'), ('Merge the two cards into one card', 'branch'), ('카드 두 개를 병합해줘', 'branch'),
+                             ('Design a comments section for the article page', 'comments')):
+            with self.subTest(query=query):
+                result = feature.route(query)
+                self.assertEqual((result['status'], {row['id'] for row in result['routes']}), ('ambiguous', {'design-ops', other}))
+        for query, expected in (('rest', 'rest'), ('위젯 만들어줘', 'widget'), ('merge the branch of this page', 'branch'), ('reply to a comment', 'comments'),
+                                ('add a webhook for this page', 'rest'), ('forward metrics to prometheus', 'metrics-export')):
+            with self.subTest(query=query):
+                self.assertEqual([row['id'] for row in feature.route(query)['routes']], [expected])
         for query, group in [('layout', 'layout'), ('timeline', 'motion')]:
             self.assertIn(f'design_ops.py catalog --group {group}', feature.route(query)['routes'][0]['next_steps'][0])
 

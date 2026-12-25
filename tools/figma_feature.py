@@ -302,13 +302,16 @@ CANVAS_THING = re.compile(
     r'ポスター|グラフ|ダークモード|テーマ|レイアウト')
 CANVAS_ACTION = re.compile(
     r'\b(?:create|make|build|draw|design|redesign|add|insert|put|place|change|edit|update|modify|move|resize|rename|recolou?r|replace|swap|fix|improve|align|'
-    r'tidy|clean up|remove|delete|duplicate|copy|connect|link)\b|'
+    r'tidy|clean up|remove|delete|duplicate|copy|connect|link|merge)\b|'
     r'만들|만드|그려|그리|디자인|추가|넣어|넣고|바꿔|바꾸|변경|수정|고쳐|고치|개선|교체|옮겨|옮기|이동|맞춰|맞추|정렬|정리|키워|키우|줄여|줄이|크게|작게|굵게|배치|'
-    r'지워|지우|삭제|없애|빼 ?줘|복제|복사|연결|적용|꾸며|'
+    r'지워|지우|삭제|없애|빼 ?줘|복제|복사|병합|연결|적용|꾸며|'
     r'作|描|デザイン|追加|入れて|変え|変更|直して|直す|修正|編集|改善|入れ替え|置き換え|移動|揃え|整え|大きく|小さく|太く|配置|消して|削除|複製|つなげ|適用')
 # Features that such a request can mention in passing; the canvas operations cover all of them.
 CANVAS_PARTS = {'design-ops', 'design-system', 'components', 'design-component-properties', 'variables', 'layout', 'design-grid', 'design-shapes',
                 'media', 'motion-timeline', 'design-motion'}
+
+# Aliases that a sentence about a design also uses in their everyday sense.
+EVERYDAY_WORDS = {'rest', 'widget', '위젯', 'metrics', 'metric', '메트릭', '지표', '모니터링', 'merge', '병합', 'comment', 'comments', '댓글', '답글'}
 
 
 def canvas_request(query, found):
@@ -346,8 +349,9 @@ def route(query, catalog=None):
                                    'Review the local verification request and current build.')}
     exact = [DESIGN_REVIEW] if requires_figma_first(query) else [row for row in ROUTES if query == row['id'] or query in row['aliases']]
     candidates = exact or [row for row in ROUTES if any(matches(query, alias) for alias in row['aliases'])]
-    if not exact and (plain := canvas_request(query, {row['id'] for row in candidates})):
-        candidates = [row for row in ROUTES if row['id'] == plain]
+    everyday = {row['id'] for row in candidates if {alias for alias in row['aliases'] if matches(query, alias)} <= EVERYDAY_WORDS}
+    if not exact and (plain := canvas_request(query, {row['id'] for row in candidates} - everyday)):
+        candidates = [row for row in ROUTES if row['id'] in {plain, *everyday}]
     if candidates:
         return {**base, 'status': 'routed' if len(candidates) == 1 else 'ambiguous',
                 'routes': candidates, 'next_action': 'Review prerequisites and substitute real values in next_steps.' if len(candidates) == 1
