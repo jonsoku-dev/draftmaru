@@ -317,6 +317,13 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
     return variable_promotions[:cap_vars]
 
 
+def _fits_a_plain_text_style(node):
+    """The new style sets font, size, line height and letter spacing, and Figma resets the rest on the layer."""
+    mixed = node.get('unavailable_fields') or {}
+    return (node.get('textCase', 'ORIGINAL') == 'ORIGINAL' and node.get('textDecoration', 'NONE') == 'NONE' and not node.get('paragraphSpacing')
+            and not any(field in mixed for field in ('lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration')))
+
+
 def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles):
     text_style_buckets = {}
     effect_style_buckets = {}
@@ -324,7 +331,7 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     for n in nodes:
         if n.get('type') in ('DOCUMENT', 'PAGE', 'COMPONENT_SET') or n.get('visible') is False or _inside_instance(n, by_id):
             continue
-        if n.get('type') == 'TEXT' and not n.get('textStyleId'):
+        if n.get('type') == 'TEXT' and not n.get('textStyleId') and _fits_a_plain_text_style(n):
             fn = n.get('fontName')
             fs = n.get('fontSize')
             if isinstance(fn, dict) and isinstance(fn.get('family'), str) and fn['family'] and isinstance(fn.get('style'), str) and fn['style'] and _finite(fs) and fs > 0:

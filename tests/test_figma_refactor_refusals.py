@@ -120,6 +120,15 @@ class RefactorTests(unittest.TestCase):
         spaced = page(*(layer(f'2:{at}', kind='FRAME', layoutMode='HORIZONTAL', itemSpacing=8, boundVariables={'itemSpacing': {'id': 'V:1'}} if at == 0 else {}) for at in range(3)))
         self.assertEqual(refactor.diagnose(spaced)['variable_promotions'], [])
 
+    def test_text_with_a_look_that_the_new_style_would_remove_keeps_it(self):
+        for change in ({'textCase': 'UPPER'}, {'textDecoration': 'UNDERLINE'}, {'paragraphSpacing': 8}, {'unavailable_fields': {'textCase': 'unavailable or mixed'}}, {'unavailable_fields': {'lineHeight': 'unavailable or mixed'}}):
+            with self.subTest(change):
+                source = full_page()
+                source['nodes'].append(layer('2:4', kind='TEXT', characters='a', textCase='ORIGINAL', textDecoration='NONE', paragraphSpacing=0, **{key: source['nodes'][1][key] for key in ('fontName', 'fontSize', 'lineHeight', 'letterSpacing')}))
+                self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3', '2:4'])
+                source['nodes'][2].update(change)
+                self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:3', '2:4'])
+
     def test_cards_that_an_instance_cannot_show_are_not_extracted(self):
         def cards(change=lambda rows, at: None):
             nodes = [layer('4:0', kind='FRAME', box=(0, 0, 900, 300), layoutMode='HORIZONTAL')]
