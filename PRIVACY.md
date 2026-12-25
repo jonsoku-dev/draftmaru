@@ -13,6 +13,7 @@ Everything stays on your computer. Workspaces, task records and settings are rea
 | Place | Content |
 |---|---|
 | Your workspace folder | Plugin code, prepared tasks, results read from Figma, and [records of runs](docs/guide.md#metrics) |
+| `import-page-out` in the folder where the command runs, or the folder that you choose | The text, the pictures and a screenshot of each [page that you import](docs/guide.md#import-page) |
 | `~/.config/draftmaru` | Where your workspaces are, and settings |
 | `~/.local/share/draftmaru` | The Python packages |
 | `~/.local/state/draftmaru` | Copies of the plugin that updates need |
@@ -30,7 +31,7 @@ The panel sends the account ID, but not the name, and the names of the open file
 | GitHub | Installation, updates, and the startup check of an install from the original repository | A request for the public repository |
 | PyPI, or your own mirror | Setup and updates | A request for public Python packages |
 | `api.figma.com` | Only if you use the [asset library command](docs/asset-exchange.md) with your token | The file or component that you name |
-| A website that you name | Only if a task takes media or observations from it | An ordinary web request |
+| A website that you name | Only if a task imports the page, or takes media or observations from it | What a browser sends when it opens the page. It is a separate browser without your cookies and sign-ins. As in any browser, the page can load parts from other sites. |
 | npm | Only if you turn on the optional browser connection | A request for a public package |
 | [Metrics receivers](docs/guide.md#metrics), such as your own server or Slack | Only if you set one up | The records that you chose |
 

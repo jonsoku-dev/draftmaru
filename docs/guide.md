@@ -870,9 +870,38 @@ Draftmaru measures a page in a browser and creates editable text and shapes in F
 - They start a temporary headless browser profile, not the browser that you are signed in to. The page must open without a sign-in.
 - They need no browser extension.
 
+<a id="import-page"></a>
+
 ### Import a page
 
-Make a graph with the [web page capture guide](web-design-capture.md). Then make a plan and run it as a `native-edit` task.
+Ask for it in the chat, for example `$draftmaru Put https://example.com into the open file`. Or run the command:
+
+```sh
+python3 -B tools/import_page.py https://example.com
+```
+
+The address can be http, https, `localhost` or a local HTML file. The command opens the page in its own browser, scrolls through it once, and measures it. It uses your workspace and the one Figma file in which Draftmaru is open.
+
+1. The first run prepares the page and stops with `action-required`. Close Draftmaru in Figma and open it again, because Figma loads new work only at that moment.
+2. Run the `next_command` of the result. The page becomes a new frame to the right of the existing content, and the result names the frame and its PNG file.
+
+The result also says what did not come over, with the largest missing area first, and what to do next.
+
+- `--width 390` sets the width of the browser window. `--viewport` takes only the first screen.
+- `--dry-run` reads the page and stops before Figma. The next run within one hour uses the same reading.
+- If Draftmaru is open in several files, the command lists them. Choose one with `--file-key`, and a page with `--page-id`.
+- The results are in `import-page-out/`, or in the folder of `--out`.
+- To import a page again, run the command again. You get a new frame, and the old one stays. The workspace keeps one task, `import-page`, for all imports.
+- One import holds 8 MB of pictures and 1,500 layers. Larger pictures are scaled down. A page with more layers arrives from the top down to where the limit is. The result says both.
+- The command does not accept a cookie banner, does not sign in, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, it stops and says so. A cookie banner over the page becomes part of the frame.
+
+Exit code 0 means done, 1 a problem with the page or the input, and 2 that Figma does not have the page yet.
+
+[Requirements](../specs/editable-web/graph.json)
+
+### Import several screens or your own capture
+
+Use this when one frame per page is not enough: several breakpoints or signed-in states in one graph, or shared buttons. Make a graph with the [web page capture guide](web-design-capture.md). Then make a plan and run it as a `native-edit` task.
 
 ```sh
 python3 -B tools/native_edit.py web-design --graph GRAPH.json --file-key FILE_KEY \

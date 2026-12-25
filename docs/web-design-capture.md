@@ -4,6 +4,8 @@ You open a page in a browser, measure it with the [capture function](../tools/we
 
 The capture function runs inside the page. It does not send files or fetch URLs, and it does not read input values, cookies, storage, or hidden elements. It does export the visible text, so check first what the page shows.
 
+For one page, [one command does all of this](guide.md#import-page). Use the steps below for several screens in one graph, for a page behind a sign-in, or for a state that needs clicks first.
+
 ## Capture the page
 
 This example uses Playwright. `page` already shows the page you want.
