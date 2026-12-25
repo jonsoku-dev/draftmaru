@@ -376,6 +376,13 @@ class CommandTests(MetricsCase):
         self.assertEqual((code, json.loads(output)['server_online']), (2, False))
         self.assertEqual(self.cli('flush', '--workspace', self.root)[0], 2)
 
+    def test_a_snapshot_is_not_empty_when_the_running_server_refuses_to_answer(self):
+        server = self.receiver(404, reply=b'{"error": "Metrics pull endpoint is disabled"}')
+        with patch.object(cli.local_endpoint, 'read_endpoint', return_value=(server.server_port, 'fixture-token')):
+            code, output = self.cli('snapshot', '--workspace', self.root)
+        self.assertEqual(code, 2)
+        self.assertIn('metrics set-pull --enabled true --auth control-token --format prometheus --format json', json.loads(output)['error'])
+
     def test_a_running_server_that_answers_badly_is_reported(self):
         for status, reply, message in ((404, b'{}', 'need metrics enabled with JSON pull'), (200, b'<html>', 'unreadable metrics snapshot'), (200, b'[]', 'unexpected schema'),
                                        (200, json.dumps({'schema': SCHEMA['snapshotSchema'], 'instance': 'a' * 32, 'plugin_version': '1.0.0', 'generated_at_ns': 1, 'counters': [{'name': 'draftmaru_operations_total', 'value': [1]}]}).encode(), 'Unexpected local metrics data'),

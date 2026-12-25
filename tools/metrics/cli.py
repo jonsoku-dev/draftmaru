@@ -407,8 +407,11 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
             port, token = ctrl
             endpoint = '/metrics/json' if args.format == 'json' else '/metrics'
             resp = _http_get_local(port, endpoint, token)
-            if resp is not None and resp[0] == 200:
-                return 0, resp[1].decode('utf-8')
+            if resp is not None:
+                if resp[0] == 200:
+                    return 0, resp[1].decode('utf-8')
+                return 2, json.dumps({'error': f'The running serve refused the snapshot (HTTP {resp[0]}). It needs metrics enable and '
+                                      'metrics set-pull --enabled true --auth control-token --format prometheus --format json'}) + '\n'
         registry = _resolve('default_registry')()
         hub = _resolve('MetricsHub')(args.workspace, registry=registry, start_workers=False)
         try:
