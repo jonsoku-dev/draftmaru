@@ -1,0 +1,87 @@
+export const meta = {
+  name: 'improvement-round',
+  description: 'One round of the improvement loop: find defects in each area, reproduce and fix them on a branch, review each commit',
+  whenToUse: 'docs/improvement-loop.md says when. args is the output of tools/improvement_loop.py plan, with an optional "notes" text about this computer.',
+  phases: [{ title: 'Find' }, { title: 'Fix' }, { title: 'Review' }],
+}
+
+const FINDINGS = {
+  type: 'object', required: ['read', 'findings'],
+  properties: {
+    read: { type: 'array', items: { type: 'string' }, description: 'paths of the files that you read completely' },
+    findings: { type: 'array', items: {
+      type: 'object', required: ['title', 'file', 'line', 'evidence', 'fix'],
+      properties: { title: { type: 'string' }, file: { type: 'string' }, line: { type: 'integer' }, evidence: { type: 'string', description: 'the command that you ran, its result, and the right result' }, fix: { type: 'string' } },
+    } },
+  },
+}
+const FIXES = {
+  type: 'object', required: ['results'],
+  properties: { results: { type: 'array', items: {
+    type: 'object', required: ['title', 'file', 'outcome', 'reason'],
+    properties: { title: { type: 'string' }, file: { type: 'string' }, outcome: { enum: ['fixed', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
+  } } },
+}
+const REVIEW = {
+  type: 'object', required: ['verdicts'],
+  properties: { verdicts: { type: 'array', items: {
+    type: 'object', required: ['commit', 'keep', 'reason'],
+    properties: { commit: { type: 'string' }, keep: { type: 'boolean' }, reason: { type: 'string' } },
+  } } },
+}
+
+const COMMON = `${args.notes ? args.notes + '\n' : ''}Follow docs/improvement-loop.md: "What counts" says which findings are worth a change, and "Limits" says what nobody may do in a round. This is round ${args.round}, on commit ${args.commit}.`
+const listed = area => area.files.map(file => `${file.read_before ? '  ' : '* '}${file.path}${file.untested_lines ? `  untested: ${file.untested_lines}` : ''}`).join('\n')
+
+const find = area => agent(`${COMMON}
+
+Find defects in the area "${area.name}". Change nothing in the repository. Put scripts and output in a new temporary folder.
+Look first for ${args.focus}. Then look for the other two kinds in "What counts".
+Read the files marked * completely, because nobody has read them in this loop. Start with those that users depend on most. List in "read" only the files that you read from the first line to the last. Read their tests and callers as far as you need them.
+Report a finding only after you ran something that shows it. An empty list is a good result: do not fill it.
+
+Files, with the lines that no test runs:
+${listed(area)}
+
+Known already. Report one again only when its outcome is "dropped", or when you have new proof against its reason:
+${JSON.stringify(area.known)}`, { label: `find:${area.name}`, phase: 'Find', schema: FINDINGS })
+
+const fix = (found, area) => !found?.findings.length ? { found, results: [] } : agent(`${COMMON}
+
+You are in your own worktree. Start with: git switch -c loop/${args.round}-${area.name} ${args.commit}
+Another agent reported the findings below for the area "${area.name}". Do not trust them. For each one:
+1. Reproduce it yourself. When it does not reproduce, or does not match "What counts", the outcome is "rejected".
+2. When the fix needs a decision under "Limits", the outcome is "deferred". Say which decision.
+3. Otherwise write the smallest test that fails because of the defect, in the test file that covers this code. See it fail. A simplification needs no new test, but the tests that cover the code must exist and pass.
+4. Fix the cause with the least code, at every place that has the same defect. Run the tests of each file that you changed and of its callers.
+5. Make one commit for each finding. Add files by name. Do not commit generated files, versions, CHANGELOG.md or tools/coverage-baseline.json. The round does that once for all areas.
+Before you finish, git status must be clean.
+
+Findings:
+${JSON.stringify(found.findings)}`, { label: `fix:${area.name}`, phase: 'Fix', schema: FIXES, isolation: 'worktree' }).then(done => ({ found, results: done?.results ?? null }))
+
+const review = async ({ found, results }, area) => {
+  if (!found) return { name: area.name, failed: 'find' }
+  if (!results) return { name: area.name, failed: 'fix' }
+  const commits = results.filter(row => row.outcome === 'fixed').map(row => row.commit)
+  const reply = commits.length && await agent(`${COMMON}
+
+Review these commits of the area "${area.name}", each with git show: ${commits.join(' ')}
+You did not write them. Try to prove that each one breaks something: a caller that relied on the old behavior, data on disk from an earlier version, the other host, a message or document that is wrong now, a test that passes without the fix. Run code for it. To run a commit, make a worktree of it in a new temporary folder, and remove it afterwards.
+Set keep to false only for a break that you showed, or when the test does not fail without the fix, or when the change is larger than its use. Give the proof in "reason". Answer for every commit.`, { label: `review:${area.name}`, phase: 'Review', schema: REVIEW })
+  const verdict = row => (reply?.verdicts ?? []).find(item => row.commit.startsWith(item.commit) || item.commit.startsWith(row.commit))
+  return { name: area.name, read: found.read, findings: results.map(row => {
+    if (row.outcome !== 'fixed') return row
+    const answer = verdict(row)
+    return answer?.keep ? row : { ...row, outcome: 'dropped', reason: answer ? answer.reason : 'no review' }
+  }) }
+}
+
+const done = (await pipeline(args.areas, find, fix, review)).map((result, index) => result ?? { name: args.areas[index].name, failed: 'error' })
+const failed = done.filter(result => result.failed)
+if (failed.length) log(`No result, so these stay open: ${failed.map(result => `${result.name} (${result.failed})`).join(', ')}`)
+return {
+  commit: args.commit,
+  failed: failed.map(result => result.name),
+  areas: Object.fromEntries(done.filter(result => !result.failed).map(({ name, read, findings }) => [name, { read, findings }])),
+}

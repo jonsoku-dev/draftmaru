@@ -164,49 +164,26 @@ When you add a library or change its version, update the [OSS inventory](docs/os
 
 ### Test coverage
 
-Python code in `tools/` and `skills/` keeps these levels. Measure them yourself when you need to. `tools/check.py` does not run coverage, and `requirements-optional.txt` does not include it.
-
-| Scope | Lines | Branches |
-|---|---|---|
-| Total | 90% or more | 82% or more |
-| Each module | 80% or more | - |
-| `design_craft`, `design_kit*`, `design_lint*`, `design_ops*`, `design_pattern*`, `design_preview*`, `plugin_startup`, `startup_host_adapter` | 95% or more | - |
-
-Install `coverage` 7.13 or later in the test environment and run this from the repository root. It also measures subprocesses and writes its results outside the repository.
+`tools/check.py` runs all tests through `tools/coverage_check.py`, which measures the Python and JavaScript lines that they run. [coverage-baseline.json](tools/coverage-baseline.json) holds how many lines without a test each file may have. The number may only go down, and a new file starts at zero. Up to 3 more lines pass, because a few lines run only when a process stops at a certain moment.
 
 ```sh
-out="$(mktemp -d)"
-cat > "$out/rc" <<EOF
-[run]
-branch = True
-parallel = True
-sigterm = True
-patch = subprocess
-source = $PWD/tools,$PWD/skills
-data_file = $out/data
-EOF
-run() { python3 -B tools/test_env.py python3 -B -m coverage run --rcfile="$out/rc" "$@"; }
-run tools/run_tests.py
-run tools/run_tests.py --e2e
-python3 -m coverage combine -q --rcfile="$out/rc"
-python3 -m coverage json -q --rcfile="$out/rc" -o "$out/coverage.json"
-python3 - "$out/coverage.json" <<'EOF'
-import json, sys
-data = json.load(open(sys.argv[1]))
-print('total lines {percent_statements_covered:.1f}% branches {percent_branches_covered:.1f}%'.format(**data['totals']))
-for name, file in sorted(data['files'].items(), key=lambda item: item[1]['summary']['percent_statements_covered']):
-    if file['summary']['percent_statements_covered'] < 95:
-        print('{:.1f}% {} missing lines {}'.format(file['summary']['percent_statements_covered'], name, file['missing_lines']))
-EOF
+python3 -B tools/coverage_check.py --json COVERAGE   # run everything and list the lines that no test runs
+python3 -B tools/coverage_check.py --update          # also write the new baseline, after you covered more lines
 ```
 
-Coverage loads extra modules, so one or two lazy-loading checks in `tests/test_command_startup.py` can fail under it. They pass without coverage. Do not write a test that only calls code to raise the number. Assert a result or a refusal, and delete code that cannot be reached.
+It needs `requirements-coverage.txt` in the test environment. Commit your work first and change nothing while it runs, because tests notice when their source changes. It does not measure JSX, which runs only as a bundle, or scripts that run only inside Chrome or Figma.
+
+Do not write a test that only calls code to raise the number. Assert a result or a refusal, and delete code that cannot be reached.
 
 ### Evidence
 
 Run the profile for your change in [maintenance verification](docs/maintenance-verification.md), and start the PR description with the results. For a panel or its contracts, run the [panel graph check](docs/maintenance-verification.md#verify-the-figma-panel-graph) against the base commit. A PR that changes a check, an exception or generator settings describes the case that reproduced the failure.
 
 Delete temporary logs, captures, archives and backups once you have the result. See [clean up verification output](docs/maintenance-verification.md#clean-up-verification-output).
+
+### Improvement loop
+
+To look for defects in the whole repository until none is left, follow the [improvement loop](docs/improvement-loop.md). It also says which findings are worth a change.
 
 <a id="publish-guard"></a>
 
@@ -239,7 +216,7 @@ python3 -B tools/check.py         # the last commit
 python3 -B tools/check.py --app   # only the example app
 ```
 
-It checks the commit in a clean temporary copy, so changes that you have not committed do not count. It looks for leaks, compares the generated files, versions and manifests, checks the code boundaries and the panel graph, runs `tests/test_*` and `tests/e2e_*`, and builds the release ZIP. It compares with the point where the branch left `origin/main`, or with the release before a commit that is in `origin/main` already. This takes a few minutes. The first run also downloads the Python packages and TypeScript to `~/.cache/draftmaru/check`, which you can delete at any time.
+It checks the commit in a clean temporary copy, so changes that you have not committed do not count. It looks for leaks, compares the generated files, versions and manifests, checks the code boundaries and the panel graph, runs `tests/test_*` and `tests/e2e_*` with their [coverage](#coverage), and builds the release ZIP. It compares with the point where the branch left `origin/main`, or with the release before a commit that is in `origin/main` already. This takes a few minutes. The first run also downloads the Python packages and TypeScript to `~/.cache/draftmaru/check`, which you can delete at any time.
 
 The `pre-push` hook runs the same checks for each branch that you push.
 

@@ -16,7 +16,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'docs' / 'oss-packages.csv'
 NPM_PROJECTS = ('panel-ui', 'docs/site')
-PIP_FILES = ('requirements-optional.txt', 'library/figma-rest/requirements.txt', 'apps/little-hands/requirements.lock')
+PIP_FILES = ('requirements-optional.txt', 'requirements-coverage.txt', 'library/figma-rest/requirements.txt', 'apps/little-hands/requirements.lock')
 # Installed with the packages above but not named in a requirements file: tinycss2 needs webencodings, fonttools[woff] needs zopfli.
 PIP_EXTRA = {'requirements-optional.txt': ('webencodings', 'zopfli')}
 NOTICES = {'panel-ui': 'figma-bridge/assets/LICENSES.txt', 'docs/site': 'library/docs-site/LICENSES.txt'}

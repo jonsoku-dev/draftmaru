@@ -39,6 +39,7 @@ The same rule applies to a fork, a ZIP and another marketplace. Keep these files
 | tinycss2 | 1.5.1 | BSD-3-Clause | Reading CSS input | Latest |
 | webencodings | 0.6.1 | BSD-3-Clause | Dependency of tinycss2 | Latest |
 | zopfli | 0.4.3 | Apache-2.0 | Dependency of fonttools `woff` | Latest |
+| coverage | 7.18.0 | Apache-2.0 | [Test coverage](../CONTRIBUTING.md#coverage), maintainers only | Latest |
 | PyYAML | 6.0.5 | MIT | [Regenerating the REST list](../library/figma-rest/requirements.txt), maintainers only | Latest. 6.0.2 or newer in version 6 is accepted. A test compares the output with the committed file. |
 
 <a id="python-versions"></a>

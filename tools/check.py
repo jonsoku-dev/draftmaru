@@ -85,7 +85,7 @@ def typescript(root):
 
 def check_copy(root, base):
     """Run all steps on a clean copy. BASE is the commit that the panel graph is compared with."""
-    python = python_with('python', root / 'requirements-optional.txt', root / 'library/figma-rest/requirements.txt')
+    python = python_with('python', root / 'requirements-optional.txt', root / 'library/figma-rest/requirements.txt', root / 'requirements-coverage.txt')
     compiler = typescript(root)
     if not run('panel packages', ('npm', '--prefix', 'panel-ui', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'), root):
         return False
@@ -114,10 +114,8 @@ def check_copy(root, base):
     passed += [run(*step) for step in writers]
     with tempfile.TemporaryDirectory(prefix='draftmaru-release-') as folder:
         passed.append(run(*tool('release ZIP', 'tools/release_archive.py', '--ref', 'HEAD', '--archive', Path(folder) / 'release.zip')))
-    # One after the other: each run uses all processors, and the browser tests have short time limits.
     compilers = {'FIGMA_API_TYPESCRIPT': str(compiler), 'FIGMA_SDK_TEST_TYPESCRIPT': str(compiler)}
-    passed.append(run(*tool('tests', 'tools/run_tests.py'), compilers, show=True))
-    passed.append(run(*tool('end-to-end tests', 'tools/run_tests.py', '--e2e'), compilers, show=True))
+    passed.append(run(*tool('tests and coverage', 'tools/coverage_check.py'), compilers, show=True))
     return all(passed)
 
 
