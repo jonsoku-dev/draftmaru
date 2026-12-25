@@ -238,6 +238,30 @@ test('semantic_tokens sets narrow scopes, WEB codeSyntax, primitive hiding, and 
   assert.equal(gridFrame.boundVariables.gridColumnGap.id, gapVar.id);
 });
 
+test('semantic_tokens gives an alias token its own value in the mode that has one', async () => {
+  for (const [modes, name] of [[['Light', 'Dark'], 'Dark'], [undefined, 'Mode 1']]) {
+    const seqRef = { n: 0 }, vars = makeVariablesApi(), white = { r: 1, g: 1, b: 1, a: 1 }, ink = { r: 0.1, g: 0.1, b: 0.1, a: 1 };
+    const page = makeBaseNode('PAGE', seqRef);
+    page.loadAsync = async () => {};
+    const card = makeBaseNode('FRAME', seqRef, { fills: [{ type: 'SOLID', color: modes ? { r: 1, g: 1, b: 1 } : { r: 0.1, g: 0.1, b: 0.1 }, opacity: 1 }] });
+    card.setPluginData('semanticKey', 'card');
+    page.appendChild(card);
+    const ctx = vm.createContext({});
+    vm.runInContext(combinedBridgeSource(['semantic_tokens.js']), ctx);
+    const contract = {
+      sourceHash: 'source', collectionName: 'Tokens', modes, strictValues: true,
+      tokens: [{ name: 'palette/white', type: 'COLOR', value: white }, { name: 'color/surface', type: 'COLOR', alias: 'palette/white', valuesByMode: { [name]: ink } }],
+      bindings: [{ key: 'card', field: 'fills', token: 'color/surface' }],
+    };
+    await ctx.ensureSemanticTokens({ variables: vars }, page, contract);
+    const values = vars.variables.find(variable => variable.name === 'color/surface').valuesByMode;
+    assert.deepEqual(Object.values(values).map(value => value.type || value), modes ? ['VARIABLE_ALIAS', ink] : [ink]);
+    await ctx.ensureSemanticTokens({ variables: vars }, page, contract);
+    Object.assign(values, { [Object.keys(values).at(-1)]: white });
+    await assert.rejects(() => ctx.ensureSemanticTokens({ variables: vars }, page, contract), /immutable native value differs for color\/surface/);
+  }
+});
+
 test('design_adoption supports GRID layoutMode, scoped variables, and Starter single-mode fallback', async () => {
   const vars = makeVariablesApi({ singleModeLimit: true });
   const seqRef = { n: 0 };

@@ -156,20 +156,16 @@ async function ensureSemanticTokens(figma, page, contract) {
       const variable = variables[token.name];
       const isAlias = Object.prototype.hasOwnProperty.call(token, "alias");
       if (createdSet.has(variable)) {
-        if (wantMultiMode) {
-          for (const m of collection.modes) {
-            const perMode = token.valuesByMode && Object.prototype.hasOwnProperty.call(token.valuesByMode, m.name) ? token.valuesByMode[m.name] : null;
-            if (perMode && typeof perMode === "object" && typeof perMode.alias === "string") {
-              if (!variables[perMode.alias]) fail(`missing semantic mode alias ${perMode.alias} for ${token.name}:${m.name}`);
-              variable.setValueForMode(m.modeId, figma.variables.createVariableAlias(variables[perMode.alias]));
-            } else if (perMode !== null && perMode !== undefined) {
-              variable.setValueForMode(m.modeId, perMode);
-            } else {
-              variable.setValueForMode(m.modeId, isAlias ? figma.variables.createVariableAlias(variables[token.alias]) : token.value);
-            }
+        for (const m of wantMultiMode ? collection.modes : [{ modeId: mode, name: collection.modes?.[0]?.name }]) {
+          const perMode = token.valuesByMode && Object.prototype.hasOwnProperty.call(token.valuesByMode, m.name) ? token.valuesByMode[m.name] : null;
+          if (perMode && typeof perMode === "object" && typeof perMode.alias === "string") {
+            if (!variables[perMode.alias]) fail(`missing semantic mode alias ${perMode.alias} for ${token.name}:${m.name}`);
+            variable.setValueForMode(m.modeId, figma.variables.createVariableAlias(variables[perMode.alias]));
+          } else if (perMode !== null && perMode !== undefined) {
+            variable.setValueForMode(m.modeId, perMode);
+          } else {
+            variable.setValueForMode(m.modeId, isAlias ? figma.variables.createVariableAlias(variables[token.alias]) : token.value);
           }
-        } else {
-          variable.setValueForMode(mode, isAlias ? figma.variables.createVariableAlias(variables[token.alias]) : token.value);
         }
       }
       const modesToCheck = wantMultiMode && modeFallback !== "starter-single-mode" ? collection.modes : [{ modeId: mode, name: collection.modes?.[0]?.name }];
@@ -180,12 +176,13 @@ async function ensureSemanticTokens(figma, page, contract) {
         if (perMode && typeof perMode === "object" && typeof perMode.alias === "string") {
           if (!variables[perMode.alias] || !aliasIs(actual, variables[perMode.alias].id)) fail(`native mode alias mismatch for ${token.name}:${mObj.name}`);
         } else {
-          const checkValue = perMode !== null && perMode !== undefined ? perMode : token.value;
-          const validType = isAlias
+          const ownValue = perMode !== null && perMode !== undefined;
+          const checkValue = ownValue ? perMode : token.value;
+          const validType = isAlias && !ownValue
             ? aliasIs(actual, variables[token.alias].id)
             : actual !== undefined && !(actual && actual.type === "VARIABLE_ALIAS") && (token.type === "FLOAT" ? Number.isFinite(actual) : token.type === "STRING" ? typeof actual === "string" : token.type === "BOOLEAN" ? typeof actual === "boolean" : actual && ["r", "g", "b"].every(key => Number.isFinite(actual[key])));
           if (!validType) fail(`native value or alias mismatch for ${token.name}`);
-          if (contract.strictValues && !isAlias && (token.type === "COLOR" ? !colorIs(actual, checkValue) : actual !== checkValue)) fail(`immutable native value differs for ${token.name}`);
+          if (contract.strictValues && (ownValue || !isAlias) && (token.type === "COLOR" ? !colorIs(actual, checkValue) : actual !== checkValue)) fail(`immutable native value differs for ${token.name}`);
         }
       }
     }
