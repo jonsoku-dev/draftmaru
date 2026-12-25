@@ -665,6 +665,13 @@ def compare_design_and_device(
 
     all_issues = layer1 + layer2 + layer3
     verdicts = load_verdicts(workspace) if workspace is not None else {}
+    if figma_frame.get('id'):
+        # Screens share names, positions and sizes, so a verdict has to name the frame it was given for.
+        for row in all_issues:
+            shared = verdicts.get(row['fingerprint'], {})
+            row['fingerprint'] = hashlib.sha256(f"{figma_frame['id']} {row['fingerprint']}".encode('utf-8')).hexdigest()[:24]
+            if shared.get('status') == 'fix-required':
+                verdicts.setdefault(row['fingerprint'], shared)  # an earlier release stored it without the frame
     classified, counts = apply_variance_policy(
         all_issues,
         policy=policy if policy is not None else default_variance_policy(),

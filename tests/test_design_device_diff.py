@@ -622,6 +622,27 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertEqual((code, report['status'], report['issues'][0]['attribution']), (0, 'passed', 'platform_difference'))
         self.assertEqual(self.main('compare', *paths[:4], '--device-json', self.folder / 'none')[0], 2)
 
+    def test_a_verdict_counts_only_for_its_frame(self):
+        clean, red = _draw_canvas(39, 84), _draw_canvas(39, 84, rects=[((4, 4, 30, 30), (220, 38, 38, 255))])
+
+        def compare(frame):
+            return design_device_diff.compare_design_and_device(
+                self.folder, figma_frame={'id': frame, 'width': 390, 'height': 844, 'nodes': []}, device_observation={'nodes': []},
+                figma_png=clean, device_png=red)
+        login, pay = compare('1:1'), compare('2:2')
+        self.assertEqual([row['code'] for row in login['issues']], ['visual-regression'])
+        design_device_diff.record_verdict(self.folder, fingerprint=login['issues'][0]['fingerprint'], status='approved')
+        self.assertEqual((compare('1:1')['status'], compare('2:2')['status']), ('passed', 'failed'))
+        self.assertEqual(design_device_diff.apply_verdicts(self.folder, pay)['status'], 'failed')
+        # Verdicts of an earlier release do not name a frame: an approval is asked again, a refusal stays.
+        large = {'axis': {'font_scale': 1.3}, 'nodes': [{'index': 0, 'semantic_id': 'pay', 'bounds': [0, 0, 9, 90]}]}
+        frame = {'id': '3:3', 'nodes': [{'semantic_id': 'pay', 'bounds': [0, 0, 9, 9]}]}
+        old = design_device_diff.issue_fingerprint('tokens-style', 'size-drift', 'ios', 'pay', large['axis'])
+        for status, verdict in (('approved', 'platform-variance'), ('fix-required', 'fix-required')):
+            design_device_diff.record_verdict(self.folder, fingerprint=old, status=status)
+            row, = design_device_diff.compare_design_and_device(self.folder, figma_frame=frame, device_observation=large)['issues']
+            self.assertEqual((row['verdict'], row['verdict_source']), (verdict, 'variance-policy' if status == 'approved' else 'reviewer-waiver'))
+
     def test_oldest_verdicts_are_dropped(self):
         limits = {**design_device_diff._diff_limits(), 'maxVerdictsRetained': 2}
         with patch.object(design_device_diff, '_diff_limits', return_value=limits):
