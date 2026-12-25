@@ -173,6 +173,7 @@
     }
     if (route.id === 'SCR-ATLAS-07') {
       const taskId = located.params.taskId;
+      if (!tasksOf(state.taskCount).some(function (task) { return task.id === taskId; })) return shell(state, route, { state: 'empty', prose: '할 일을 찾지 못했습니다.', primary: null });
       const draft = state.drafts[taskId] || {};
       return shell(state, route, { fields: [{ id: 'task-detail', label: '할 일 내용', value: draft.detail || '', multiline: true }] });
     }

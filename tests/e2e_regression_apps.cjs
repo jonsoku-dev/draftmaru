@@ -169,7 +169,9 @@ for (const [path, message] of [
   ['/morrow/orders/complete/order-1', '주문을 찾지 못했습니다.'],
   ['/morrow/returns/new/order-1', '주문을 찾지 못했습니다.'],
   ['/atlas/approvals/velvet?signed=1&workspace=northwind&subject=adm-1', '승인 요청을 찾지 못했습니다.'],
+  ['/atlas/tasks/task-9999?signed=1&workspace=northwind', '할 일을 찾지 못했습니다.'],
   ['/paper/studio/reviews/velvet?role=editor', '글을 찾지 못했습니다.'],
+  ['/paper/studio/articles/velvet/edit?role=editor', '글을 찾지 못했습니다.'],
 ]) {
   visit(`An unknown address shows no other record on ${path}`, path, async ({evaluate, wait, text}) => {
     await wait("Boolean(document.querySelector('#prose'))");
