@@ -860,6 +860,8 @@ class AgentTests(unittest.TestCase):
             if method in ('Page.enable', 'Page.getFrameTree', 'Page.setLifecycleEventsEnabled'):
                 driver._lifecycle.append({'name': 'networkIdle', 'frameId': 'top', 'loaderId': 'new'})
                 return {'frameTree': {'frame': {'id': 'top', 'loaderId': 'new'}}}
+            if 'visualViewport' in str(params):
+                return {'result': {'value': [390, 844]}}
             (looks if 'querySelectorAll' in str(params) else sent).append((method, params))
             return {'result': {'value': [{'text': 'Start'}]}}
         driver._cdp_call = answer
@@ -872,9 +874,11 @@ class AgentTests(unittest.TestCase):
         self.assertEqual([(row['type'], row['x'], row['y']) for _, row in sent[1:5]],
                          [('mousePressed', 50, 30), ('mouseReleased', 50, 30), ('mousePressed', 7, 8), ('mouseReleased', 7, 8)])
         self.assertEqual(sent[5], ('Input.insertText', {'text': 'hi'}))
-        self.assertEqual([row['expression'] for _, row in sent[6:8]], ['window.scrollBy(0, 90); true', 'history.back(); true'])
+        self.assertEqual(sent[6][0], 'Emulation.setFocusEmulationEnabled')
+        self.assertEqual({key: sent[7][1][key] for key in ('x', 'y', 'xDistance', 'yDistance')}, {'x': 195, 'y': 422, 'xDistance': 0, 'yDistance': -90})
+        self.assertEqual(sent[8][1]['expression'], 'history.back(); true')
         self.assertEqual(len(looks), 6)  # open_url, wait_idle and launch each look until two answers agree
-        self.assertEqual(sent[8], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
+        self.assertEqual(sent[9], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
         self.assertEqual(driver.perform('capture', {}, None)['status'], 'ok')
 
     def test_browser_types_into_the_named_field(self):

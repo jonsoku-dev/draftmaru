@@ -797,8 +797,16 @@ class WebViewCdpDriver(BaseDeviceDriver):
         if action == 'input_text':
             return self._cdp_call('Input.insertText', {'text': step['text']})
         if action in ('scroll', 'swipe'):
-            delta_y = int(step.get('delta_y', 400))
-            return self._cdp_call('Runtime.evaluate', {'expression': f'window.scrollBy(0, {delta_y}); true', 'returnByValue': True})
+            size = '[visualViewport.width*visualViewport.scale,visualViewport.height*visualViewport.scale]'
+            width, height = self._cdp_call('Runtime.evaluate', {'expression': size, 'returnByValue': True})['result']['value']
+            start = step.get('from_coords') or [width // 2, height // 2]
+            end = step.get('to_coords') or [start[0], start[1] - int(step.get('delta_y', 400))]
+            across, down = end[0] - start[0], end[1] - start[1]
+            self._cdp_call('Emulation.setFocusEmulationEnabled', {'enabled': True})  # A tab behind another one does not scroll.
+            # Chrome refuses a start outside its window, which steps for a larger device can have.
+            return self._cdp_call('Input.synthesizeScrollGesture', {
+                'x': min(start[0], width - 1), 'y': min(start[1], height - 1), 'xDistance': across, 'yDistance': down,
+                'gestureSourceType': 'mouse', 'speed': 4 * int(max(abs(across), abs(down), 200))})
         if action == 'wait_idle':
             return {'action': action, 'status': self._wait_page()}
         if action == 'back':

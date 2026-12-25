@@ -114,6 +114,17 @@ class WebPageTest(unittest.TestCase):
         with browser() as (port, path):
             self.assertEqual(self.issues(port, path, html, {'action': 'capture', 'checks': {'expect_text': ['Delete this? Delete']}}), [])
 
+    def test_a_swipe_scrolls_what_is_under_the_finger(self):
+        page = '<!doctype html><html style="scroll-behavior:smooth"><body style="margin:0"><p id=at style="position:fixed">%s</p><div style="width:900px;height:3000px"></div><script>scrollTo({top:1000,behavior:"instant"})</script>'
+        area = '<!doctype html><body style="margin:0;overflow:hidden"><p id=at style="position:fixed">%s</p><main style="height:100vh;overflow:auto"><div style="height:3000px"></div></main>'
+        shown = '<script>onscroll=()=>at.textContent=[scrollX,scrollY];addEventListener("scroll",e=>{if(e.target.scrollTop)at.textContent=e.target.scrollTop},true)</script>'
+        swipe = {'action': 'swipe', 'from_coords': [200, 200], 'to_coords': [200, 700]}
+        with browser() as (port, path):
+            for html, step, expected in ((page, swipe, '0,500'), (page, {**swipe, 'to_coords': [100, 100]}, '100,1100'), (page, {'action': 'scroll', 'delta_y': 90}, '0,1090'),
+                                         (page, {**swipe, 'from_coords': [540, 1800], 'to_coords': [540, 1200]}, '0,1600'), (area, {'action': 'scroll'}, '400')):
+                with self.subTest(step=step):
+                    self.assertEqual(self.issues(port, path, html.replace('%s', '-') + shown, {**step, 'wait_sec': 0.1, 'checks': {'expect_text': [expected]}}), [])
+
     def test_a_layer_that_hides_text_is_an_overlap(self):
         bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
         banner = '<!doctype html><body style="margin:0"><button style="margin-top:20px">Pay now</button><div style="position:fixed;top:0;left:0;right:0;height:120px">Cookies</div>'
