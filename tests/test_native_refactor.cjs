@@ -363,3 +363,27 @@ test('native_refactor copies frame properties to mainComp, loads multi-font getR
   assert.equal(hFail.toolbar.boundVariables.cornerRadius.id, 'v:prev');
   assert.ok(resolvedIds.includes('v:prev'));
 });
+
+test('native_refactor refuses a variable of an earlier refactor with another value before it writes', async () => {
+  const plan = makePlan();
+  const h = buildHarness();
+  await h.ctx.nativeRefactorRun(h.figma, plan, 'apply');
+  const again = buildHarness();
+  again.collections.push(...h.collections);
+  again.variables.push(...h.variables);
+  await again.ctx.nativeRefactorRun(again.figma, plan, 'apply');
+  assert.equal(again.toolbar.fills[0].boundVariables.color.id, h.variables[0].id);
+
+  const other = buildHarness();
+  other.collections.push(...h.collections);
+  other.variables.push(...h.variables);
+  const color = { r: 0.9, g: 0.2, b: 0.1 };
+  other.toolbar.fills = [{ type: 'SOLID', color }];
+  Object.assign(plan.refactor.variable_promotions[0], { value: { ...color, a: 1 } });
+  plan.refactor.variable_promotions[0].bindings[0].before = { ...color, a: 1 };
+  for (const operation of ['read', 'apply']) {
+    await assert.rejects(() => other.ctx.nativeRefactorRun(other.figma, plan, operation), /color\/surface-1 in Refactored Tokens already has another value.*--collection-name/);
+  }
+  assert.equal(other.toolbar.fills[0].boundVariables, undefined);
+  assert.equal(other.variables.length, 1);
+});

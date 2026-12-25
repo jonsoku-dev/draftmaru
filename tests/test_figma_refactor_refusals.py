@@ -157,6 +157,12 @@ class RefactorTests(unittest.TestCase):
         self.assertEqual((result['passed'], result['errors']), (True, []))
         self.assertEqual({row['kind'] for row in result['checks']}, {'variable-binding', 'component-instance', 'component-property', 'text-style', 'effect-style', 'grid-style', 'auto-layout'})
         self.assertEqual(self.body['text_style_promotions'][0]['lineHeight'], {'unit': 'PIXELS', 'value': 20})
+        post = applied(self.plan, self.source)
+        post['collections'] = [{'id': 'C:1', 'name': 'Refactored Tokens'}, {'id': 'C:2', 'name': 'Brand'}]
+        for variable in post['variables']:
+            variable['variableCollectionId'] = 'C:1'
+        post['variables'] += [{**variable, 'id': 'old', 'variableCollectionId': 'C:2'} for variable in post['variables']]
+        self.assertEqual(refactor.verify(self.plan, post)['errors'], [])
 
     def test_each_missing_or_different_result_is_named(self):
         def node(identity, **fields):

@@ -109,6 +109,24 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     resolvedLayouts.push({ conv, frame });
   }
 
+  // A token name can stand for another value after an earlier refactor of another page.
+  const collectionName = ref.collection_name || 'Refactored Tokens';
+  let collection = null;
+  let existingVarsList = [];
+  if (ref.variable_promotions.length) {
+    collection = (await figma.variables.getLocalVariableCollectionsAsync()).find(c => c.name === collectionName) || null;
+    existingVarsList = await figma.variables.getLocalVariablesAsync();
+  }
+  const existingVars = new Map(existingVarsList.filter(v => v.variableCollectionId === collection?.id).map(v => [v.name, v]));
+  for (const promo of ref.variable_promotions) {
+    const variable = existingVars.get(promo.token_name);
+    if (!variable) continue;
+    const current = variable.valuesByMode[collection.defaultModeId];
+    if (variable.resolvedType !== promo.type || !(promo.type === 'COLOR' ? nativeColorClose(current, promo.value, 0.001, 0.001) : nativeNumClose(current, promo.value, 0.001))) {
+      throw Error(`Variable ${promo.token_name} in ${collectionName} already has another value. Plan again with a new --collection-name.`);
+    }
+  }
+
   if (operation === 'read') {
     const readback = await nativeEditDiscovery(figma, plan);
     return {
@@ -130,19 +148,13 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   const undo = [];
   try {
     // Stage 1: Scoped Variable collection + literal bindings (only when promotions exist)
-    let collection = null;
     if (ref.variable_promotions.length) {
       const api = figma.variables;
-      const collectionName = ref.collection_name || 'Refactored Tokens';
-      const existingCols = (await api.getLocalVariableCollectionsAsync()).filter(c => c.name === collectionName);
-      collection = existingCols[0] || null;
       if (!collection) {
         collection = api.createVariableCollection(collectionName);
         undo.push(() => { try { collection.remove(); } catch (_) {} });
         collection.setPluginData('bloomSemanticTokens', JSON.stringify({ pageId: page.id, sourceHash: ref.readback_sha256, collectionId: collection.id }));
       }
-      const existingVarsList = await api.getLocalVariablesAsync();
-      const existingVars = new Map(existingVarsList.filter(v => v.variableCollectionId === collection.id).map(v => [v.name, v]));
       const varsById = new Map(existingVarsList.map(v => [v.id, v]));
       const varMap = new Map();
       for (const promo of ref.variable_promotions) {

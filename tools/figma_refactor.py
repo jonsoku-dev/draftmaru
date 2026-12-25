@@ -807,7 +807,11 @@ def verify(plan_doc, post_readback, apply_result=None):
     if isinstance(expert_nodes, list):
         merged_nodes.extend(expert_nodes)
     by_id = {n['id']: n for n in merged_nodes if isinstance(n, dict) and isinstance(n.get('id'), str)}
-    vars_by_name = {v['name']: v for v in (post_readback.get('variables') or []) if isinstance(v, dict) and isinstance(v.get('name'), str)}
+    variables = [v for v in (post_readback.get('variables') or []) if isinstance(v, dict) and isinstance(v.get('name'), str)]
+    collection_names = {c['id']: c.get('name') for c in (post_readback.get('collections') or [])}
+    # Two collections can hold the same token name. The one of this plan comes last and wins.
+    variables.sort(key=lambda v: collection_names.get(v.get('variableCollectionId')) == ref.get('collection_name'))
+    vars_by_name = {v['name']: v for v in variables}
     errors = []
     checks = []
 
