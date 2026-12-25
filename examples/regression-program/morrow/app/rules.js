@@ -32,7 +32,7 @@
       returns: {},
       checkout: { contact: '', delivery: '', priceSeen: false },
       list: { page: 1, sort: 'name', filter: '', pageSize: 20 },
-      form: { reason: '', note: '' },
+      forms: {},
       notice: null,
       focus: null,
       longText: !!options.longText,
@@ -60,6 +60,11 @@
     return cart.map(function (item) { return item.productId + ':' + item.qty; }).join(',');
   }
 
+  function returnForm(state) {
+    const located = router.match(state.app.routes, state.path);
+    return state.forms[located && located.params.orderId] || { reason: '', note: '' };
+  }
+
   function payloadFor(state, action, fields) {
     fields = fields || {};
     if (action === 'ACT-MORROW-10') {
@@ -77,9 +82,10 @@
       };
     }
     if (action === 'ACT-MORROW-14') {
+      const stored = returnForm(state);
       return {
         fault: state.faults.return ? 'return' : '',
-        form: { reason: fields['return-reason'] != null ? fields['return-reason'] : state.form.reason, note: fields['return-note'] != null ? fields['return-note'] : state.form.note },
+        form: { reason: fields['return-reason'] != null ? fields['return-reason'] : stored.reason, note: fields['return-note'] != null ? fields['return-note'] : stored.note },
         nextReturnId: 'ret-' + (Object.keys(state.returns).length + 1),
       };
     }
@@ -169,7 +175,8 @@
       if (route.id !== 'SCR-MORROW-14') return shell(state, route, { prose: orders.map(function (order) { return order.id; }).join(', ') });
     }
     if (route.id === 'SCR-MORROW-14') {
-      return shell(state, route, { fields: [{ id: 'return-reason', label: '반품 사유', value: state.form.reason }, { id: 'return-note', label: '설명', value: state.form.note, multiline: true }] });
+      const form = returnForm(state);
+      return shell(state, route, { fields: [{ id: 'return-reason', label: '반품 사유', value: form.reason }, { id: 'return-note', label: '설명', value: form.note, multiline: true }] });
     }
     const page = router.pageItems(products, Object.assign({}, state.list, { filter: '' }), function (item) { return item.name; });
     return shell(state, route, { prose: '이번 주 식탁에 올릴 상품 ' + page.total + '개', cards: page.rows.slice(0, 4).map(function (item) { return { id: item.id, title: item.name, meta: item.material }; }) });
@@ -227,11 +234,12 @@
       const body = payloadFor(state, action, payload);
       const decision = decideReturn(body);
       const form = body.form;
-      if (decision.status !== 200) return router.patch(state, { form: form, notice: { kind: 'error', text: '반품을 접수하지 못했습니다. 입력은 그대로입니다.' }, focus: 'return-note' });
       const located = router.match(state.app.routes, state.path);
       const orderId = located && located.params.orderId || state.app.samples.orderId;
+      const forms = Object.assign({}, state.forms, { [orderId]: form });
+      if (decision.status !== 200) return router.patch(state, { forms: forms, notice: { kind: 'error', text: '반품을 접수하지 못했습니다. 입력은 그대로입니다.' }, focus: 'return-note' });
       const returns = Object.assign({}, state.returns, { [orderId]: { id: decision.body.returnId, form: form } });
-      return router.patch(state, { form: form, returns: returns, notice: { kind: 'saved', text: '반품을 접수했습니다.' }, focus: null });
+      return router.patch(state, { forms: forms, returns: returns, notice: { kind: 'saved', text: '반품을 접수했습니다.' }, focus: null });
     }
     const located = router.match(state.app.routes, state.path);
     if (!located || located.route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
@@ -240,7 +248,7 @@
   }
 
   function snapshot(state) {
-    return router.copy({ cart: state.cart, orders: state.orders, saved: state.saved, returns: state.returns, checkout: state.checkout, form: state.form, role: state.role, list: state.list });
+    return router.copy({ cart: state.cart, orders: state.orders, saved: state.saved, returns: state.returns, checkout: state.checkout, forms: state.forms, role: state.role, list: state.list });
   }
 
   function hydrate(state, saved) {

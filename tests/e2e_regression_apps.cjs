@@ -103,6 +103,27 @@ visit('An order empties the cart, and the next one is a new order', '/morrow/pro
   assert.equal(await text('#prose'), 'order-1, order-2');
 });
 
+for (const [query, message] of [['', '반품을 접수했습니다.'], ['?fault=return', '반품을 접수하지 못했습니다. 입력은 그대로입니다.']]) {
+  visit(`The return form of another order is empty after: ${message}`, '/morrow/orders', async ({evaluate, wait, click, type, text, value}) => {
+    const open = async (order) => {
+      await evaluate(`window.old = true; setTimeout(() => { location.href = '/morrow/returns/new/${order}${query}'; })`);
+      await wait("!window.old && Boolean(document.querySelector('#return-reason'))");
+    };
+    await wait("Boolean(document.querySelector('#prose'))");
+    await evaluate("sessionStorage.setItem('draftmaru-regression-morrow', JSON.stringify({orders: [{id: 'order-1'}, {id: 'order-2'}]}))");
+    await open('order-1');
+    await type('#return-reason', '냅킨이 찢어짐');
+    await click('#primary-action');
+    await wait("Boolean(document.querySelector('#notice'))");
+    assert.equal(await text('#notice'), message);
+    assert.equal(await value('#return-reason'), '냅킨이 찢어짐');
+    await open('order-2');
+    assert.equal(await value('#return-reason'), '');
+    await open('order-1');
+    assert.equal(await value('#return-reason'), '냅킨이 찢어짐');
+  });
+}
+
 for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '할 일 1'], ['/morrow/search', '리넨 냅킨'], ['/paper/search', '책상 위의 램프']]) {
   visit(`A filter without a match can be changed on ${path}`, path, async ({wait, type}) => {
     const shown = `document.querySelector('main').textContent.includes(${JSON.stringify(match)})`;
