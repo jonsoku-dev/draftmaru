@@ -1096,6 +1096,7 @@ def verify_restore(baseline, readback, plan_doc=None, apply_result=None):
         removed_ids = []
         retained_orphans = []
     else:
+        tracked_created -= base_inv  # the run used these styles again and did not make them
         candidates = tracked_created | (cur_inv - base_inv)
         retained_orphans = sorted(f'{b}:{rid}' for (b, rid) in (candidates & cur_inv))
         removed_ids = sorted(f'{b}:{rid}' for (b, rid) in (tracked_created - cur_inv))

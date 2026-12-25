@@ -173,6 +173,27 @@ function nativeDefaultLayoutGrids(width, options = {}) {
   return makePair(4, 16, 16);
 }
 
+// Figma returns a saved style with 32-bit numbers and with these defaults filled in, so both sides are compared without them.
+// The type definitions name `false` for showShadowBehindNode, but Figma saves `true` when it is left out.
+const NATIVE_STYLE_DEFAULTS = { visible: true, blendMode: 'NORMAL', spread: 0, showShadowBehindNode: true, blurType: 'NORMAL' };
+const NATIVE_GRID_COLOR = '{"a":0.10000000149011612,"b":0,"g":0,"r":1}';
+function nativeStyleValueKey(value) {
+  return JSON.stringify(value, (_key, item) => {
+    if (typeof item === 'number') return Math.fround(item);
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.keys(item).sort().filter(key => item[key] !== NATIVE_STYLE_DEFAULTS[key]
+      && !(key === 'boundVariables' && !Object.keys(item[key] || {}).length)
+      && !(key === 'color' && 'pattern' in item && nativeStyleValueKey(item[key]) === NATIVE_GRID_COLOR)).map(key => [key, item[key]]));
+  });
+}
+
+// False when someone changed the style in a way that the signature of a text style does not name.
+function nativePlainTextStyle(style) {
+  return (style.textCase ?? 'ORIGINAL') === 'ORIGINAL' && (style.leadingTrim ?? 'NONE') === 'NONE' && (style.textWrapStyle ?? 'AUTO') === 'AUTO'
+    && !style.paragraphSpacing && !style.paragraphIndent && !style.listSpacing && !style.hangingPunctuation && !style.hangingList
+    && Object.keys(style.boundVariables || {}).every(field => field === 'fontSize' || field === 'fontFamily');
+}
+
 async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCache, createdStyles = null) {
   if (!frame || typeof frame !== 'object') return { style: null, reused: false };
   if (!Array.isArray(grids) || !grids.length) {
@@ -183,7 +204,7 @@ async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCa
   }
   let sig;
   try {
-    sig = JSON.stringify(grids);
+    sig = nativeStyleValueKey(grids);
   } catch (_) {
     return { style: null, reused: false };
   }
@@ -199,7 +220,7 @@ async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCa
             ? await figma.getLocalGridStylesAsync()
             : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
           for (const s of existing || []) {
-            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.layoutGrids), s);
+            if (s && s.name) styleCache.set(s.name + '\0' + nativeStyleValueKey(s.layoutGrids), s);
           }
           styleCache.set('__gridLoaded__', true);
           style = styleCache.get(cacheKey);
@@ -208,7 +229,7 @@ async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCa
           const existing = typeof figma.getLocalGridStylesAsync === 'function'
             ? await figma.getLocalGridStylesAsync()
             : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
-          style = (existing || []).find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig) || null;
+          style = (existing || []).find(s => s && s.name === styleName && nativeStyleValueKey(s.layoutGrids) === sig) || null;
           reused = Boolean(style);
         }
         if (!style) {
@@ -233,9 +254,10 @@ async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCa
 }
 
 async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles = null) {
-  const fmtSpacing = v => (v && typeof v === 'object' && v.unit && v.unit !== 'AUTO') ? `${v.unit}:${v.value ?? ''}` : '';
+  // A style without a letter spacing comes back with 0 %.
+  const fmtSpacing = v => (v && typeof v === 'object' && v.unit && v.unit !== 'AUTO' && v.value) ? `${v.unit}:${Math.fround(v.value)}` : '';
   const textStyleSig = (name, fontSize, fontName, lineHeight, letterSpacing, fsVarId, ffVarId, textDecoration) =>
-    `${name}\0${fontSize}\0${fontName?.family || ''}\0${fontName?.style || ''}\0${fmtSpacing(lineHeight)}\0${fmtSpacing(letterSpacing)}\0${fsVarId || ''}\0${ffVarId || ''}\0${textDecoration || 'NONE'}`;
+    `${name}\0${Math.fround(fontSize)}\0${fontName?.family || ''}\0${fontName?.style || ''}\0${fmtSpacing(lineHeight)}\0${fmtSpacing(letterSpacing)}\0${fsVarId || ''}\0${ffVarId || ''}\0${textDecoration || 'NONE'}`;
   const reqFsVarId = spec.expectedFontSizeVarId || spec.fontSizeVar?.id || '';
   const reqFfVarId = spec.expectedFontFamilyVarId || spec.fontFamilyVar?.id || '';
   const sig = textStyleSig(spec.name, spec.fontSize, spec.fontName, spec.lineHeight, spec.letterSpacing, reqFsVarId, reqFfVarId, spec.textDecoration);
@@ -246,7 +268,7 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
         ? await figma.getLocalTextStylesAsync()
         : typeof figma.getLocalTextStyles === 'function' ? figma.getLocalTextStyles() : [];
       for (const ts of existing || []) {
-        if (ts && ts.name) {
+        if (ts && ts.name && nativePlainTextStyle(ts)) {
           const k = textStyleSig(
             ts.name,
             ts.fontSize,
@@ -271,6 +293,8 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
   if (style && reqFfVarId && style.boundVariables?.fontFamily?.id !== reqFfVarId) {
     style = null;
   }
+  const axes = style?.fontName?.variationSettings, reqAxes = spec.fontName?.variationSettings;
+  if (axes && Object.keys(reqAxes || {}).some(axis => Math.fround(axes[axis]) !== Math.fround(reqAxes[axis]))) style = null;
   let reused = Boolean(style);
   if (!style) {
     style = figma.createTextStyle();
@@ -297,7 +321,7 @@ async function nativeApplyLocalEffectStyle(figma, node, effects, styleName, styl
     if ('effects' in node) node.effects = effects || [];
     return { style: null, reused: false };
   }
-  const sig = `${styleName}\0${JSON.stringify(effects)}`;
+  const sig = `${styleName}\0${nativeStyleValueKey(effects)}`;
   if (typeof figma.createEffectStyle === 'function' && (typeof node.setEffectStyleIdAsync === 'function' || 'effectStyleId' in node)) {
     try {
       let style = styleCache && styleCache.get(sig);
@@ -308,7 +332,7 @@ async function nativeApplyLocalEffectStyle(figma, node, effects, styleName, styl
             ? await figma.getLocalEffectStylesAsync()
             : typeof figma.getLocalEffectStyles === 'function' ? figma.getLocalEffectStyles() : [];
           for (const es of existing || []) {
-            if (es && es.name) styleCache.set(`${es.name}\0${JSON.stringify(es.effects || [])}`, es);
+            if (es && es.name) styleCache.set(`${es.name}\0${nativeStyleValueKey(es.effects || [])}`, es);
           }
           styleCache.set('__effectLoaded__', true);
           style = styleCache.get(sig);
@@ -317,7 +341,7 @@ async function nativeApplyLocalEffectStyle(figma, node, effects, styleName, styl
           const existing = typeof figma.getLocalEffectStylesAsync === 'function'
             ? await figma.getLocalEffectStylesAsync()
             : typeof figma.getLocalEffectStyles === 'function' ? figma.getLocalEffectStyles() : [];
-          style = (existing || []).find(es => es && es.name === styleName && JSON.stringify(es.effects || []) === JSON.stringify(effects)) || null;
+          style = (existing || []).find(es => es && es.name === styleName && nativeStyleValueKey(es.effects || []) === nativeStyleValueKey(effects)) || null;
           reused = Boolean(style);
         }
         if (!style) {

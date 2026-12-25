@@ -333,6 +333,11 @@ class FigmaRefactorTests(unittest.TestCase):
         self.assertEqual(res_orphan['node_properties']['status'], 'restored')
         self.assertEqual(res_orphan['references']['status'], 'restored')
 
+        # A style that was there before the run is not an orphan
+        res_reused = figma_refactor.verify_restore(orphan_rb, orphan_rb, apply_result=apply_res)
+        self.assertTrue(res_reused['passed'])
+        self.assertEqual(res_reused['file_global_resources'], {'status': 'removed', 'removed': [], 'retained_orphans': []})
+
         # Missing inventory -> inventory_unobserved
         no_inv_rb = json.loads(json.dumps(baseline))
         no_inv_rb.pop('document_inventory')

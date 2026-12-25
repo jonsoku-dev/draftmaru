@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 467,
+    "no-static-reference": 457,
     "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 829
+    "unresolved-receiver-name-reference": 839
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -3713,7 +3713,7 @@
       "id": "StyledTextSegment.listSpacing#20",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StyledTextSegment.indentation#21",
@@ -3737,7 +3737,7 @@
       "id": "StyledTextSegment.textWrapStyle#24",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StyledTextSegment.hyperlink#25",
@@ -5963,25 +5963,25 @@
       "id": "NonResizableTextMixin.textWrapStyle#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "NonResizableTextMixin.listSpacing#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "NonResizableTextMixin.hangingPunctuation#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "NonResizableTextMixin.hangingList#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "NonResizableTextMixin.textDecoration#6",
@@ -8111,25 +8111,25 @@
       "id": "TextStyle.textWrapStyle#9",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextStyle.listSpacing#10",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextStyle.hangingPunctuation#11",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextStyle.hangingList#12",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextStyle.textCase#13",
@@ -8429,7 +8429,7 @@
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "c52ee5891f7bfaaf0365dd06fffa5b10315905ca71deba6c7ab690c272f64820"
+      "sha256": "2a67b26c93c4efc017f0ddbf0a1259d4676eb01ea8a7a067ad1c51ce0aad6147"
     },
     {
       "path": "figma-bridge/foundation_palette.js",
@@ -8485,7 +8485,7 @@
     },
     {
       "path": "figma-bridge/native_style_token_helpers.js",
-      "sha256": "977879229040cdada32d4ea5d7d803da5283b184d170901a350ffa44c9ad4b13"
+      "sha256": "99f2c69d139ddb94c247c6c6568c80ea3cebbbe9cca78ccf902c603099a6c255"
     },
     {
       "path": "figma-bridge/panel_components.js",

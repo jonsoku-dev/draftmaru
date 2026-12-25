@@ -4,6 +4,17 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+A second import into the same Figma file no longer fills the style list with copies.
+
+- Areas: plugin core · tests
+- Changes:
+  - Shared styles (`figma-bridge/native_style_token_helpers.js`): web imports and the refactor command use a saved text, effect or grid style again when its values are the same. Drafts do this for effects and grids. Before, each import made new copies, because Figma returns a saved style with rounded numbers and added defaults. A style that you changed is left alone, and the import makes its own.
+  - Refactor check (`tools/figma_refactor.py`): after an undo, a style that was in the file before the run no longer counts as left behind.
+  - Not covered: copies that earlier imports left in your file stay there.
+- If you patched your copy: refresh the workspace once, because the panel code changed.
+
 ## 4.1.0 · 2026-12-25
 
 Imported web pages now keep their icons, colors, fonts and lines, and a pink mark shows what could not be imported. The errors were found by comparing public pages with their imports.
