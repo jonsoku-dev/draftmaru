@@ -46,6 +46,7 @@ MAX_TEXT_INPUT_CHARS = 256
 MAX_LAUNCH_ITEMS = 32
 MAX_LAUNCH_STR_CHARS = 256
 ANDROID_CAPTURE_WORKERS = 2
+TOUCH_ANSWER_SEC = 2.0
 ALLOWED_ACTIONS = ('launch', 'open_url', 'tap', 'input_text', 'back', 'wait')
 
 SPEC_ID_RE = re.compile(r'[a-z][a-z0-9-]{0,49}')
@@ -506,6 +507,7 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
     from concurrent.futures import ThreadPoolExecutor
 
     current_nodes: list[dict] = []
+    png = b''
     try:
         if large:
             _adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3', readiness=readiness)
@@ -525,6 +527,9 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
                         x, y = int((l + r) // 2), int((t + b) // 2)
                     else:
                         x, y = step['coords']
+                        width, height = native_app_tree.validate_png(png)
+                        if x >= width or y >= height:
+                            raise ValueError(f'A touch at {x}, {y} is outside the screen of {width} x {height}: {step["name"]}')
                     _adb('shell', 'input', 'tap', str(x), str(y), readiness=readiness)
                 elif action == 'input_text':
                     if 'target' in step:
@@ -537,11 +542,16 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
                     _adb('shell', 'input', 'keyevent', 'KEYCODE_BACK', readiness=readiness)
                 if step['wait_sec'] > 0:
                     time.sleep(step['wait_sec'])
-                xml_future = pool.submit(_adb, 'exec-out', 'uiautomator', 'dump', '/dev/tty', readiness=readiness)
-                png_future = pool.submit(_adb, 'exec-out', 'screencap', '-p', readiness=readiness)
-                xml_raw = xml_future.result()
-                png = png_future.result()
-                current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
+                before = (current_nodes, png)
+                answer_until = time.monotonic() + TOUCH_ANSWER_SEC
+                while True:
+                    xml_future = pool.submit(_adb, 'exec-out', 'uiautomator', 'dump', '/dev/tty', readiness=readiness)
+                    png_future = pool.submit(_adb, 'exec-out', 'screencap', '-p', readiness=readiness)
+                    xml_raw = xml_future.result()
+                    png = png_future.result()
+                    current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
+                    if action not in native_app_tree.TOUCH_ACTIONS or before != (current_nodes, png) or time.monotonic() > answer_until:
+                        break
                 capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action,
                                                     'app_gone': native_app_tree.android_app_gone(xml_raw, current_nodes)})
     finally:
@@ -663,11 +673,20 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
                 if action not in ('launch', 'open_url') or time.monotonic() >= deadline or _screen_status(shot.stdout) != 'blank':
                     break
                 time.sleep(.5)
-            capture(index, None, shot.stdout, {'mode': 'direct', 'action': action})
+            services = platform_setup.command('xcrun', 'simctl', 'spawn', udid, 'launchctl', 'list')
+            if services.returncode:
+                raise ValueError('Failed to ask the iOS Simulator which apps run: ' + platform_setup.said(services))
+            capture(index, None, shot.stdout, {'mode': 'direct', 'action': action, 'app_gone': native_app_tree.ios_app_gone(services.stdout, bundle_id)})
     finally:
         if large:
             restored = previous_size if previous_size not in ('', 'unknown', 'unsupported') else 'large'
             platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', restored)
+
+
+def _unchanged(earlier: list[dict], action: str, nodes: list[dict] | None, digest: str) -> bool:
+    """Whether a touch left the screen as the step before it did."""
+    # shortcut: a clock or an animation that moves in between also counts as an answer, until a touch can be traced in the app.
+    return action in native_app_tree.TOUCH_ACTIONS and bool(earlier) and (earlier[-1]['nodes'], earlier[-1]['sha256']) == (nodes, digest)
 
 
 def _build_request(spec: dict, spec_bytes: bytes, readiness: dict, identity: dict, large: bool) -> dict:
@@ -721,12 +740,12 @@ def render_report(
     device_label = escape(str(request['environment'].get('device', '')), quote=True)
     build_short = escape(str(request['environment'].get('build', ''))[:12], quote=True)
     large_label = '큰 글씨(Large Text)' if request.get('large') else '기본 글씨(Default)'
-    verdict_ko = {'passed': '통과', 'failed': '실패'}.get(overall, escape(overall, quote=True))
+    verdict_ko = {'passed': '통과', 'failed': '실패', 'unverified': '미검증'}
 
     sections: list[str] = []
     for row in record['steps']:
-        step_status = 'failed' if row['failures'] else 'passed'
-        step_label = '실패' if row['failures'] else '캡처 완료, 화면 내용은 판정 안 함' if not row['node_count'] else '통과'
+        step_status = native_app_tree.verdict([row])
+        step_label = verdict_ko[step_status]
         tree_badge = (
             '<span class="badge warn">트리 미관찰(direct mode)</span>'
             if row['tree_status'] == 'unobserved'
@@ -741,7 +760,7 @@ def render_report(
                if any(issue.get(k) for k in ('text', 'expected', 'detail')) else '')
             + '</li>'
             for issue in row.get('issues', ())
-        )
+        ) + ''.join(f'<li><code>{escape(item["code"], quote=True)}</code> 관찰 못 함 — {escape(item["how"], quote=True)}</li>' for item in row['unobserved'])
         sections.append(
             f'<section data-result="{step_status}">'
             f'<h2>{row["index"] + 1}. {escape(row["name"], quote=True)} '
@@ -767,15 +786,17 @@ h2{{margin:0 0 8px;font-size:1.15rem;display:flex;flex-wrap:wrap;gap:8px;align-i
 b,.badge{{display:inline-block;padding:2px 9px;border-radius:6px;font-size:.86rem}}
 [data-result=passed] b,.ok{{background:#e1f4ec;color:#126049}}
 [data-result=failed] b{{background:#ffebe9;color:#a1251d}}
+[data-result=unverified] b{{background:#fff4dc;color:#7a5200}}
 .warn{{background:#fff4dc;color:#7a5200}}
 section{{border-top:3px solid #cfd8d5;padding:16px 0 28px}}
 section[data-result=failed]{{border-top-color:#a1251d}}
+section[data-result=unverified]{{border-top-color:#7a5200}}
 section[data-result=passed]{{border-top-color:#126049}}
 img{{display:block;max-width:380px;width:100%;height:auto;border:1px solid #dce2e0;border-radius:10px;margin-top:12px}}
 ul{{margin:8px 0 0;padding-left:20px}}
 </style></head><body><header data-result="{escape(overall, quote=True)}">
 <strong>{escape(platform_label, quote=True)} · {spec_id} · {large_label}</strong>
-<h1>{title} <b>{verdict_ko}</b></h1>
+<h1>{title} <b>{verdict_ko[overall]}</b></h1>
 <p>앱: <code>{app_label}</code> · 기기: <code>{device_label}</code> · 빌드 SHA-256: <code>{build_short}</code></p>
 </header><main>{''.join(sections)}</main></body></html>'''
     private_io.write_private_new(out, document.encode('utf-8'))
@@ -833,7 +854,8 @@ def run_spec(
     def capture(step_index: int, nodes: list[dict] | None, png: bytes, meta: dict) -> None:
         width, height = native_app_tree.validate_png(png)
         step = spec['steps'][step_index]
-        evaluation = native_app_tree.evaluate_step(nodes, (width, height), {**step, 'app_gone': meta.get('app_gone')})
+        evaluation = native_app_tree.evaluate_step(nodes, (width, height), {
+            **step, 'app_gone': meta.get('app_gone'), 'unchanged': _unchanged(report['steps'], step['action'], nodes, sha(png))})
         filename = f'{step_index:02}.png'
         private_io.atomic_write(out_dir / filename, png, create_parent=False)
         captured_pngs[filename] = bytes(png)
@@ -852,6 +874,7 @@ def run_spec(
             'issues': evaluation['issues'],
             'failures': evaluation['failures'],
             'warnings': evaluation['warnings'],
+            'unobserved': evaluation['unobserved'],
             'meta': meta,
         })
 
@@ -864,7 +887,7 @@ def run_spec(
                 or inspect_app_identity(spec, readiness) != identity
                 or platform_setup.inspect(spec['platform']) != readiness):
             raise ValueError('Stale app spec, build, or device state')
-        report['status'] = 'failed' if any(row['failures'] for row in report['steps']) else 'passed'
+        report['status'] = native_app_tree.verdict(report['steps'])
         report['ended'] = time.time()
         render_report(report, out_dir / 'report.html', captured_pngs)
     except Exception as exc:
@@ -875,18 +898,26 @@ def run_spec(
             report['ended'] = max(time.time(), report['started'])
         private_io.atomic_write_json(out_dir / 'result.json', report, create_parent=False)
 
-    return (0 if report['status'] == 'passed' else 1), {
+    return native_app_tree.EXIT_CODES[report['status']], {
         'status': report['status'],
         'steps': len(report['steps']),
-        # Without a view tree of the app, a passed run proves only that the app started and the screenshots were saved.
         'judged': 'screenshots-only' if any(not row['node_count'] for row in report['steps']) else 'view-tree',
         'blank_screens': [row['name'] for row in report['steps'] if row['screen_status'] == 'blank'],
         'failures': [
             {'step': row['name'], 'failures': row['failures']}
             for row in report['steps'] if row['failures']
         ],
+        'unobserved': _lacks(report['steps']),
         'out': str(out_dir),
     }
+
+
+def _lacks(steps: list[dict]) -> list[dict]:
+    lacks: dict = {}
+    for row in steps:
+        for item in row['unobserved']:
+            lacks.setdefault(item['code'], {**item, 'steps': []})['steps'].append(row['name'])
+    return list(lacks.values())
 
 
 def verify_report(
@@ -895,7 +926,10 @@ def verify_report(
     *,
     png_out: dict[str, bytes] | None = None,
 ) -> dict:
-    """Independently re-verify a recorded ``result.json``, PNG screenshots, and tree evaluations."""
+    """Independently re-verify a recorded ``result.json``, PNG screenshots, and tree evaluations.
+
+    A report of an earlier version that passed without the evidence that a pass needs now comes back as ``unverified``.
+    """
     path = _resolve_local_path(str(result_path), Path.cwd())
     record = read_json(path)
     if not isinstance(record, dict) or record.get('schema') != REPORT_SCHEMA:
@@ -906,7 +940,7 @@ def verify_report(
     expected_approval = sha(json.dumps(request, sort_keys=True).encode())
     if record.get('approval') != expected_approval:
         raise ValueError('Approval digest mismatch')
-    if (record.get('status') not in ('passed', 'failed') or record.get('failure') is not None
+    if (record.get('status') not in native_app_tree.EXIT_CODES or record.get('failure') is not None
             or type(record.get('started')) not in (int, float)
             or type(record.get('ended')) not in (int, float)
             or not 0 < record['started'] <= record['ended']
@@ -928,7 +962,6 @@ def verify_report(
         if len(record['steps']) != len(spec['steps']):
             raise ValueError('Step count mismatch against spec')
 
-    any_failed = False
     for index, row in enumerate(record['steps']):
         if not isinstance(row, dict) or row.get('index') != index or row.get('screenshot') != f'{index:02}.png':
             raise ValueError(f'Corrupt step metadata at index {index}')
@@ -960,15 +993,24 @@ def verify_report(
                 raise ValueError('Unobserved tree step must not carry node list')
         else:
             raise ValueError('Unknown tree_status value')
+        earlier_version = 'unobserved' not in row
+        app_gone = (row.get('meta') or {}).get('app_gone')
+        if earlier_version and app_gone == 'home' and row.get('action') not in ('launch', 'open_url'):
+            app_gone = None  # It was a warning up to version 4.3.0.
         re_eval = native_app_tree.evaluate_step(nodes, (width, height), {
-            'checks': row.get('checks', {}), 'action': row.get('action'), 'app_gone': (row.get('meta') or {}).get('app_gone')})
+            'checks': row.get('checks', {}), 'action': row.get('action'), 'app_gone': app_gone,
+            'unchanged': _unchanged(record['steps'][:index], row.get('action'), nodes, row['sha256'])})
         if (row.get('failures') != re_eval['failures']
                 or row.get('tree_status') != re_eval['tree_status']
                 or row.get('node_count') != re_eval['node_count']):
             raise ValueError('Observed tree evaluation mismatch at index ' + str(index))
-        if row['failures']:
-            any_failed = True
-    if (record['status'] == 'failed') != any_failed:
+        if not earlier_version and [item['code'] for item in row['unobserved']] != [item['code'] for item in re_eval['unobserved']]:
+            raise ValueError('Observed tree evaluation mismatch at index ' + str(index))
+        row['unobserved'] = re_eval['unobserved']
+    status = native_app_tree.verdict(record['steps'])
+    if record['status'] == 'passed' and status == 'unverified' and earlier_version:
+        record['status'] = status
+    if record['status'] != status:
         raise ValueError('Overall status contradicts step failures')
     return record
 
@@ -1091,6 +1133,7 @@ def main(argv: list[str] | None = None) -> int:
                 'status': 'verified',
                 'result_status': record['status'],
                 'steps': len(record['steps']),
+                'unobserved': _lacks(record['steps']),
             }, ensure_ascii=False))
             return 0
         verified_pngs: dict[str, bytes] = {}

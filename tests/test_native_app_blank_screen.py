@@ -1,4 +1,4 @@
-"""A passed iOS run must say when the app had not drawn anything yet."""
+"""An iOS run must say when the app had not drawn anything yet."""
 import json
 from pathlib import Path
 import struct
@@ -50,12 +50,12 @@ class BlankScreenTests(unittest.TestCase):
 
     def test_the_run_waits_for_the_first_drawn_screen(self):
         code, result, status, report = self.run_shots(BLANK, BLANK, DRAWN)
-        self.assertEqual((code, result['judged'], result['blank_screens'], status), (0, 'screenshots-only', [], 'content'))
-        self.assertIn('화면 내용은 판정 안 함', report)
+        self.assertEqual((code, result['judged'], result['blank_screens'], status), (3, 'screenshots-only', [], 'content'))
+        self.assertIn('미검증', report)
 
     def test_a_screen_that_stays_blank_is_named_and_not_failed(self):
         code, result, status, report = self.run_shots(BLANK)
-        self.assertEqual((code, result['status'], result['blank_screens'], status), (0, 'passed', ['start'], 'blank'))
+        self.assertEqual((code, result['status'], result['blank_screens'], status), (3, 'unverified', ['start'], 'blank'))
         self.assertIn('빈 화면일 수 있음', report)
 
 

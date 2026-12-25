@@ -77,6 +77,11 @@ def _sleep_tracked(delay_sec: float, tracker: _ConcurrencyTracker | None) -> Non
         time.sleep(delay_sec)
 
 
+def _tap_counter(taps: int) -> dict:
+    box = {'x': 20, 'y': 100, 'width': 40, 'height': 20}
+    return {'text': f'{taps} taps', 'frame': box, 'rect': box, 'bounds': [20, 100, 60, 120]}
+
+
 class _MockAndroidTcpServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
 
@@ -112,7 +117,8 @@ def _start_android_mock_agent(
                                 'parent_bounds': [0, 0, 390, 844],
                                 'clickable': True,
                                 'computed_style': {'fontSizePx': 16, 'colorHex': '#FFFFFF', 'backgroundColor': '#2563EB'},
-                            }
+                            },
+                            _tap_counter(sum((call.get('params') or {}).get('action') == 'tap' for call in calls)),
                         ],
                     }
                 }
@@ -153,7 +159,8 @@ def _start_ios_mock_runner(
                             'frame': {'x': 20, 'y': 700, 'width': 350, 'height': 54},
                             'hittable': True,
                             'computed_style': {'fontSizePx': 16, 'colorHex': '#FFFFFF', 'backgroundColor': '#2563EB'},
-                        }
+                        },
+                        _tap_counter(sum(call.get('action') == 'tap' for call in calls)),
                     ],
                 }).encode('utf-8')
                 self.send_response(200)
@@ -244,10 +251,13 @@ def _start_cdp_mock_server(
                 calls.append(req)
                 _sleep_tracked(delay_sec, tracker)
                 method = req.get('method')
-                if method == 'Runtime.evaluate':
+                if method == 'Runtime.evaluate' and 'responseStatus' in req['params']['expression']:
+                    result = {'result': {'value': None}}
+                elif method == 'Runtime.evaluate':
                     result = {
                         'result': {
                             'value': [
+                                _tap_counter(sum(call['method'] == 'Input.dispatchMouseEvent' for call in calls)),
                                 {
                                     'tagName': 'BUTTON',
                                     'testId': 'cta.pay',
@@ -282,6 +292,8 @@ class DeviceFarmTest(unittest.TestCase):
     def test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms(self):
         png = _make_png(390, 844)
         tracker = _ConcurrencyTracker()
+        emulator = _Command(png, replies={'shell cmd uimode night': b'Night mode: yes'})
+        simulator = _Command(png, replies={'ui SIM-UDID-1 appearance': b'dark'})
         android_srv, _, android_calls = _start_android_mock_agent(png, delay_sec=0.05, tracker=tracker)
         ios_srv, _, ios_calls = _start_ios_mock_runner(png, delay_sec=0.05, tracker=tracker)
         cdp_srv, _, cdp_calls = _start_cdp_mock_server(png, delay_sec=0.05, tracker=tracker)
@@ -295,6 +307,7 @@ class DeviceFarmTest(unittest.TestCase):
                         'platform': 'android',
                         'device': 'emulator-5554',
                         'agent_port': android_srv.server_address[1],
+                        'density': 1,
                         'app': {'package': 'com.example.shop', 'activity': '.MainActivity'},
                     },
                     {
@@ -335,6 +348,10 @@ class DeviceFarmTest(unittest.TestCase):
                     manifest,
                     approval_sha256=plan['approval_sha256'],
                     max_parallel=6,
+                    driver_factory=lambda target: (
+                        device_farm.WebViewCdpDriver(target) if target['platform'] == 'web'
+                        else device_farm.IosPersistentDriver(target, command=simulator) if target['platform'] == 'ios'
+                        else device_farm.AndroidPersistentDriver(target, runner=emulator)),
                 )
                 elapsed = time.monotonic() - started
                 self.assertEqual(report['status'], 'passed')
@@ -355,9 +372,9 @@ class DeviceFarmTest(unittest.TestCase):
                         self.assertEqual(step['screenshot_sha256'], expected_sha)
                         self.assertEqual(step['tree_status'], 'observed')
 
-                # Dark theme runs restored to light theme in close().
-                restores = [c for c in android_calls if c.get('method') == 'action' and c.get('params', {}).get('action') == 'toggle_theme' and c['params'].get('theme') == 'light']
-                self.assertGreaterEqual(len(restores), 2)
+                # Both runs give the device back the dark theme of its user.
+                self.assertEqual([call for call in emulator.calls if call[-1] == 'yes'], [['shell', 'cmd', 'uimode', 'night', 'yes']] * 2)
+                self.assertEqual([call for call in simulator.calls if call[-1] == 'dark'], [['ui', 'SIM-UDID-1', 'appearance', 'dark']] * 2)
                 chosen = [c['params'] for c in android_calls if c.get('params', {}).get('theme') == 'dark']
                 self.assertEqual(chosen, [{'action': 'toggle_theme', 'theme': 'dark'}])
                 self.assertGreaterEqual(len(ios_calls), 4)
@@ -451,7 +468,7 @@ class DeviceFarmTest(unittest.TestCase):
 
         driver._cdp_call = fake_cdp
         obs = driver.observe()
-        self.assertTrue(len(seen_exprs) == 1)
+        self.assertEqual(len(seen_exprs), 2)  # The page, and its HTTP status.
         self.assertIn('__draftmaruDomSnapshot', seen_exprs[0])
         self.assertIn('querySelectorAll', seen_exprs[0])
         self.assertEqual(len(obs['nodes']), 1)
@@ -620,10 +637,90 @@ class MatrixRunTests(unittest.TestCase):
         home = HIERARCHY.replace(b'com.example.shop', b'com.android.launcher3')
         command = _Command(self.PNG, replies={'exec-out uiautomator dump /dev/tty': home})
         report = _run(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop', 'activity': '.Main'}}],
-                                steps=[{'action': 'launch'}, {'action': 'back'}]),
+                                steps=[{'action': 'launch'}, {'action': 'capture'}, {'action': 'back'}, {'action': 'capture', 'checks': {'require_tree': False}}]),
                       lambda target: device_farm.AndroidPersistentDriver(target, runner=command))
-        self.assertEqual((report['status'], [(step['failures'], step['warnings']) for step in report['runs'][0]['steps']]),
-                         ('failed', [(['app-not-visible'], ['empty-tree']), ([], ['empty-tree'])]))
+        self.assertEqual((report['status'], [(step['failures'], [item['code'] for item in step['unobserved']]) for step in report['runs'][0]['steps']]),
+                         ('failed', [(['app-not-visible'], ['view-tree'])] * 2 + [([], ['view-tree']), ([], [])]))
+
+    def test_an_ios_app_that_crashed_does_not_pass(self):
+        running = b'PID\tStatus\tLabel\n77\t0\tUIKitApplication:com.example.shop[fecf][rb-legacy]\n'
+        for services, checks, expected in ((running, {}, ('unverified', [], ['view-tree'])), (running, {'require_tree': False}, ('passed', [], [])),
+                                           (b'PID\tStatus\tLabel\n', {'require_tree': False}, ('failed', ['app-not-visible'], []))):
+            with self.subTest(expected):
+                command = _Command(self.PNG, replies={'spawn SIM-1 launchctl list': services})
+                report = _run(_manifest(targets=[{'platform': 'ios', 'device': 'SIM-1', 'app': {'bundle_id': 'com.example.shop'}}],
+                                        steps=[{'action': 'launch', 'checks': checks}]),
+                              lambda target: device_farm.IosPersistentDriver(target, command=command))
+                step, = report['runs'][0]['steps']
+                self.assertEqual((report['status'], step['failures'], [item['code'] for item in step['unobserved']]), expected)
+
+    def run_shop(self, *steps, replies=(), **target):
+        command = _Command(_make_png(100, 120), replies={'exec-out uiautomator dump /dev/tty': HIERARCHY, **dict(replies)})
+        report = _run(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop'}, **target}], steps=list(steps)),
+                      lambda row: device_farm.AndroidPersistentDriver(row, runner=command))
+        return report, [[item['code'] for item in step['unobserved']] for step in report['runs'][0]['steps']]
+
+    def test_a_touch_needs_a_place_on_the_screen_and_an_effect(self):
+        self.enterContext(patch.object(device_farm, '_TOUCH_ANSWER_SEC', 0))
+        for steps in ([{'action': 'tap', 'coords': [100, 1]}], [{'action': 'launch'}, {'action': 'long_press', 'coords': [1, 900]}]):
+            with self.subTest(steps), self.assertRaisesRegex(RuntimeError, 'is outside the screen of 100 x 120'):
+                self.run_shop(*steps)
+        report, lacks = self.run_shop({'action': 'tap', 'coords': [1, 1]}, {'action': 'capture'})
+        self.assertEqual((report['status'], report['exit_code'], lacks), ('unverified', 3, [['touch-effect'], []]))
+
+    def test_a_touch_that_works_late_is_seen(self):
+        looks = iter([HIERARCHY] * 3)
+        command = _Command(_make_png(100, 120))
+
+        def adb(argv, **options):
+            if 'uiautomator' in argv:
+                return subprocess.CompletedProcess(argv, 0, next(looks, HIERARCHY.replace(b'"Pay"', b'"Paid"')), b'')
+            return command(argv, **options)
+        report = _run(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop'}}], steps=[{'action': 'tap', 'target': {'id': 'pay'}}]),
+                      lambda row: device_farm.AndroidPersistentDriver(row, runner=adb))
+        self.assertEqual((report['status'], report['runs'][0]['steps'][0]['nodes'][0]['text']), ('passed', 'Paid'))
+
+    def test_a_check_that_needs_a_fact_of_the_device_says_when_it_is_missing(self):
+        checks = {'check_touch_targets': True, 'check_keyboard_occlusion': True, 'check_safe_area': True}
+        report, lacks = self.run_shop({'action': 'capture', 'checks': checks})
+        self.assertEqual((report['status'], lacks), ('unverified', [['density', 'keyboard', 'safe-area']]))
+        known = {'shell wm density': b'Physical density: 440\nOverride density: 160\n', 'shell dumpsys input_method': b'  mInputShown=false\n'}
+        report, lacks = self.run_shop({'action': 'capture', 'checks': checks}, replies=known, safe_area_insets={'top': 1})
+        self.assertEqual((lacks, report['runs'][0]['density']), ([[]], 1.0))
+        # 100 x 60 pixels are too small only on a dense screen.
+        dense = {**known, 'shell wm density': b'Physical density: 480\n'}
+        report, _ = self.run_shop({'action': 'capture', 'checks': {'check_touch_targets': True}}, replies=dense)
+        self.assertEqual(report['runs'][0]['steps'][0]['failures'], ['small-touch-target'])
+
+    def test_a_page_that_answers_with_an_error_does_not_pass(self):
+        shot = base64.b64encode(self.PNG).decode()
+
+        def web(status, opened=()):
+            def answer(method, params=None):
+                if method == 'Page.captureScreenshot':
+                    return {'data': shot}
+                if method == 'Page.navigate':
+                    return dict(opened)
+                value = status if 'responseStatus' in str(params) else [{'text': 'Sorry', 'rect': [0, 0, 8, 8]}]
+                return {'result': {'value': value}}
+
+            def factory(target):
+                driver = device_farm.WebViewCdpDriver(target)
+                driver._cdp_call, driver._wait_page = answer, lambda: 'complete'
+                return driver
+            return factory
+        for status, checks, expected in (
+                (200, {}, ('passed', 0, [], [])), (None, {}, ('passed', 0, [], [])), (404, {}, ('failed', 1, ['page-error:404'], [])),
+                (500, {}, ('failed', 1, ['page-error:500'], [])), ('no-page', {}, ('failed', 1, ['page-error:no-page'], [])),
+                (404, {'page_status': 404}, ('passed', 0, [], [])), (200, {'page_status': 404}, ('failed', 1, ['page-error:200'], [])),
+                (0, {}, ('unverified', 3, [], ['page-status']))):
+            with self.subTest(status=status, checks=checks):
+                report = _run(_manifest(targets=[{'platform': 'web', 'cdp_port': 9222}], steps=[{'action': 'capture', 'checks': checks}]), web(status))
+                step, = report['runs'][0]['steps']
+                self.assertEqual((report['status'], report['exit_code'], step['failures'], [item['code'] for item in step['unobserved']]), expected)
+        report = _run(_manifest(targets=[{'platform': 'web', 'cdp_port': 9222}], steps=[{'action': 'open_url', 'url': 'http://127.0.0.1/file.zip'}]),
+                      web(200, {'errorText': 'net::ERR_ABORTED'}))
+        self.assertEqual((report['status'], report['runs'][0]['steps'][0]['unobserved'][0]['code']), ('unverified', 'page'))
 
 
     def test_a_device_that_cannot_be_reached_does_not_discard_the_others(self):
@@ -637,7 +734,11 @@ class MatrixRunTests(unittest.TestCase):
         self.assertEqual((report['status'], report['exit_code'], report['failed_runs']), ('failed', 1, 1))
         self.assertEqual((gone['run_id'], gone['status'], gone['steps']), ('gone', 'failed', []))
         self.assertIn('Connection refused', gone['error'])
-        self.assertEqual((here['run_id'], here['status'], len(here['steps'])), ('here', 'passed', 1))
+        # Without the name of the app nobody knows which window is its own.
+        self.assertEqual((here['run_id'], here['status'], [item['code'] for item in here['steps'][0]['unobserved']]), ('here', 'unverified', ['view-tree']))
+        report = _run(_manifest(targets=targets[1:]), factory)
+        self.assertEqual((report['status'], report['execution_state'], report['exit_code'], report['failed_runs'], report['unverified_runs']),
+                         ('unverified', 'executed-unverified', 3, 0, 1))
         with self.assertRaisesRegex(RuntimeError, 'gone: .*Connection refused'):
             _run(_manifest(targets=targets[:1]), factory)
 
@@ -713,7 +814,7 @@ class CommandDriverTests(unittest.TestCase):
         manifest = _manifest(targets=[{'platform': 'android'}], axes={'font_scales': [2.0]}, steps=[{'action': 'capture'}])
         lost = 'device setting not restored: RuntimeError: adb shell settings put system font_scale 1.15 failed: device offline'
         report = _run(manifest, adb(lambda text: text.endswith(' 1.15')))
-        self.assertEqual((report['status'], report['runs'][0]['warnings']), ('passed', [lost]))
+        self.assertEqual((report['status'], report['runs'][0]['warnings']), ('unverified', [lost]))
         with self.assertRaisesRegex(RuntimeError, 'screencap.* failed: device offline; ' + re.escape(lost)):
             _run(manifest, adb(lambda text: text.endswith(' 1.15') or text == '-p'))
 
@@ -829,15 +930,37 @@ class AgentTests(unittest.TestCase):
         runner, _, posts = _start_ios_mock_runner(self.PNG)
         self.addCleanup(android.server_close), self.addCleanup(android.shutdown)
         self.addCleanup(runner.server_close), self.addCleanup(runner.shutdown)
-        for driver in (device_farm.AndroidPersistentDriver({'device': 'x', 'agent_port': android.server_address[1]}),
-                       device_farm.IosPersistentDriver({'device': 'x', 'agent_port': runner.server_address[1]})):
-            driver.apply_axis({'font_scale': 1.3})
+        adb = _Command(self.PNG, replies={'shell settings get system font_scale': b'1.15', 'shell cmd uimode night': b'Night mode: auto',
+                                          'shell settings get system system_locales': b'ko-KR,en-US\n'})
+        simctl = _Command(self.PNG, replies={'ui x appearance': b'dark', 'ui x content_size': b'small', 'spawn x defaults read -g AppleLocale': b'ko_KR\n'})
+        for driver in (device_farm.AndroidPersistentDriver({'device': 'x', 'agent_port': android.server_address[1]}, runner=adb),
+                       device_farm.IosPersistentDriver({'device': 'x', 'agent_port': runner.server_address[1]}, command=simctl)):
+            driver.apply_axis({'theme': 'light', 'font_scale': 1.3, 'locale': 'de-DE'})
             driver.perform('wait_idle', {}, None)
             driver.close()
-        self.assertEqual([call['params'] for call in calls if call['method'] == 'action'],
-                         [{'action': 'set_font_scale', 'font_scale': 1.3}, {'action': 'set_font_scale', 'font_scale': 1.0}])
-        self.assertEqual(posts, [{'action': 'set_font_scale', 'font_scale': 1.3}, {'action': 'wait_idle'},
-                                 {'action': 'set_font_scale', 'font_scale': 'large'}])
+            self.assertEqual(driver.unrestored, [])
+        changed = [{'action': 'toggle_theme', 'theme': 'light'}, {'action': 'set_font_scale', 'font_scale': 1.3}, {'action': 'set_locale', 'locale': 'de-DE'}]
+
+        def actions(sent):
+            return sorted((row for row in sent if row['action'] != 'wait_idle'), key=str)
+        self.assertEqual(actions(call['params'] for call in calls if call['method'] == 'action'), sorted([*changed, {'action': 'set_locale', 'locale': 'ko-KR'}], key=str))
+        self.assertEqual(actions(posts), sorted([*changed, {'action': 'set_locale', 'locale': 'ko_KR'}], key=str))
+        for call in (['shell', 'settings', 'put', 'system', 'font_scale', '1.15'], ['shell', 'cmd', 'uimode', 'night', 'auto']):
+            self.assertIn(call, adb.calls)
+        for call in (['ui', 'x', 'content_size', 'small'], ['ui', 'x', 'appearance', 'dark']):
+            self.assertIn(call, simctl.calls)
+
+    def test_a_language_that_was_never_chosen_is_the_one_of_the_product(self):
+        android, _, calls = _start_android_mock_agent(self.PNG)
+        self.addCleanup(android.server_close), self.addCleanup(android.shutdown)
+        for product, last, lost in ((b'en-US\n', 'en-US', 0), (b'\n', 'de-DE', 1)):
+            with self.subTest(last):
+                adb = _Command(self.PNG, replies={'shell settings get system system_locales': b'null\n', 'shell getprop ro.product.locale': product})
+                driver = device_farm.AndroidPersistentDriver({'device': 'x', 'agent_port': android.server_address[1]}, runner=adb)
+                driver.apply_axis({'locale': 'de-DE'})
+                driver.close()
+                self.assertEqual((calls[-1]['params']['locale'], len(driver.unrestored)), (last, lost))
+        self.assertIn('the language from before the run is not known', driver.unrestored[0])
 
     def test_ios_runner_errors(self):
         def ask(status, body):
@@ -1028,7 +1151,7 @@ class CommandLineTests(unittest.TestCase):
         self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
         with tempfile.TemporaryDirectory() as folder:
             path, out = Path(folder) / 'matrix.json', Path(folder) / 'report.json'
-            path.write_text(json.dumps(_manifest(targets=[{'platform': 'android', 'agent_port': server.server_address[1]}],
+            path.write_text(json.dumps(_manifest(targets=[{'platform': 'android', 'density': 1, 'agent_port': server.server_address[1]}],
                                                  steps=[{'action': 'capture', 'wait_sec': 0.001}])))
             code, text, _ = self.main('plan', '--manifest', path)
             approval = json.loads(text)['approval_sha256']

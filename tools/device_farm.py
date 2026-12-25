@@ -57,7 +57,6 @@ ALLOWED_ACTIONS = (
     'trigger_keyboard',
     'capture',
 )
-TARGET_ACTIONS = ('tap', 'long_press', 'input_text')
 _SNAPSHOT_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 _ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 _LOCALE_RE = re.compile(r'[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*')
@@ -65,6 +64,7 @@ _WS_EXT_16 = 126
 _WS_EXT_64 = 127
 _WS_SMALL_MAX = 0xFFFF
 _IO_CHUNK_BYTES = 4096
+_TOUCH_ANSWER_SEC = 2.0
 
 
 def _farm_limits():
@@ -107,8 +107,9 @@ def _validate_target(target: dict, index: int) -> dict:
     if snapshot is not None:
         snapshot = _require_str(snapshot, f'targets[{index}].snapshot', pattern=_SNAPSHOT_RE)
 
-    density = target.get('density', 1.0)
-    if type(density) not in (int, float) or density <= 0:
+    # None: an Android device says it itself, or the check of touch targets cannot run.
+    density = target.get('density', None if platform == 'android' else 1.0)
+    if density is not None and (type(density) not in (int, float) or density <= 0):
         raise ValueError(f'targets[{index}].density must be positive')
 
     viewport = target.get('viewport')
@@ -146,7 +147,7 @@ def _validate_target(target: dict, index: int) -> dict:
         'cdp_port': cdp_port,
         'ws_path': target.get('ws_path', '/devtools/page/1'),
         'framework': framework,
-        'density': float(density),
+        'density': density and float(density),
         'viewport': viewport,
         'chrome_masks': chrome_masks,
         'safe_area_insets': safe_area or {},
@@ -219,6 +220,8 @@ def _validate_steps(steps: list) -> list[dict]:
             # An empty text is in every element, so expecting it checks nothing.
             if not isinstance(checks[key], list) or not all(isinstance(v, str) and (v or key.startswith('allow_')) for v in checks[key]):
                 raise ValueError(f'steps[{idx}].checks.{key} must be a list of non-empty strings')
+        if type(checks.get('page_status', 200)) is not int:
+            raise ValueError(f'steps[{idx}].checks.page_status must be an HTTP status number')
         wait_sec = step.get('wait_sec', 0.0)
         if type(wait_sec) not in (int, float) or wait_sec < 0:
             raise ValueError(f'steps[{idx}].wait_sec must be non-negative')
@@ -350,6 +353,17 @@ class BaseDeviceDriver:
         if axis.get('locale') is not None:
             self.perform('set_locale', {'locale': axis['locale']}, None)
 
+    def _restore_later(self, setting: str, read, write) -> None:
+        """Read a setting before it changes. An earlier value that nobody can read is named at the end and not guessed."""
+        try:
+            earlier = read()
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            if self.agent_port is None:
+                raise
+            self.unrestored.append(f'device setting not restored: the {setting} from before the run is not known: {exc}')
+            return
+        self._restorers.append(lambda: write(earlier))
+
     def _wait_idle_loop(self) -> dict:
         prev_digest = None
         for attempt in range(3):
@@ -379,6 +393,7 @@ class AndroidPersistentDriver(BaseDeviceDriver):
     def __init__(self, target: dict, *, runner=subprocess.run) -> None:
         super().__init__(target)
         self.runner = runner
+        self._density: float | None = None
         self.agent_port = target.get('agent_port')
         self.driver_mode = 'persistent-agent' if self.agent_port is not None else 'adb-fallback'
         self._serial = str(target.get('serial') or target.get('device'))
@@ -421,10 +436,47 @@ class AndroidPersistentDriver(BaseDeviceDriver):
             raise RuntimeError(f'adb {" ".join(args)} failed: {detail or result.returncode}')
         return result.stdout if isinstance(result.stdout, (bytes, bytearray)) else str(result.stdout).encode('utf-8')
 
+    def _keep_setting(self, action: str) -> None:
+        def ask(*words: str) -> str:
+            return self._adb('shell', *words).decode('utf-8', errors='replace').strip()
+
+        def theme() -> str:
+            now = ask('cmd', 'uimode', 'night').rpartition(':')[2].strip()
+            return now if now in ('yes', 'no', 'auto') else 'no'
+
+        def set_size(size: str) -> None:
+            # A device that never changed its text size answers "null".
+            restore = ('put', 'system', 'font_scale', size) if re.fullmatch(r'\d+(?:\.\d+)?', size) else ('delete', 'system', 'font_scale')
+            self._adb('shell', 'settings', *restore)
+
+        def locale() -> str:
+            chosen = ask('settings', 'get', 'system', 'system_locales')
+            # shortcut: only the first of several languages returns, until an agent takes a list.
+            found = (ask('getprop', 'ro.product.locale') if chosen in ('', 'null') else chosen).split(',')[0]
+            if not _LOCALE_RE.fullmatch(found):
+                raise RuntimeError(f'the device answered {found!r}')
+            return found
+
+        if action == 'toggle_theme':
+            self._restore_later('theme', theme, lambda value: self._adb('shell', 'cmd', 'uimode', 'night', value))
+        elif action == 'set_font_scale':
+            self._restore_later('text size', lambda: ask('settings', 'get', 'system', 'font_scale'), set_size)
+        elif action == 'set_locale':
+            self._restore_later('language', locale, lambda value: self._rpc('action', {'action': 'set_locale', 'locale': value}))
+
+    def _read_density(self) -> float | None:
+        if self._density is None:
+            try:
+                said = re.findall(rb'density: (\d+)', self._adb('shell', 'wm', 'density'))
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                said = ()  # An agent can also stand for a device that adb does not reach.
+            self._density = int(said[-1]) / 160 if said else 0.0
+        return self._density or None
+
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         payload = {k: v for k, v in step.items() if k != 'checks'}
         # Without a tree an agent looks for the target itself.
-        if action in TARGET_ACTIONS and 'target' in step and (current_nodes is not None or not (self.agent_port or step.get('coords'))):
+        if action in native_app_tree.TOUCH_ACTIONS and 'target' in step and (current_nodes is not None or not (self.agent_port or step.get('coords'))):
             node = native_app_tree.find_target_node(current_nodes, step['target'])
             x, y = _extract_node_coords(node, step.get('coords'))
             payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
@@ -432,10 +484,7 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         if self.agent_port is not None:
             if action == 'wait_idle':
                 return self._wait_idle_loop()
-            if action == 'toggle_theme':
-                self._restorers.append(lambda: self._rpc('action', {'action': 'toggle_theme', 'theme': 'light'}))
-            elif action == 'set_font_scale':
-                self._restorers.append(lambda: self._rpc('action', {'action': 'set_font_scale', 'font_scale': 1.0}))
+            self._keep_setting(action)
             return self._rpc('action', {'action': action, **payload})
 
         if action == 'launch' and self._package and self._activity:
@@ -470,17 +519,11 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         elif action == 'back':
             self._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         elif action == 'toggle_theme':
-            prev = self._adb('shell', 'cmd', 'uimode', 'night').decode('utf-8', errors='replace').rpartition(':')[2].strip()
-            prev = prev if prev in ('yes', 'no', 'auto') else 'no'
-            self._restorers.append(lambda: self._adb('shell', 'cmd', 'uimode', 'night', prev))
+            self._keep_setting(action)
             self._adb('shell', 'cmd', 'uimode', 'night', 'yes' if step.get('theme') == 'dark' else 'no')
         elif action == 'set_font_scale':
-            prev = self._adb('shell', 'settings', 'get', 'system', 'font_scale').decode('utf-8', errors='replace').strip()
-            scale = str(step.get('font_scale', '1.0'))
-            # A device that never changed its text size answers "null".
-            restore = ('put', 'system', 'font_scale', prev) if re.fullmatch(r'\d+(?:\.\d+)?', prev) else ('delete', 'system', 'font_scale')
-            self._restorers.append(lambda: self._adb('shell', 'settings', *restore))
-            self._adb('shell', 'settings', 'put', 'system', 'font_scale', scale)
+            self._keep_setting(action)
+            self._adb('shell', 'settings', 'put', 'system', 'font_scale', str(step.get('font_scale', '1.0')))
         elif action == 'wait_idle':
             return self._wait_idle_loop()
         elif action in ('set_locale', 'trigger_keyboard'):
@@ -497,6 +540,7 @@ class AndroidPersistentDriver(BaseDeviceDriver):
                 'png': png,
                 'screen': screen,
                 'keyboard_bounds': result.get('keyboard_bounds'),
+                'density': self.target.get('density') or self._read_density(),
                 'safe_area_insets': result.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
                 'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
             }
@@ -504,12 +548,15 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         png = self._adb('exec-out', 'screencap', '-p')
         screen = native_app_tree.validate_png(png)
         nodes = native_app_tree.parse_android_hierarchy(xml_raw, self._package) if self._package else None
+        # adb says whether a keyboard is open, but not where it is.
+        closed = b'mInputShown=false' in self._adb('shell', 'dumpsys', 'input_method')
         return {
             'nodes': nodes,
             'app_gone': native_app_tree.android_app_gone(xml_raw, nodes) if self._package else None,
             'png': png,
             'screen': screen,
-            'keyboard_bounds': None,
+            'density': self.target.get('density') or self._read_density(),
+            'keyboard_bounds': None if closed else 'unknown',
             'safe_area_insets': self.target.get('safe_area_insets') or {},
             'meta': {'mode': self.driver_mode},
         }
@@ -561,9 +608,23 @@ class IosPersistentDriver(BaseDeviceDriver):
             raise RuntimeError(f'simctl {" ".join(args)} failed: {detail or res.returncode}')
         return res.stdout
 
+    def _keep_setting(self, action: str) -> None:
+        def ask(*words: str) -> str:
+            return self._simctl(*words).decode('utf-8', errors='replace').strip()
+
+        if action == 'toggle_theme':
+            self._restore_later('theme', lambda: ask('ui', self._udid, 'appearance'),
+                                lambda value: self._simctl('ui', self._udid, 'appearance', value if value == 'dark' else 'light'))
+        elif action == 'set_font_scale':
+            self._restore_later('text size', lambda: ask('ui', self._udid, 'content_size'),
+                                lambda value: self._simctl('ui', self._udid, 'content_size', value if value not in ('', 'unknown', 'unsupported') else 'large'))
+        elif action == 'set_locale':
+            self._restore_later('language', lambda: ask('spawn', self._udid, 'defaults', 'read', '-g', 'AppleLocale'),
+                                lambda value: self._http_json('POST', '/action', {'action': 'set_locale', 'locale': value}))
+
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         payload = {k: v for k, v in step.items() if k != 'checks'}
-        if action in TARGET_ACTIONS and 'target' in step and current_nodes is not None:
+        if action in native_app_tree.TOUCH_ACTIONS and 'target' in step and current_nodes is not None:
             node = native_app_tree.find_target_node(current_nodes, step['target'])
             x, y = _extract_node_coords(node, step.get('coords'))
             payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
@@ -571,10 +632,7 @@ class IosPersistentDriver(BaseDeviceDriver):
         if self.agent_port is not None:
             if action == 'wait_idle':
                 return self._http_json('POST', '/action', {'action': 'wait_idle'})
-            if action == 'toggle_theme':
-                self._restorers.append(lambda: self._http_json('POST', '/action', {'action': 'toggle_theme', 'theme': 'light'}))
-            elif action == 'set_font_scale':
-                self._restorers.append(lambda: self._http_json('POST', '/action', {'action': 'set_font_scale', 'font_scale': 'large'}))
+            self._keep_setting(action)
             return self._http_json('POST', '/action', {'action': action, **payload})
 
         if action == 'launch' and self._bundle_id:
@@ -583,13 +641,11 @@ class IosPersistentDriver(BaseDeviceDriver):
             self._simctl('openurl', self._udid, step['url'])
         elif action == 'toggle_theme':
             appearance = 'dark' if step.get('theme') == 'dark' else 'light'
-            prev = self._simctl('ui', self._udid, 'appearance').decode('utf-8', errors='replace').strip()
-            self._restorers.append(lambda: self._simctl('ui', self._udid, 'appearance', prev if prev == 'dark' else 'light'))
+            self._keep_setting(action)
             self._simctl('ui', self._udid, 'appearance', appearance)
         elif action == 'set_font_scale':
             size_name = str(step.get('font_scale') or 'large')
-            prev = self._simctl('ui', self._udid, 'content_size').decode('utf-8', errors='replace').strip()
-            self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', prev if prev not in ('', 'unknown', 'unsupported') else 'large'))
+            self._keep_setting(action)
             self._simctl('ui', self._udid, 'content_size', size_name)
         elif action == 'wait_idle':
             return self._wait_idle_loop()
@@ -616,8 +672,10 @@ class IosPersistentDriver(BaseDeviceDriver):
             self._simctl('io', self._udid, 'screenshot', '--type=png', str(image))
             png = image.read_bytes()
         screen = native_app_tree.validate_png(png)
+        services = self._simctl('spawn', self._udid, 'launchctl', 'list') if self._bundle_id else b''
         return {
             'nodes': None,
+            'app_gone': native_app_tree.ios_app_gone(services, self._bundle_id),
             'png': png,
             'screen': screen,
             'keyboard_bounds': None,
@@ -892,6 +950,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "}return out;})()"
     )
 
+    # The status also of a page that a tap opened. Chrome shows its own page when no server answers. Null: not a page of a web server.
+    _PAGE_STATUS_EXPR = ("location.protocol==='chrome-error:'?'no-page':/^http/.test(location.protocol)?"
+                         "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0:null")
+
     def observe(self) -> dict:
         dom_res = self._cdp_call('Runtime.evaluate', {'expression': self._DOM_SNAPSHOT_EXPR, 'returnByValue': True})
         raw_val = ((dom_res.get('result') or {}).get('value')) if isinstance(dom_res, dict) else None
@@ -900,8 +962,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         screen = native_app_tree.validate_png(png)
         dpr = float(self.target.get('density') or 1.0)
         nodes = framework_adapters.normalize_cdp_dom(raw_val, viewport=screen, dpr=dpr) if isinstance(raw_val, list) else None
+        status = (self._cdp_call('Runtime.evaluate', {'expression': self._PAGE_STATUS_EXPR, 'returnByValue': True}).get('result') or {}).get('value')
         return {
             'nodes': nodes,
+            'page_status': status,
             'png': png,
             'screen': screen,
             'keyboard_bounds': None,
@@ -947,8 +1011,15 @@ def _read_tree(observation: dict, target: dict) -> tuple[str, list[dict] | None]
         observation.get('nodes'),
         platform=target['platform'],
         framework=target.get('framework'),
-        density=target.get('density', 1.0),
+        density=target.get('density') or observation.get('density') or 1.0,
     )
+
+
+def _refuse_touch_outside(step: dict, screen, density: float) -> None:
+    x, y = step['coords']
+    width, height = (side / density for side in screen)
+    if not (0 <= x < width and 0 <= y < height):
+        raise ValueError(f'A touch at {x}, {y} is outside the screen of {width:g} x {height:g}. Scroll first, or name the element with target')
 
 
 def _execute_single_run(
@@ -964,27 +1035,46 @@ def _execute_single_run(
     axis = run_entry['axis']
     driver = driver_factory(target)
     step_results: list[dict] = []
+    obs: dict | None = None
     current_nodes: list[dict] | None = None
+    density = target.get('density')
     detected_framework = target.get('framework') or 'unknown'
     try:
         _check_stopped()
         driver.apply_axis(axis)
         for index, step in enumerate(steps):
             _check_stopped()
-            if current_nodes is None and step['action'] in TARGET_ACTIONS and 'target' in step:
-                _, current_nodes = _read_tree(driver.observe(), target)
+            touch = step['action'] in native_app_tree.TOUCH_ACTIONS
+            if touch and obs is None:
+                obs = driver.observe()
+                _, current_nodes = _read_tree(obs, target)
+            if touch and step.get('coords') and ('target' not in step or current_nodes is None):
+                _refuse_touch_outside(step, obs['screen'], density if target['platform'] == 'web' else 1.0)
+            before = (current_nodes, obs['png']) if touch else None
             action_meta = driver.perform(step['action'], step, current_nodes)
             if step['wait_sec'] > 0:
                 _STOPPED.wait(step['wait_sec'])
                 _check_stopped()
-            obs = driver.observe()
-            detected_framework, normalized_nodes = _read_tree(obs, target)
+            answer_until = time.monotonic() + _TOUCH_ANSWER_SEC
+            while True:
+                obs = driver.observe()
+                detected_framework, normalized_nodes = _read_tree(obs, target)
+                # shortcut: a clock or an animation that moves in between also counts as an answer, until a touch can be traced in the app.
+                unchanged = before == (normalized_nodes, obs['png'])
+                if not unchanged or time.monotonic() > answer_until:
+                    break
+                _STOPPED.wait(_PAGE_POLL_SEC)
+                _check_stopped()
             current_nodes = normalized_nodes
+            density = target.get('density') or obs.get('density')
             eval_step = {
                 **step,
                 'platform': target['platform'],
-                'density': target.get('density', 1.0),
+                'density': density,
                 'app_gone': obs.get('app_gone'),
+                'page_status': status if type(status := obs.get('page_status')) in (int, str) else None,
+                'not_opened': isinstance(action_meta, dict) and bool(action_meta.get('errorText')),
+                'unchanged': unchanged,
                 'keyboard_bounds': obs.get('keyboard_bounds'),
                 'safe_area_insets': obs.get('safe_area_insets') or target.get('safe_area_insets') or {},
             }
@@ -1005,6 +1095,7 @@ def _execute_single_run(
                 'screen': evaluated['screen'],
                 'failures': evaluated['failures'],
                 'warnings': evaluated['warnings'],
+                'unobserved': evaluated['unobserved'],
                 'issues': evaluated['issues'],
                 'nodes': normalized_nodes,
                 'keyboard_bounds': obs.get('keyboard_bounds'),
@@ -1028,13 +1119,13 @@ def _execute_single_run(
         'platform': target['platform'],
         'framework': detected_framework,
         'driver_mode': getattr(driver, 'driver_mode', 'unknown'),
-        'density': target.get('density', 1.0),
+        'density': density or 1.0,
         'chrome_masks': target.get('chrome_masks', []),
         'safe_area_insets': target.get('safe_area_insets', {}),
         'axis': axis,
         'elapsed_ms': elapsed_ms,
         'failure_count': len(all_failures),
-        'status': 'passed' if not all_failures else 'failed',
+        'status': native_app_tree.verdict(step_results),
         'warnings': driver.unrestored,
         'steps': step_results,
     }
@@ -1103,20 +1194,21 @@ async def run_matrix(
 
     results = await asyncio.gather(*(_run_guarded(entry) for entry in plan['runs']))
     total_ms = round((time.monotonic() - started) * 1000.0, 2)
-    failed_runs = sum(1 for row in results if row['status'] != 'passed')
-    passed = failed_runs == 0
+    counts = collections.Counter(row['status'] for row in results)
+    status = next(name for name in ('failed', 'unverified', 'passed') if counts[name])
     return {
         'schema': schema_ids.ID['deviceFarmReport'],
         'name': plan['name'],
-        'status': 'passed' if passed else 'failed',
+        'status': status,
         'execution': 'completed',
-        'execution_state': 'executed-passed' if passed else 'executed-failed',
-        'exit_code': 0 if passed else 1,
+        'execution_state': f'executed-{status}',
+        'exit_code': native_app_tree.EXIT_CODES[status],
         'approval_sha256': expected,
         'figma_frame': plan.get('figma_frame'),
         'concurrency': concurrency,
         'run_count': len(results),
-        'failed_runs': failed_runs,
+        'failed_runs': counts['failed'],
+        'unverified_runs': counts['unverified'],
         'elapsed_ms': total_ms,
         'runs': results,
     }
@@ -1187,7 +1279,13 @@ def main(argv=None) -> int:
         for run in report.get('runs', ()):
             for warning in run.get('warnings', ()):
                 print(f"device-farm: {run['run_id']}: {warning}", file=sys.stderr)
-        return int(report.get('exit_code', 0 if report.get('status') in ('passed', 'approval-required') else 1))
+            lacks = {}
+            for step in run['steps']:
+                for item in step['unobserved']:
+                    lacks.setdefault((item['code'], item['how']), []).append(str(step['step_index']))
+            for (code, how), steps in lacks.items():
+                print(f"device-farm: {run['run_id']}: not observed: {code} (step {', '.join(steps)}). {how}", file=sys.stderr)
+        return report['exit_code']
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f'device-farm: {exc}', file=sys.stderr)
         return 2

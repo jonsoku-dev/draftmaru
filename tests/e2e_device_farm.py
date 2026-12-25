@@ -1,10 +1,12 @@
 """The web driver of the device farm on a real page in Chrome."""
 from contextlib import contextmanager
+import http.server
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -179,6 +181,44 @@ class WebPageTest(unittest.TestCase):
                     self.assertEqual(self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1>' + html, step), [])
                     with self.assertRaisesRegex(RuntimeError, 'scroll to it first'):
                         self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1><main style="height:300px;overflow:auto"><div style="height:500px"></div>' + html + '</main>', step)
+
+    def test_only_a_page_that_really_answered_and_a_touch_that_did_something_pass(self):
+        class Shop(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                status = {'/': 200, '/late': 200, '/moved': 302}.get(self.path, 500 if self.path == '/broken' else 404)
+                body = b'<!doctype html><h1 id=at>Shop</h1><a id=gone href="/gone">More</a><button id=late onclick="setTimeout(()=>at.textContent=1,600)">Pay</button>'
+                self.send_response(status)
+                self.send_header('Content-Type', 'text/html')
+                self.send_header('Content-Length', str(len(body)))
+                if status == 302:
+                    self.send_header('Location', '/')
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Shop)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
+        site = f'http://127.0.0.1:{server.server_port}'
+        with browser() as (port, path):
+            def run(*steps):
+                manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path, 'density': 2}], 'steps': list(steps)}
+                report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
+                last = report['runs'][0]['steps'][-1]
+                return report['status'], last['failures'] + [item['code'] for item in last['unobserved']]
+            opened = {'action': 'open_url', 'url': site + '/'}
+            for steps, expected in (
+                    ([opened], ('passed', [])), ([{**opened, 'url': site + '/moved'}], ('passed', [])),
+                    ([{**opened, 'url': site + '/gone'}], ('failed', ['page-error:404'])), ([{**opened, 'url': site + '/broken'}], ('failed', ['page-error:500'])),
+                    ([{**opened, 'url': site + '/gone', 'checks': {'page_status': 404}}], ('passed', [])),
+                    ([opened, {'action': 'tap', 'target': {'id': 'gone'}, 'wait_sec': 0.5}], ('failed', ['page-error:404'])),
+                    ([opened, {'action': 'tap', 'coords': [400, 500]}], ('unverified', ['touch-effect'])),
+                    ([opened, {'action': 'tap', 'target': {'id': 'late'}}], ('passed', []))):
+                with self.subTest(steps=steps):
+                    self.assertEqual(run(*steps), expected)
+            with self.assertRaisesRegex(RuntimeError, 'outside the screen of 500 x'):
+                run(opened, {'action': 'tap', 'coords': [100, 900]})
 
     def test_a_layer_that_hides_text_is_an_overlap(self):
         bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
