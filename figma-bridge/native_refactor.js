@@ -280,7 +280,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       compFrame = removeOnFailure(typeof figma.createSection === 'function' ? figma.createSection() : figma.createFrame());
       page.appendChild(compFrame);
       compFrame.name = 'Refactored Components';
-      compFrame.x = -560;
+      compFrame.x = Math.min(0, ...page.children.filter(node => node.id !== compFrame.id).map(node => (node.absoluteBoundingBox || node).x)) - 80 - compFrame.width;
       compFrame.y = 0;
       try { compFrame.fills = []; } catch (_) {}
     }
@@ -307,6 +307,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       for (const key of mainComp.getPluginDataKeys()) mainComp.setPluginData(key, '');
       if (mainComp.annotations?.length) mainComp.annotations = [];
       if (mainComp.reactions?.length) await mainComp.setReactionsAsync([]);
+      const top = Math.max(0, ...compFrame.children.map(node => node.y + node.height)) + 40;
       compFrame.appendChild(mainComp);
       mainComp.name = ext.component_name || 'RefactoredComponent';
       const mainKids = [...mainComp.children];
@@ -316,6 +317,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         compSet = removeOnFailure(figma.combineAsVariants([mainComp], compFrame));
         compSet.name = ext.component_name;
       }
+      Object.assign(compSet || mainComp, { x: 40, y: top });
       const propKeyByName = new Map();
       const propOwner = compSet || mainComp;
       if (Array.isArray(ext.component_properties) && ext.component_properties.length && typeof propOwner.addComponentProperty === 'function') {
@@ -403,6 +405,15 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         instanceOf.set(tgt.node_id, inst);
         createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null });
       }
+    }
+
+    if (resolvedExtractions.length) {
+      // The section grows to the left and down, away from the design on its right.
+      const { x, width, height } = compFrame;
+      const right = Math.max(width, ...compFrame.children.map(node => node.x + node.width + 40)), bottom = Math.max(height, ...compFrame.children.map(node => node.y + node.height + 40));
+      undo.push(() => { compFrame.resizeWithoutConstraints(width, height); compFrame.x = x; });
+      compFrame.resizeWithoutConstraints(right, bottom);
+      compFrame.x = x + width - right;
     }
 
     // Stage 4: Freeform frames -> Auto Layout / GRID

@@ -380,6 +380,7 @@ test('native_refactor executes style promotions + componentProperties and rolls 
         getPluginData(k) { return this.pluginData[k] || ''; },
         setPluginData(k, v) { this.pluginData[k] = v; },
         getPluginDataKeys() { return Object.keys(this.pluginData); },
+        resizeWithoutConstraints(width, height) { Object.assign(this, { width, height }); },
         appendChild(c) { c.parent = this; if (!this.children.includes(c)) this.children.push(c); },
         insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
         clone() { const copy = mk({ ...this, id: `k:${++seq}`, children: [], pluginData: { ...this.pluginData } }); this.children.forEach(c => copy.appendChild(c.clone())); return copy; },

@@ -22,6 +22,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
       getPluginData(k) { return this.pluginData[k] || ''; },
       setPluginData(k, v) { this.pluginData[k] = v; },
       getPluginDataKeys() { return Object.keys(this.pluginData); },
+      resizeWithoutConstraints(width, height) { Object.assign(this, { width, height }); },
       setBoundVariable(field, v) {
         if (!v) delete this.boundVariables[field];
         else this.boundVariables[field] = { type: 'VARIABLE_ALIAS', id: v.id };
@@ -454,6 +455,28 @@ test('native_refactor keeps the title of each card when the tags in it became in
   const titles = h.nodes.List.children.filter(node => node.type === 'INSTANCE').map(node => node.children.map(child => child.type === 'TEXT' ? child.characters : child.visible));
   assert.deepEqual(titles.sort(), [[true, true, 'Title 1'], [true, true, 'Title 2']]);
   assert.equal(refactor.instances.length, 7);
+});
+
+test('native_refactor gives each new component its own place in a section beside the design, also in a later run', async () => {
+  const cards = (name, y, width) => [0, 1, 2].map(at => [`${name} ${at}`, 20, y + at * 120, width, 100, [[`${name} box ${at}`, 12, 12, 24, 24]]]);
+  const layers = [['Screen', -300, 0, 1500, 1200, [...cards('Wide', 20, 700), ...cards('Tile', 400, 160), ...cards('Row', 800, 900)]]];
+  const extract = name => ({ template: `${name} 0`, targets: [1, 2].map(at => ({ name: `${name} ${at}` })) });
+  const h = await strictPage(layers);
+  const section = () => h.page.children.find(node => node.name === 'Refactored Components');
+  const check = names => {
+    const boxes = section().children.map(node => node.absoluteBoundingBox), { x, y, width, height } = section().absoluteBoundingBox;
+    assert.deepEqual(section().children.map(node => node.name), names.map(name => `Refactored/${name} 0`));
+    assert.ok(boxes.every(box => box.x >= x && box.y >= y && box.x + box.width <= x + width && box.y + box.height <= y + height));
+    assert.ok(boxes.every((box, at) => !at || box.y >= boxes[at - 1].y + boxes[at - 1].height));
+    assert.ok(x + width < -300);
+  };
+  await h.run({ extractions: [extract('Tile'), extract('Wide')] });
+  check(['Tile', 'Wide']);
+  await h.run({ extractions: [extract('Row')] });
+  check(['Tile', 'Wide', 'Row']);
+  assert.deepEqual(await brokenApplies(layers, { extractions: [extract('Tile'), extract('Wide')] }), []);
+  // The section can be there already, and then keeps its size when a step fails.
+  assert.deepEqual(await brokenApplies([...layers, ['Refactored Components', -500, 0, 100, 100, [['Old', 0, 0, 50, 50]]]], { extractions: [extract('Wide')] }), []);
 });
 
 test('native_refactor keeps the size of a frame that gets Auto Layout, so that its rows wrap', async () => {
