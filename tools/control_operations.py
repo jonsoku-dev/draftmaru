@@ -525,7 +525,7 @@ def _active_marker(directory):
     return stat.st_ino, stat.st_mtime_ns, stat.st_size
 
 
-def poll(root, payload):
+def poll(root, payload, *, caller_alive=None):
     """Plugin poll. With hold_id, an idle reply waits up to pollHold for a newly queued operation."""
     hold_id = payload.get('hold_id') if isinstance(payload, dict) else None
     wake = _fc()._poll_hold_event(hold_id) if hold_id is not None else None
@@ -552,6 +552,8 @@ def poll(root, payload):
                 break
             woken = wake.wait(min(_fc().POLL_HOLD_STEP, remaining))
             if _fc()._active_marker(directory) != marker or _fc()._dynamic_plan_seq(root) != dplan_seq:
+                if caller_alive is not None and not caller_alive():
+                    break  # The window was closed. It must not take the work of the one that was opened after it.
                 marker = _fc()._active_marker(directory)
                 dplan_seq = _fc()._dynamic_plan_seq(root)
                 # Claim only: the relay context and change batch were already recorded by the first pass.
