@@ -58,8 +58,8 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Radial gradient with percentage centers and color stops | An editable fill |
 | One linear gradient behind a whole box | An editable fill above the background color. Repeated patterns and gradients over a picture are listed as left out. |
-| Font | The font that the browser really drew, which is not always the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma has it. |
-| Font that Figma does not have | Inter in the nearest weight |
+| Font | The font that the browser really drew, which is not always the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma can draw it. |
+| Font that Figma does not have, or lists but cannot draw | Inter in the nearest weight. Its letter spacing is set once for each font, so that lines keep the width that the browser measured. |
 | Button or input without a style of its own | The thin round border that Chrome draws |
 | Same-origin images | Image layers from your local files |
 

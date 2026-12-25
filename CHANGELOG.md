@@ -41,7 +41,8 @@ Fixes for icons and colors, found by comparing imports of 15 public pages with t
   - Web import, SVG masks: holes (`evenodd`) and the bounds of a mask are kept.
   - Web import, safety (`tools/web_design_media.py`): a comment can no longer hide a `DOCTYPE` or `ENTITY` in an SVG, and a long broken comment no longer stops the command for minutes.
   - Web import, text: underline, strikethrough and italics are kept. Before, links lost their line without a note.
-  - Web import, font names (`tools/web_design_capture.js`): the import uses the font that the browser drew, not the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma has it. Before, both became the wider Inter, so words ran into each other.
+  - Web import, font names (`tools/web_design_capture.js`): the import uses the font that the browser drew, not the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma can draw it. The import first draws a sample, because Figma can list a font and draw nothing with it.
+  - Web import, replaced fonts (`figma-bridge/web_design.js`): the letter spacing of the replacement brings lines back to the width in the browser. Before, the wider Inter ran into the next word.
   - Web import, button labels: an empty box inside a button no longer moves the label to the left edge.
   - Web import, plain controls: a button or input without a style of its own gets the thin round border that Chrome shows. Before, it got a thick square one.
   - Not covered: the fill of a variable icon font from another site, such as the Google Fonts style sheet, and picture bullets, right-to-left lists and unusual counters. The capture lists them.

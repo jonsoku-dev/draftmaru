@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 468,
+    "no-static-reference": 467,
     "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 828
+    "unresolved-receiver-name-reference": 829
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -2981,7 +2981,7 @@
       "id": "PatternPaint.spacing#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PatternPaint.horizontalAlignment#5",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "c0a3a0c6a3df31d6f7a1a42a0f05e2f3120500043b57b4edd3f2097a36af2c07"
+      "sha256": "b2b8cb9fd680e48854bc324e5d956f14b5ad95ff21fe463ef6640e138e6a804f"
     },
     {
       "path": "figma-bridge/workspace_changes.js",

@@ -1380,10 +1380,79 @@ async function webAvailableFonts(figma) {
 
 async function webResolveFonts(figma, screens) {
   if (!screens.length) return new Map();
-  const available = await webAvailableFonts(figma);
-  const resolved = webResolveFontMap(available, screens);
-  await Promise.all([...resolved.values()].map(row => figma.loadFontAsync(row.font)));
-  return resolved;
+  for (;;) {
+    const available = await webAvailableFonts(figma);
+    const resolved = webResolveFontMap(available, screens);
+    await Promise.all([...resolved.values()].map(row => figma.loadFontAsync(row.font)));
+    const blank = await webBlankFamilies(figma, [...resolved.values()].map(row => row.font));
+    if (!blank.size) return resolved;
+    WEB_AVAILABLE_FONT_CACHE.set(figma, available.filter(font => !blank.has(font.family)));
+  }
+}
+
+async function webTextSample(figma, measure) {
+  const sample = figma.createText();
+  try {
+    sample.name = 'Draftmaru · font measurement';
+    sample.x = -100000;
+    return await measure(sample);
+  } finally { sample.remove(); }
+}
+
+// Figma can list and load a font, such as SF Pro, and still draw nothing with it. Such text would be invisible.
+async function webBlankFamilies(figma, fonts) {
+  return webTextSample(figma, async sample => {
+    const blank = new Set();
+    for (const font of fonts) {
+      if (blank.has(font.family)) continue;
+      sample.fontName = font;
+      sample.characters = 'Ag';
+      sample.textAutoResize = 'WIDTH_AND_HEIGHT';
+      const empty = () => sample.height > 0 && sample.width === 0;
+      for (const start = Date.now(); empty() && Date.now() - start < WEB_FONT_WAIT.arrive;) {
+        await new Promise(resolve => setTimeout(resolve, WEB_FONT_WAIT.step));
+        sample.characters = sample.characters === 'Ag' ? 'Ago' : 'Ag'; // Figma measures again only when the text changes.
+      }
+      if (empty()) blank.add(font.family);
+    }
+    return blank;
+  });
+}
+
+// Another font has other letter widths, so words would run into their neighbors. One tracking per font brings the lines back
+// to the width that the browser measured, and texts of one size still share one style.
+async function webFitTracking(figma, screens, fonts) {
+  const runs = new Map();
+  for (const screen of screens) for (const element of screen.elements) {
+    if (!element.text || !['text', 'component'].includes(element.kind)) continue;
+    const loaded = webFontFor(element, fonts), { characters, fontSize } = element.text;
+    if (!loaded.fallback || loaded.fallback.requested.family === loaded.font.family) continue;
+    if (!(fontSize > 0) || !/^[\u0020-\u024f\u2010-\u2027]{4,}$/.test(characters)) continue;
+    if (!runs.has(loaded)) runs.set(loaded, []);
+    runs.get(loaded).push({ characters: characters.trim(), fontSize, spacing: element.text.letterSpacing || 0, width: webLabelBounds(element).width });
+  }
+  if (!runs.size) return;
+  await webTextSample(figma, sample => {
+    for (const [loaded, lines] of runs) {
+      sample.fontName = loaded.font;
+      let missing = 0, room = 0;
+      for (const line of lines.sort((a, b) => b.characters.length - a.characters.length).slice(0, 40)) {
+        sample.fontSize = line.fontSize;
+        sample.letterSpacing = { unit: 'PIXELS', value: line.spacing };
+        sample.characters = line.characters;
+        sample.textAutoResize = 'WIDTH_AND_HEIGHT';
+        missing += line.width - sample.width;
+        room += line.characters.length * line.fontSize;
+      }
+      const tracking = Math.round(Math.max(-0.08, Math.min(0.08, missing / room)) * 1000) / 1000;
+      if (Math.abs(tracking) >= 0.002) { loaded.tracking = tracking; loaded.fallback.tracking = tracking; }
+    }
+  });
+}
+
+function webLetterSpacing(text, tracking) {
+  const spacing = Number.isFinite(text.letterSpacing) ? text.letterSpacing : null;
+  return tracking && text.fontSize > 0 ? Math.round(((spacing || 0) + tracking * text.fontSize) * 100) / 100 : spacing;
 }
 
 function webFontFor(element, fonts) {
@@ -1462,7 +1531,8 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
   node.characters = text.characters || '';
   if (Number.isFinite(text.fontSize) && text.fontSize > 0) node.fontSize = text.fontSize;
   if (Number.isFinite(text.lineHeight) && text.lineHeight > 0) node.lineHeight = { unit: 'PIXELS', value: text.lineHeight };
-  if (Number.isFinite(text.letterSpacing)) node.letterSpacing = { unit: 'PIXELS', value: text.letterSpacing };
+  const spacing = webLetterSpacing(text, loaded.tracking);
+  if (spacing !== null) node.letterSpacing = { unit: 'PIXELS', value: spacing };
   if (text.textDecoration) node.textDecoration = WEB_TEXT_LINES[text.textDecoration];
   const align = { left: 'LEFT', center: 'CENTER', right: 'RIGHT', justified: 'JUSTIFIED' }[String(text.textAlign || text.textAlignHorizontal || 'left').toLowerCase()];
   if (align) node.textAlignHorizontal = align;
@@ -1474,7 +1544,7 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
     fallbackReport.push({ element_id: element.id, type: 'text-gradient', status: 'solid-color-fallback', reason: 'The captured CSS text gradient was unsupported; using its first gradient stop.' });
   }
   node.textAutoResize = 'WIDTH_AND_HEIGHT';
-  node.setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded.font));
+  node.setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded));
   if (element.kind === 'component') {
     const observedWidth = webLabelBounds(element).width;
     const difference = node.width - observedWidth;
@@ -2246,8 +2316,8 @@ function webCreateTextOverride(instance, element, fonts, fallbackReport, layoutD
   const loaded = webFontFor(element, fonts);
   if (loaded.fallback) fallbackReport.push({ element_id: element.id, ...loaded.fallback });
   labels[0].characters = element.text.characters || '';
-  webVerifyTextTypography(labels[0], element, loaded.font);
-  labels[0].setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded.font));
+  webVerifyTextTypography(labels[0], element, { ...loaded.font, tracking: loaded.tracking });
+  labels[0].setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded));
   const observedWidth = webLabelBounds(element).width;
   const difference = labels[0].width - observedWidth;
   if (Math.abs(difference) > 1) layoutDrifts.push({ element_id: element.id, observed_width: observedWidth, native_width: labels[0].width, drift: difference });
@@ -2275,9 +2345,9 @@ function webTextStyleSpec(element) {
   return spec;
 }
 
-function webTextStyleRecord(element, font) {
+function webTextStyleRecord(element, { font, tracking }) {
   return JSON.stringify({ schema: 1, element_id: element.id, requested: webTextStyleSpec(element),
-    native_font: { family: font.family, style: font.style } });
+    native_font: { family: font.family, style: font.style, ...(tracking ? { tracking } : {}) } });
 }
 
 function webStoredTextFont(textNode, element) {
@@ -2318,7 +2388,8 @@ function webVerifyTextTypography(textNode, element, expectedFont) {
   if (expectedText.textDecoration && textNode.textDecoration !== WEB_TEXT_LINES[expectedText.textDecoration]) {
     throw Error(`Imported text line differs from the captured typography for ${element.id}`);
   }
-  if (Number.isFinite(expectedText.letterSpacing)) {
+  const spacing = webLetterSpacing(expectedText, expectedFont.tracking);
+  if (spacing !== null) {
     if (typeof textNode.getRangeLetterSpacing !== 'function') {
       throw Error(`Native text letter spacing cannot be read for ${element.id}`);
     }
@@ -2326,7 +2397,7 @@ function webVerifyTextTypography(textNode, element, expectedFont) {
     if (letterSpacing === figma.mixed || !letterSpacing || typeof letterSpacing !== 'object'
         || letterSpacing.unit !== 'PIXELS' || typeof letterSpacing.value !== 'number'
         || !Number.isFinite(letterSpacing.value)
-        || Math.abs(letterSpacing.value - expectedText.letterSpacing) > 0.01) {
+        || Math.abs(letterSpacing.value - spacing) > 0.01) {
       throw Error(`Imported text letter spacing differs from the captured typography for ${element.id}`);
     }
   }
@@ -2904,6 +2975,7 @@ async function webApply(figma, plan) {
     ]);
     nativeEditScope(figma, plan);
     await webPrimeGlyphs(figma, plan, newScreens, fonts);
+    await webFitTracking(figma, newScreens, fonts);
     nativeEditScope(figma, plan);
     await webCheckOwners(figma, plan, existingByScreen);
     nativeEditScope(figma, plan);

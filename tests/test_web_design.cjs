@@ -82,13 +82,14 @@ class MockNode {
     }
     return this.lineHeight;
   }
+  getRangeLetterSpacing() { return this.letterSpacing; }
   getRangeFills() { return this.fills; }
   get absoluteBoundingBox() { return { x: this.x, y: this.y, width: this.width, height: this.height }; }
 }
 
 function cloneNode(original) {
   const copy = new MockNode(original.type);
-  for (const key of ['name', 'x', 'y', 'width', 'height', 'opacity', 'fills', 'strokes', 'strokeWeight', 'cornerRadius', 'characters', 'fontName', 'fontSize', 'lineHeight', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize']) {
+  for (const key of ['name', 'x', 'y', 'width', 'height', 'opacity', 'fills', 'strokes', 'strokeWeight', 'cornerRadius', 'characters', 'fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize']) {
     if (original[key] !== undefined) copy[key] = structuredClone(original[key]);
   }
   for (const child of original.children) copy.appendChild(cloneNode(child));
@@ -1089,6 +1090,32 @@ test('font style matching ignores native spacing while recording actual family f
   const fallbacks = receipt.receipt.screens[0].fallbacks;
   assert.equal(fallbacks.some(row => row.element_id === 'geist-title'), false);
   assert.deepEqual(fallbacks.find(row => row.element_id === 'missing-family').used, { family: 'Inter', style: 'Regular' });
+});
+
+test('a font that Figma lists but does not draw is left out, and its substitute keeps the measured width', async () => {
+  corruptInstanceLineHeight = false;
+  const h = harness();
+  h.fonts.push({ fontName: { family: 'SF Pro', style: 'Regular' } });
+  const create = h.figma.createText;
+  h.figma.createText = () => {
+    const node = create();
+    const spacing = () => node.letterSpacing?.value || 0;
+    Object.defineProperty(node, 'width', { configurable: true, set() {},
+      get() { return node.fontName?.family === 'SF Pro' ? 0 : (node.characters || '').length * (node.fontSize * 0.5 + spacing()); } });
+    Object.defineProperty(node, 'height', { configurable: true, set() {}, get: () => 15 });
+    return node;
+  };
+  const data = plan();
+  data.web_design.screens[0].elements.push({ id: 'system', kind: 'text', box: { x: 20, y: 280, width: 140, height: 20 },
+    text: { characters: 'Twenty letters here.', fontFamily: 'system-ui', fontSize: 16, fontWeight: 400 } });
+  const { receipt } = await h.apply(data);
+  const row = receipt.screens[0].fallbacks.find(item => item.element_id === 'system');
+  assert.deepEqual(row.used, { family: 'Inter', style: 'Regular' });
+  // 20 letters of 8 px are 160 px; the browser drew 140 px, so each letter gives up 1 px.
+  assert.ok(Math.abs(row.tracking * 16 + 1) < 0.02, String(row.tracking));
+  const node = h.page.findAll(item => item.getPluginData('draftmaru-web-element-id') === 'system')[0];
+  assert.ok(Math.abs(node.width - 140) < 1);
+  assert.equal(h.page.findAll(item => item.name === 'Draftmaru · font measurement').length, 0);
 });
 
 test('browser control keys stay short and typography family is added natively', () => {
