@@ -8,8 +8,10 @@ import argparse
 import hashlib
 if __package__:
     from .graph_document import decode_json
+    from .private_io import atomic_write
 else:
     from graph_document import decode_json
+    from private_io import atomic_write
 
 import json
 import os
@@ -105,7 +107,9 @@ def main():
             if a.out.exists() and not a.out.read_text().startswith('// GENERATED from canonical product graph;'):
                 p.exit(1, 'Refuse to overwrite handwritten state definitions\n')
             a.out.parent.mkdir(parents=True, exist_ok=True)
-            a.out.write_text(content)
+            # A write that fails must keep the earlier export: an empty file counts as handwritten.
+            mode = a.out.stat().st_mode & 0o777 if a.out.exists() else 0o644
+            atomic_write(a.out.resolve(), content.encode(), mode=mode)
     except (OSError, ValueError) as exc:
         p.exit(1, str(exc) + '\n')
 

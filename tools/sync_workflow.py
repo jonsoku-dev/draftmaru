@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 import workflow
+from private_io import atomic_write
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +43,7 @@ def main():
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists() and not path.read_text().startswith(('/* GENERATED', '<!-- GENERATED')):
             parser.exit(1, 'Refuse to overwrite a non-generated file: ' + str(path) + '\n')
-        path.write_text(content)
+        atomic_write(path, content.encode(), mode=0o644)
     print(json.dumps({'graph_sha256': workflow.graph_hash(), 'generated': [str(path) for path in artifacts()]}))
     return 0
 
