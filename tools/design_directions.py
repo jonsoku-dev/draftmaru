@@ -14,8 +14,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import uuid
 
+import private_io
 import workflow
 from design_intent import implementation_excluded, requires_figma_first
 from workflow import State, Event, Guard, VerifiedFact
@@ -53,6 +55,20 @@ def assert_workflow_sync():
 
 def digest(value):
     return canonical_sha256(value, ensure_ascii=False)
+
+
+def _write_record(path, record):
+    """Replace a review record in one step, so that a failed write leaves the earlier one."""
+    private_io.atomic_write(path, (json.dumps(record, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
+
+
+def _archive(path):
+    """Keep the current selection in history/ under its own hash."""
+    history = path.parent / 'history'
+    history.mkdir(exist_ok=True)
+    snapshot = history / (pin(path)['sha256'] + '.json')
+    private_io.atomic_write(snapshot, path.read_bytes(), mode=0o644)
+    return snapshot
 
 
 def pin(path):
@@ -516,8 +532,13 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
         evidence={'draft': str(manifest), 'draft_data': data, 'research': research_pin, 'require_agent_review': False}, resolver=_resolver)
     data.update(workflow_state=stage.value, workflow_symbol=stage.name)
     out.mkdir(parents=True, exist_ok=False)
-    manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-    surface = _write_surface(data, out)
+    try:
+        _write_record(manifest, data)
+        surface = _write_surface(data, out)
+    except BaseException:
+        # This call made the folder, and the same --out must work again.
+        shutil.rmtree(out, ignore_errors=True)
+        raise
     if judgement:
         return review_draft(manifest, judgement)
     return {'manifest': str(manifest), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
@@ -553,7 +574,7 @@ def review_draft(manifest, judgement):
     written = _write_surface(data, manifest.parent)
     data['review_surface'] = pin(written['review_page'])
     data['comparison_image'] = pin(written['comparison_image'])
-    manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    _write_record(manifest, data)
     actual = pin(manifest)
     presentation = None
     if data.get('native_review') and _app_review(data):
@@ -644,18 +665,14 @@ def record_selection(manifest, user_event, out):
     stage = workflow.transition(State.WAIT_SELECTION, Event.SELECT, evidence={'draft': str(manifest)}, resolver=resolver)
     result['workflow_state'] = stage.value
     if previous:
-        history = out.parent / 'history'
-        history.mkdir(exist_ok=True)
-        snapshot = history / (pin(out)['sha256'] + '.json')
-        if not snapshot.exists():
-            snapshot.write_bytes(out.read_bytes())
+        _archive(out)
         if previous.get('schema') == 'draftmaru-design-selection-v1':
             invalidation = workflow.transition_result(State.SELECTED, Event.RESELECT, evidence={'draft': str(manifest)}, resolver=_resolver)
             result['invalidated_active_records'] = invalidation['invalidates']
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open('w' if previous else 'x') as handle:
-        json.dump(result, handle, ensure_ascii=False, indent=2)
-        handle.write('\n')
+    if not previous and os.path.lexists(out):
+        raise FileExistsError(f'Another selection appeared at {out}')
+    _write_record(out, result)
     return require_selected(out)
 
 
@@ -838,11 +855,7 @@ def reselect(selection_path):
     previous = json.loads(path.read_text())
     result = workflow.transition_result(State.SELECTED, Event.RESELECT,
         evidence={'draft': selected['draft_path']}, resolver=_resolver)
-    history = path.parent / 'history'
-    history.mkdir(exist_ok=True)
-    snapshot = history / (selected['selection_sha256'] + '.json')
-    if not snapshot.exists():
-        snapshot.write_bytes(path.read_bytes())
+    snapshot = _archive(path)
     # Drop active downstream references, preserve immutable historic evidence; never delete artwork.
     record = {'schema': 'draftmaru-design-selection-revocation-v1', 'self_path': str(path),
               'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': result['state'].value,
@@ -850,5 +863,5 @@ def reselect(selection_path):
               'after_user_prefix_length': Path(selected['human']['path']).stat().st_size,
               'revoked_user_source_path': selected['human']['path'],
               'invalidated_active_records': result['invalidates'], 'archived_selection': pin(snapshot)}
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n')
+    _write_record(path, record)
     return record

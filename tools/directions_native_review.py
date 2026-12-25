@@ -297,7 +297,7 @@ def verify_native_review(manifest_path, readback_path):
     data.update(workflow_state=stage.value, workflow_symbol=stage.name)
     written = _facade()._write_surface(data, manifest_path.parent)
     data['review_surface'], data['comparison_image'] = _facade().pin(written['review_page']), _facade().pin(written['comparison_image'])
-    manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    _facade()._write_record(manifest_path, data)
     reviewed = _facade().review_draft(manifest_path, data['agent_review']['path'])
     reviewed.update(
         manifest_pin_updated=True,

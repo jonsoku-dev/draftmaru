@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -16,6 +17,26 @@ import design_directions as directions
 import sync_workflow
 from workflow import State
 from direction_fixture import selected_direction
+from test_direct_design import make_direct
+
+
+def full_disk(marker):
+    """Every file write that contains `marker` stops halfway, as on a full disk."""
+    real = io.open
+
+    def limited(*args, **options):
+        stream = real(*args, **options)
+        write = getattr(stream, 'write', None)
+
+        def fail(content):
+            if marker in (content if isinstance(content, str) else bytes(content).decode(errors='ignore')):
+                write(content[:len(content) // 2])
+                stream.flush()
+                raise OSError(28, 'No space left on device')
+            return write(content)
+        stream.write = fail
+        return stream
+    return mock.patch('io.open', limited)
 
 
 class DirectionAdmissionTests(unittest.TestCase):
@@ -95,6 +116,40 @@ class DirectionAdmissionTests(unittest.TestCase):
                 directions.require_selected(f.selection_path)
             with self.assertRaises(ValueError):
                 directions.record_selection(f.manifest, f.user_event, f.selection_path)
+
+    def test_a_full_disk_keeps_the_earlier_record_and_the_next_try_works(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            manifest, selection = f.manifest, f.selection_path
+            judgement = json.loads(manifest.read_text())['agent_review']['path']
+
+            def answer_again():
+                with f.user_event.open('a') as stream:
+                    stream.write(json.dumps({'type': 'response_item', 'payload': {
+                        'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': 'A'}]}}) + '\n')
+            select = lambda: directions.record_selection(manifest, f.user_event, selection)
+            for name, prepare, action, path, marker in (
+                    ('review', lambda: None, lambda: directions.review_draft(manifest, judgement), manifest, 'workflow_symbol'),
+                    ('reselect', lambda: None, lambda: directions.reselect(selection), selection, 'archived_selection'),
+                    ('select again', answer_again, select, selection, 'authority_boundary'),
+                    ('first select', selection.unlink, select, selection, 'authority_boundary')):
+                with self.subTest(name):
+                    prepare()
+                    before = path.read_bytes() if path.exists() else None
+                    with full_disk(marker), self.assertRaisesRegex(OSError, 'No space left'):
+                        action()
+                    self.assertEqual(path.read_bytes() if path.exists() else None, before)
+                    action()
+                    json.loads(path.read_text())
+            with full_disk('workflow_symbol'), self.assertRaisesRegex(OSError, 'No space left'):
+                make_direct(f)
+            self.assertTrue(make_direct(f)[0].is_file())
+
+    def test_an_interrupted_archive_is_written_again(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            old = f.selection_path.read_bytes()
+            with full_disk('human'), self.assertRaisesRegex(OSError, 'No space left'):
+                directions.reselect(f.selection_path)
+            self.assertEqual(Path(directions.reselect(f.selection_path)['archived_selection']['path']).read_bytes(), old)
 
     def test_candidate_scope_escape_and_early_error_do_not_invent_current_state(self):
         with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
