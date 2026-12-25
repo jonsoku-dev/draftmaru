@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import socketserver
 import struct
 import subprocess
@@ -1048,15 +1049,18 @@ esac
             path.write_text(json.dumps(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop'}}], axes={'font_scales': [2.0, 3.0]},
                                                  steps=[{'action': 'launch', 'wait_sec': 10}] * 3)))
             approval = json.loads(self.main('plan', '--manifest', path)[1])['approval_sha256']
-            run = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/device_farm.py'), 'run', '--workspace', folder, '--manifest', str(path), '--approve', approval],
-                                   env={**os.environ, 'PATH': folder + os.pathsep + os.environ['PATH']}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            limit = time.monotonic() + 30
-            while not started.exists() and run.poll() is None and time.monotonic() < limit:
-                time.sleep(0.02)
-            self.assertEqual(size.read_text(), '2.0')
-            run.terminate()
-            self.assertGreater(run.wait(8), 0)
-            self.assertEqual(size.read_text(), '1.15')
+            for stop in (signal.SIGTERM, signal.SIGINT):
+                with self.subTest(stop):
+                    started.unlink(missing_ok=True)
+                    run = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/device_farm.py'), 'run', '--workspace', folder, '--manifest', str(path), '--approve', approval],
+                                           env={**os.environ, 'PATH': folder + os.pathsep + os.environ['PATH']}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    limit = time.monotonic() + 30
+                    while not started.exists() and run.poll() is None and time.monotonic() < limit:
+                        time.sleep(0.02)
+                    self.assertEqual(size.read_text(), '2.0')
+                    run.send_signal(stop)
+                    self.assertGreater(run.wait(8), 0)
+                    self.assertEqual(size.read_text(), '1.15')
 
 
 if __name__ == '__main__':

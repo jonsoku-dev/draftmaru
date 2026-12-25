@@ -1184,5 +1184,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
-    signal.signal(signal.SIGTERM, lambda _signum, _frame: _STOPPED.set())
+    for stop in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(stop, lambda _signum, _frame: _STOPPED.set())
     raise SystemExit(main())
