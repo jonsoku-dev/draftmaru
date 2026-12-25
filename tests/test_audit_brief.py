@@ -366,5 +366,45 @@ class BriefAuditTests(unittest.TestCase):
         self.assertFalse(result["review_findings"])
 
 
+class BriefHistoryTests(unittest.TestCase):
+    OLD = ('Project history', 'Design history', 'Historical notes', 'Archived scope', 'Appendix A - Change history', '과거 기록', '과거 시안', 'Archived order cancellation rules',
+           'Archived payment brief', 'Archived login', '과거 검색 기준', '과거 예약 취소 규칙')
+
+    def audit(self, title, **options):
+        with tempfile.TemporaryDirectory() as tmp:
+            brief = Path(tmp) / 'brief.md'
+            brief.write_text(f'## Score\nThe score must be preserved after reload.\n## {title}\n### Details\nThe score must be reset after reload.\n')
+            return audit_brief.audit([brief], **options)
+
+    def test_old_rules_stay_out_and_every_skipped_heading_is_listed(self):
+        for title in (*self.OLD, 'Order history', 'Archived messages', '과거 주문 내역'):
+            with self.subTest(title):
+                result = self.audit(title)
+                self.assertEqual(result['status'], 'pass')
+                self.assertEqual([(row['option'], row['value']) for row in result['unclear']], [('--current', title)])
+
+    def test_a_stated_heading_is_checked(self):
+        for title in ('Order history', 'Message history', 'Archived messages', '과거 주문 내역'):
+            with self.subTest(title):
+                result = self.audit(title, current=[title])
+                self.assertEqual((result['status'], result['unclear']), ('fail', []))
+        with self.assertRaisesRegex(ValueError, 'Orders history'):
+            self.audit('Order history', current=['Orders history'])
+
+    def test_a_file_in_an_archive_folder_and_a_line_can_be_stated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            brief = Path(tmp) / 'archive/brief.md'
+            brief.parent.mkdir()
+            brief.write_text('The score must be preserved after reload.\nArchive: the score must be reset after reload.\n')
+            skipped = audit_brief.audit([brief])
+            self.assertEqual((skipped['status'], [row['value'] for row in skipped['unclear']]), ('review', [str(brief)]))
+            for name in (str(brief), 'archive/brief.md'):
+                line = audit_brief.audit([brief], current=[name])
+                self.assertEqual((line['status'], [row['line'] for row in line['unclear']]), ('pass', [2]))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = audit_brief.main([str(brief), '--current', 'archive/brief.md', '--current', 'Archive: the score must be reset after reload.'])
+            self.assertEqual((code, json.loads(out.getvalue())['status']), (1, 'fail'))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -250,6 +250,17 @@ class CheckProjectTests(unittest.TestCase):
         self.assertEqual(json.loads((target / 'summary.json').read_text())['baseline_kind'], 'independent-first-baseline')
         self.assertTrue((target / 'audit.json').exists())
 
+    def test_audit_checks_a_heading_that_is_stated_as_current(self):
+        (self.project / 'orders.md').write_text('Retry the same card.\n# Order history\nRetry the next card.\n')
+        flags = ('--audit', '--project', str(self.project), '--spec', 'orders.md')
+        for run, name in ((self.run_check, 'check'), (self.run_init, 'init')):
+            for extra, findings in (((), 0), (('--current', 'Order history'), 1)):
+                with self.subTest(name=name, extra=extra):
+                    out = self.root / f'{name}-{findings}'
+                    run(out, *flags, *extra)
+                    self.assertEqual(len(json.loads((out / 'audit.json').read_text())['brief_consistency']['findings']), findings)
+        self.assertEqual(self.run_check(self.root / 'alone', '--current', 'Order history').returncode, 1)
+
     def edit(self, name, change):
         path = self.project / name
         data = json.loads(path.read_text())

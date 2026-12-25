@@ -36,6 +36,7 @@ def main(argv=None):
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--spec", action="append", default=[], help="Additional active requirement documents inside project")
     parser.add_argument("--review", help="Optional pinned semantic-review candidates")
+    parser.add_argument("--current", action="append", default=[], help="Exact heading title, file or line whose rules apply now although its name looks old")
     parser.add_argument("--all", action="store_true", help="Select all mapped graph tests")
     args = parser.parse_args(argv)
     out = Path(args.out).absolute()
@@ -73,7 +74,7 @@ def main(argv=None):
         import audit_project
         audit = audit_project.audit_project(root, graph_path,
                     manifest_path.parent / baseline['inputs']['bindings']['path'],
-                    manifest_path.parent / baseline['inputs']['brief']['path'], args.spec, project_only=False, review=args.review)
+                    manifest_path.parent / baseline['inputs']['brief']['path'], args.spec, project_only=False, review=args.review, current=args.current)
         if audit['inputs'].get(audit_project.input_name(root, graph_path)) != graph_sha:
             raise ValueError('Graph drifted during audit')
         source_audit = audit['source_dependencies']

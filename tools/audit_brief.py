@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Conservative local Korean/English brief checks; no API or language model.
 
-Usage: audit_brief.py FILE [FILE ...] [--review REVIEW.json]. JSON stdout; exits 0 checked scope,
+Usage: audit_brief.py FILE [FILE ...] [--current TITLE] [--review REVIEW.json]. JSON stdout; exits 0 checked scope,
 1 incompatible active requirements, 2 human review or invalid input.
 A pass covers only extracted rules. Unrecognized prose remains visible for review.
+A title such as "Order history" can mark old rules or name a feature. `unclear` lists every part that was
+skipped as history; state the ones with rules that apply now with --current.
 """
 import argparse
 import hashlib
@@ -185,8 +187,14 @@ def import_review(review, documents, aliases, active_locations):
     return candidates
 
 
-def audit(paths, review=None):
+def audit(paths, review=None, current=()):
     facts, ignored, unsupported, inputs = [], [], [], []
+    current, used, skipped = {value.strip() for value in current}, set(), {}
+
+    def stated(*names):
+        found = current & set(names)
+        used.update(found)
+        return bool(found)
     documents, aliases, active_locations = {}, {}, set()
     for item in paths:
         path = Path(item).resolve(strict=True)
@@ -199,7 +207,9 @@ def audit(paths, review=None):
         for alias in (str(item), str(path), path.name):
             aliases[alias] = str(path) if alias not in aliases or aliases[alias] == str(path) else None
         historical_file = any(has(r"^(?:history|historical|archive|as-generated)$", part) for part in path.parts)
-        heading, historical_section, example_section, paragraph = "", False, False, ""
+        if stated(str(item), *(str(Path(*path.parts[i:])) for i in range(len(path.parts)))):
+            historical_file = False
+        heading, historical_section, example_section, paragraph = "", None, False, ""
         headings = []
         for line, raw in enumerate(text.splitlines(), 1):
             quote = raw.strip()
@@ -211,14 +221,17 @@ def audit(paths, review=None):
                 while headings and headings[-1][0] >= level:
                     headings.pop()
                 title = quote.lstrip("# ")
-                historical_section = has(HISTORICAL, title) or bool(headings and headings[-1][2])
+                # The title that marks this part as history, from the outermost heading.
+                historical_section = None if stated(title) else (headings and headings[-1][2]) or (title if has(HISTORICAL, title) else None)
                 example_section = has(r"^(?:예시|예제|examples?)(?:\s|$|[:：])", title) or bool(headings and headings[-1][3])
                 headings.append((level, title, historical_section, example_section))
                 heading = " ".join(item[1] for item in headings)
                 paragraph = ""
                 continue
             location = {"file": str(path), "line": line, "quote": quote}
-            if historical_file or historical_section or has(r"^(?:[-*]\s*)?(?:" + HISTORICAL + ")", quote):
+            if historical_file or not stated(quote) and (historical_section or has(r"^(?:[-*]\s*)?(?:" + HISTORICAL + ")", quote)):
+                value = str(item) if historical_file else historical_section or quote
+                skipped.setdefault((str(path), value), line)
                 ignored.append({**location, "reason": "explicit-history"})
                 continue
             if example_section or has(EXAMPLE, quote):
@@ -239,6 +252,8 @@ def audit(paths, review=None):
                     facts.extend(extracted)
                 if not extracted:
                     unsupported.append({**location, "quote": sentence, "reason": "outside-pattern-coverage"})
+    if current - used:
+        raise ValueError("No file, heading or line has the name stated with --current: " + ", ".join(sorted(current - used)))
     findings = []
     for index, a in enumerate(facts):
         for b in facts[index + 1:]:
@@ -251,7 +266,10 @@ def audit(paths, review=None):
     return {"version": 1, "status": status, "inputs": inputs, "findings": findings, "review_findings": review_findings, "facts": facts,
             "sources": [{"file": file, "sha256": document["sha256"]} for file, document in documents.items()],
             "coverage": {"rules": ["retry-target", "reload-state", "numeric-limit", "numeric-setting", "modality"], "extracted_facts": len(facts), "unsupported_count": len(unsupported), "ignored_count": len(ignored)},
-            "unsupported": unsupported, "ignored": ignored, "limitation": LIMITATION}
+            "unsupported": unsupported, "ignored": ignored, "limitation": LIMITATION,
+            "unclear": [{"topic": "history", "option": "--current", "value": value, "file": file, "line": line,
+                         "reason": "Skipped as history because of its name. If its rules apply now, state this value"}
+                        for (file, value), line in skipped.items()]}
 
 
 def main(argv=None):
@@ -262,9 +280,10 @@ def main(argv=None):
     parser = JsonParser(description=__doc__)
     parser.add_argument("files", nargs="+")
     parser.add_argument("--review", help="Optional local reviewer candidate JSON; verifies source locations, never semantic proof")
+    parser.add_argument("--current", action="append", default=[], help="Exact heading title, file or line whose rules apply now although its name looks old. Repeat for more")
     try:
         args = parser.parse_args(argv)
-        result = audit(args.files, review=args.review)
+        result = audit(args.files, review=args.review, current=args.current)
     except (OSError, ValueError, UnicodeError) as exc:
         result = {"version": 1, "status": "error", "category": "invalid-input", "error": str(exc), "findings": [], "limitation": LIMITATION}
     print(json.dumps(result, ensure_ascii=False, indent=2))
