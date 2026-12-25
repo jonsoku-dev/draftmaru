@@ -17,6 +17,8 @@ function openStore() {
     request.onsuccess = () => {
       const connection = request.result;
       connection.onversionchange = () => { connection.close(); if (db === connection) db = undefined; };
+      // The browser closes the connection when the visitor clears the site data.
+      connection.onclose = () => { if (db === connection) db = undefined; };
       resolve(connection);
     };
     request.onerror = () => reject(request.error);

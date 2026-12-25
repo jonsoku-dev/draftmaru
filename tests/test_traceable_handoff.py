@@ -95,7 +95,7 @@ class TraceableHandoffTests(unittest.TestCase):
         operation = self.read_selection(pin=self.pin)
         report, markdown = self.check_project('complete', [operation], expected=0)
         self.assertEqual(self.status(report), 'complete')
-        self.assertEqual(report['targets'][0]['code']['line'], 41)
+        self.assertEqual(report['targets'][0]['code']['line'], 43)
         self.assertEqual(report['targets'][0]['code']['symbol'], 'render')
         self.assertEqual(report['targets'][0]['figma']['type'], 'FRAME')
         self.assertIn('app/app.js#render', markdown)

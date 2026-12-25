@@ -409,6 +409,19 @@ for (const [query, page] of [['zzz', '#/queue/empty'], ['field', '#/queue']]) {
   }, WORKSPACE);
 }
 
+visit('Idea Notes saves again after the browser storage was cleared', '/index.html', async ({command, evaluate, wait, click, type, text}) => {
+  const save = async (title) => {
+    await click('#add');
+    await type('#title', title);
+    await click('#save');
+    await wait(`!document.querySelector('#list-screen').hidden && document.querySelector('#ideas').textContent.includes(${JSON.stringify(title)})`);
+  };
+  await save('처음');
+  await command('Storage.clearDataForOrigin', {origin: await evaluate('location.origin'), storageTypes: 'indexeddb'});
+  await save('둘째');
+  assert.equal(await text('#count'), '1');
+}, ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', 'examples/idea-notes/app']);
+
 visit('The disclosure icon of the design baseline has the colors of the graph', '/index.html', async ({evaluate, wait, click}) => {
   const colors = "[...document.querySelectorAll('.disclosure-trigger')].map((trigger) => trigger.querySelector('path').getAttribute('stroke'))";
   const [accent, secondary] = await evaluate("fetch('graph.json').then((response) => response.json()).then(({design_tokens: tokens}) => [tokens['ink-accent'], tokens['ink-secondary']])");
