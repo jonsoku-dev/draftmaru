@@ -87,6 +87,12 @@ class RefactorTests(unittest.TestCase):
         for name, rects, expected in (
                 ('grid', ((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40)), {'direction': 'GRID', 'grid_columns': 2, 'column_gap': 10, 'row_gap': 20, 'padding': [10, 300, 190, 10], 'ordered_children': ['1:1', '1:2', '1:3', '1:4']}),
                 ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2']}),
+                ('centred row', ((24, 12, 40, 40), (80, 16, 100, 32)), {'direction': 'HORIZONTAL', 'gap': 16, 'counter_axis_align': 'CENTER'}),
+                ('labels on one bottom line', ((24, 12, 40, 20), (80, 18, 100, 14)), {'direction': 'HORIZONTAL', 'counter_axis_align': 'MAX'}),
+                ('uneven gaps', ((24, 12, 40, 40), (80, 12, 60, 40), (300, 12, 90, 40)), None),
+                ('indented row', ((16, 16, 300, 24), (40, 56, 240, 40), (16, 112, 200, 24)), None),
+                ('rows that wrap', ((16, 16, 100.3, 32), (124.6, 16, 120.3, 32), (253.2, 16, 80, 32), (16, 64, 90, 32)), {'wrap': True, 'gap': 8, 'counter_axis_spacing': 16, 'padding': [16, 67, 204, 16]}),
+                ('a short row above a long one', ((16, 16, 60, 32), (16, 64, 90, 32), (118, 64, 60, 32)), None),
                 ('stairs', ((0, 0, 40, 40), (200, 60, 40, 40)), None),
                 ('a tall neighbour', ((0, 0, 100, 100), (120, 0, 100, 20), (120, 50, 100, 20)), None),
                 ('no size', ((0, 0, 40, 40), (0, 60, 0, 40)), None),
@@ -97,6 +103,14 @@ class RefactorTests(unittest.TestCase):
                     self.assertEqual((result['auto_layout_conversions'], result['skipped_reasons']), ([], [{'frame_id': '1:0', 'reason': 'overlapping-or-irregular'}]))
                 else:
                     self.assertEqual({key: result['auto_layout_conversions'][0][key] for key in expected}, expected)
+        # A native read counts x and y from the parent, and gives the place on the page in absoluteBoundingBox.
+        nested = boxes((24, 12, 40, 40), (80, 12, 100, 40))
+        for node, box in zip(nested['nodes'][1:], ((500, 700, 400, 300), (524, 712, 40, 40), (580, 712, 100, 40))):
+            node['absoluteBoundingBox'] = dict(zip(('x', 'y', 'width', 'height'), box))
+        nested['nodes'][1].update(x=500, y=700)
+        self.assertEqual(refactor.diagnose(nested)['auto_layout_conversions'][0]['padding'], [12, 220, 248, 24])
+        nested['nodes'][1].update(width=300, height=400)
+        self.assertEqual(refactor.diagnose(nested)['auto_layout_conversions'], [])
         masked = refactor.diagnose(boxes((0, 0, 40, 40), (0, 60, 40, 40), isMask=True))
         self.assertEqual(masked['skipped_reasons'], [{'frame_id': '1:0', 'reason': 'contains-mask'}])
         unplaced = boxes((10, 10, 40, 40), (60, 10, 40, 40))

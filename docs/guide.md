@@ -262,7 +262,7 @@ Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does 
 
 ### Clean up an existing page
 
-`figma_refactor.py` finds repeated values and blocks on a page. It plans variables for repeated values, text, effect and grid styles, components for repeated blocks, and Auto Layout for frames whose layers do not overlap.
+`figma_refactor.py` finds repeated values and blocks on a page. It plans variables for repeated values, text, effect and grid styles, components for repeated blocks, and Auto Layout for frames whose layers do not overlap and keep their places in it.
 
 ```sh
 python3 -B tools/figma_refactor.py diagnose --readback READBACK.json

@@ -32,6 +32,7 @@ _NUMERIC_LAYOUT_FIELDS = (
     'cornerRadius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
 )
 _OVERLAP_TOLERANCE = 1.5
+_MOVE_TOLERANCE = 2.0
 
 
 def _limits():
@@ -89,12 +90,46 @@ def _children_overlap(boxes):
     return False
 
 
+def _page_box(node):
+    """The box on the page. The x and y of a native read count from the parent, so they cannot place a frame and its layers together."""
+    return _node_box({**node, **(node.get('absoluteBoundingBox') or {})})
+
+
+def _steady(conversion, frame_box, lines):
+    """The conversion with the alignment that leaves each layer in its place, or None. `lines` are the boxes in each row, or in the column."""
+    top, right, bottom, left = conversion['padding']
+    main, cross = (1, 0) if conversion['direction'] == 'VERTICAL' else (0, 1)
+    start, across, gap = frame_box[main] + (left, top)[main], frame_box[cross] + (left, top)[cross], conversion['gap']
+    used = [sum(box[main + 2] for box in line) + gap * (len(line) - 1) for line in lines]
+    if conversion.get('wrap'):
+        # Rounded spacing must not send the last layer of a row to the next one.
+        right = min(right, math.floor(frame_box[2] - left - max(used)))
+        room = frame_box[2] - left - right
+        if right < 0 or any(length + gap + line[0][2] <= room for length, line in zip(used, lines[1:])):
+            return None
+        conversion['padding'][1] = right
+    fits = {'MIN', 'CENTER', 'MAX'}
+    for line in lines:
+        at, thickness = start, max(box[cross + 2] for box in line) if conversion.get('wrap') else frame_box[cross + 2] - (left + right, top + bottom)[cross]
+        for box in line:
+            free = thickness - box[cross + 2]
+            fits &= {align for align, offset in (('MIN', 0), ('CENTER', free / 2), ('MAX', free))
+                     if abs(at - box[main]) <= _MOVE_TOLERANCE and abs(across + offset - box[cross]) <= _MOVE_TOLERANCE}
+            at += box[main + 2] + gap
+        across += thickness + conversion.get('counter_axis_spacing', 0)
+    if not fits:
+        return None
+    return conversion if 'MIN' in fits else {**conversion, 'counter_axis_align': 'CENTER' if 'CENTER' in fits else 'MAX'}
+
+
 def _infer_auto_layout(frame, children):
     """Classify non-overlapping children into HORIZONTAL, VERTICAL, or GRID auto-layout."""
-    fbox = _node_box(frame)
+    fbox = _page_box(frame)
+    if fbox and abs(fbox[2] - (_node_box(frame) or fbox)[2]) > _MOVE_TOLERANCE:
+        return None  # In a turned frame, a row on the page is not a row in the frame.
     items = []
     for child in children:
-        cbox = _node_box(child)
+        cbox = _page_box(child)
         if cbox is None or cbox[2] <= 0 or cbox[3] <= 0:
             return None
         items.append((child['id'], cbox))
@@ -116,13 +151,11 @@ def _infer_auto_layout(frame, children):
     y0 = min(b[1] for _, b in items)
     x1 = max(b[0] + b[2] for _, b in items)
     y1 = max(b[1] + b[3] for _, b in items)
-    if fbox:
-        pad_top = max(0, round(y0 - fbox[1]))
-        pad_left = max(0, round(x0 - fbox[0]))
-        pad_right = max(0, round((fbox[0] + fbox[2]) - x1))
-        pad_bottom = max(0, round((fbox[1] + fbox[3]) - y1))
-    else:
-        pad_top = pad_right = pad_bottom = pad_left = 0
+    fbox = fbox or (x0, y0, x1 - x0, y1 - y0)
+    pad_top = max(0, round(y0 - fbox[1]))
+    pad_left = max(0, round(x0 - fbox[0]))
+    pad_right = max(0, round((fbox[0] + fbox[2]) - x1))
+    pad_bottom = max(0, round((fbox[1] + fbox[3]) - y1))
 
     if len(rows) >= 2 and all(len(r) >= 2 for r in rows) and len({len(r) for r in rows}) == 1:
         cols = len(rows[0])
@@ -154,7 +187,7 @@ def _infer_auto_layout(frame, children):
     if len(rows) == 1:
         srow = sorted(rows[0], key=lambda it: it[1][0])
         gaps = [max(0, round(srow[k][1][0] - (srow[k - 1][1][0] + srow[k - 1][1][2]))) for k in range(1, len(srow))]
-        return {
+        return _steady({
             'frame_id': frame['id'],
             'frame_name': str(frame.get('name') or 'Frame')[:80],
             'before_layout_mode': 'NONE',
@@ -162,7 +195,7 @@ def _infer_auto_layout(frame, children):
             'padding': [pad_top, pad_right, pad_bottom, pad_left],
             'gap': round(sum(gaps) / len(gaps)) if gaps else 0,
             'ordered_children': [cid for cid, _ in srow],
-        }
+        }, fbox, [[box for _, box in srow]])
 
     # Wrapped multi-row horizontal flow when at least one row holds >=2 non-overlapping items
     if len(rows) >= 2 and any(len(r) >= 2 for r in rows):
@@ -183,7 +216,7 @@ def _infer_auto_layout(frame, children):
                     break
                 row_gaps.append(max(0, round(cur_top - prev_bottom)))
         if valid_rows:
-            return {
+            return _steady({
                 'frame_id': frame['id'],
                 'frame_name': str(frame.get('name') or 'Frame')[:80],
                 'before_layout_mode': 'NONE',
@@ -193,14 +226,14 @@ def _infer_auto_layout(frame, children):
                 'gap': round(sum(col_gaps) / len(col_gaps)) if col_gaps else 0,
                 'counter_axis_spacing': round(sum(row_gaps) / len(row_gaps)) if row_gaps else 0,
                 'ordered_children': ordered,
-            }
+            }, fbox, [[box for _, box in sorted(row, key=lambda it: it[1][0])] for row in rows])
 
     # Check single-column vertical flow
     max_x_spread = max(b[0] for _, b in items) - min(b[0] for _, b in items)
     min_width = min(b[2] for _, b in items)
     if all(len(r) == 1 for r in rows) and max_x_spread <= max(32.0, min_width):
         gaps = [max(0, round(sorted_y[k][1][1] - (sorted_y[k - 1][1][1] + sorted_y[k - 1][1][3]))) for k in range(1, len(sorted_y))]
-        return {
+        return _steady({
             'frame_id': frame['id'],
             'frame_name': str(frame.get('name') or 'Frame')[:80],
             'before_layout_mode': 'NONE',
@@ -208,7 +241,7 @@ def _infer_auto_layout(frame, children):
             'padding': [pad_top, pad_right, pad_bottom, pad_left],
             'gap': round(sum(gaps) / len(gaps)) if gaps else 0,
             'ordered_children': [cid for cid, _ in sorted_y],
-        }
+        }, fbox, [[box for _, box in sorted_y]])
     return None
 
 
