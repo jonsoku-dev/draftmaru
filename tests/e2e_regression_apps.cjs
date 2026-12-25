@@ -213,6 +213,15 @@ visit('A new article opens in the editor with the text that was typed', '/paper/
   assert.match(await text('#data-table'), /아직 제목이 짧은 초고draft새 제목draft/);
 });
 
+visit('An author who asks for a review sees that it was asked for', '/paper/studio/articles/draft-1/edit?role=author', async ({evaluate, wait, click, type, text}) => {
+  await type('#article-body', '검토할 본문');
+  await click('#primary-action');
+  await wait("!location.pathname.endsWith('/edit')");
+  assert.equal(await evaluate("Boolean(document.querySelector('#access'))"), false);
+  assert.equal(await text('#notice'), '검토를 요청했습니다.');
+  assert.match(await text('#data-table'), /아직 제목이 짧은 초고in-review/);
+});
+
 visit('The review list opens the listed draft', '/paper/studio/articles/new?role=editor', async ({wait, click, type, text}) => {
   await type('#article-title', '둘째 글');
   await click('#primary-action');

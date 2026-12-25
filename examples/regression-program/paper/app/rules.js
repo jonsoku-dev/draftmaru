@@ -213,7 +213,7 @@
       const drafts = Object.assign({}, state.drafts, { [articleId]: draft });
       if (decision.status !== 200) return router.patch(state, { drafts: drafts, notice: { kind: 'error', text: '검토 요청을 저장하지 못했습니다. 초안은 유지됩니다.' }, focus: 'article-body' });
       const articles = updateArticle(state, articleId, { status: 'in-review', title: draft.title, body: draft.body });
-      return remember(router.patch(state, { drafts: drafts, articles: articles }), '/studio/reviews');
+      return remember(router.patch(state, { drafts: drafts, articles: articles }), state.role === 'editor' ? '/studio/reviews' : '/studio/articles', { notice: { kind: 'saved', text: '검토를 요청했습니다.' } });
     }
     if (action === 'reject' || action === 'request-changes') {
       if (state.role !== 'editor') return router.patch(state, { notice: { kind: 'error', text: '편집자만 검토를 마칩니다.' } });
