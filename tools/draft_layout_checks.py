@@ -19,8 +19,9 @@ LAYER_FIELDS={'text':BASE_LAYER+('value','size','leading','ink','font','align','
               'ellipse':BASE_LAYER+('fill','stroke','stroke_width','opacity','role','shadows','effects'),
               'gradient':BASE_LAYER+('direction','stops','opacity','role'),
               'image':BASE_LAYER+('asset','fit','opacity','role')}
-LAYER_ROLES={'background','surface','illustration','image','divider','ornament','frame'}
-IMAGE_FITS={'FILL','FIT','CROP','TILE'}
+# An authored name may be an object or a list. A dict or a set cannot look those up, so every check of a name uses a list or tuple.
+LAYER_ROLES=('background','surface','illustration','image','divider','ornament','frame')
+IMAGE_FITS=('FILL','FIT','CROP','TILE')
 FIGMA_IMAGE_SIDE_LIMIT=4096
 
 _finite = color_values.is_finite_number
@@ -38,7 +39,7 @@ def check_effects(effects, where):
 def check_layer(layer,colors,assets,key):
     """Reject an authored layer before any Figma write unless every property is declared and in range."""
     where=key+'.'+str(layer.get('id','?'))if isinstance(layer,dict)else key
-    if not isinstance(layer,dict)or layer.get('kind')not in LAYER_FIELDS:raise ValueError('Only declared native draft layer kinds allowed: '+where)
+    if not isinstance(layer,dict)or layer.get('kind')not in list(LAYER_FIELDS):raise ValueError('Only declared native draft layer kinds allowed: '+where)
     kind=layer['kind'];extra=set(layer)-set(LAYER_FIELDS[kind])
     if extra:raise ValueError('Undeclared native draft layer property '+', '.join(sorted(extra))+' at '+where)
     if not isinstance(layer.get('id'),str)or not layer['id']or not all(_finite(layer.get(k))for k in('x','y','w','h'))or layer['w']<=0 or layer['h']<=0:raise ValueError('Finite positive native layer geometry required: '+where)
@@ -68,7 +69,7 @@ def check_layer(layer,colors,assets,key):
             if not(_finite(layer['stroke_width'])and 0<layer['stroke_width']<=thin):raise ValueError('stroke_width must be within (0, min(w,h)/2]: '+where)
         if 'radius'in layer and not(_finite(layer['radius'])and 0<=layer['radius']<=thin):raise ValueError('radius must be within [0, min(w,h)/2]: '+where)
     elif kind=='image':
-        if layer.get('asset')not in assets or str(assets[layer['asset']].get('path','')).lower().endswith('.svg'):raise ValueError('Pinned raster asset required at '+where)
+        if layer.get('asset')not in list(assets)or str(assets[layer['asset']].get('path','')).lower().endswith('.svg'):raise ValueError('Pinned raster asset required at '+where)
         if 'fit'in layer and layer['fit']not in IMAGE_FITS:raise ValueError('Image fit must be one of FILL, FIT, CROP, TILE (Figma scaleMode): '+where)
     elif kind=='gradient':
         stops=layer.get('stops')
@@ -130,7 +131,7 @@ def check_control_icon(style, assets, key):
             raise ValueError('Explicit control icon object required: ' + key)
         return
     if (not isinstance(icon, dict) or set(icon) != {'asset', 'placement', 'width', 'height', 'gap'}
-            or icon.get('asset') not in assets or assets[icon['asset']].get('reference')
+            or icon.get('asset') not in list(assets) or assets[icon['asset']].get('reference')
             or not str(assets[icon['asset']].get('path', '')).lower().endswith('.svg')
             or icon.get('placement') not in ('before', 'after')
             or any(not _finite(icon.get(k)) or icon[k] <= 0 for k in ('width', 'height'))
@@ -149,16 +150,22 @@ def _container_targets(state):
     for cid, box in (state.get('control_boxes') or {}).items():
         targets.append(_box_target(cid, box))
     for cid, button in (state.get('product_buttons') or {}).items():
-        targets.append(_box_target(cid, button.get('box', ())))
+        if isinstance(button, dict):
+            targets.append(_box_target(cid, button.get('box', ())))
     return targets
 
 
 def layout_errors(authored):
     """Every authored-layout problem at once (before any packet or Figma write), not only the first."""
     problems=[]
+    def objects(value, where):
+        if isinstance(value, dict): return value
+        problems.append(where + ' must be an object')
+        return {}
     rows=authored.get('candidates')
     rows=list(rows.values())if isinstance(rows,dict)else rows if isinstance(rows,list)else[]
     assets=authored.get('assets')if isinstance(authored.get('assets'),dict)else{}
+    assets={name:objects(asset,f'assets.{name}')for name,asset in assets.items()}
     declared_modes=None
     if 'token_modes' in authored and 'modes' in authored:
         problems.append('Declare at most one of token_modes or modes')
@@ -176,7 +183,10 @@ def layout_errors(authored):
         if not fonts.get('body'): problems.append(f'{cid}: required review annotation font role missing: body')
         for role,font in fonts.items():
             if not isinstance(font,dict)or not isinstance(font.get('family'),str)or not font['family']or not isinstance(font.get('style'),str)or not font['style']:problems.append(f'{cid}: font role {role} needs family and style')
-        for viewport, styles in (c.get("control_styles") or {}).items():
+        colors, fonts = list(colors), list(fonts)
+        control_styles, state_layouts = (objects(c.get(field) or {}, f'{cid}.{field}') for field in ('control_styles', 'state_layouts'))
+        control_styles = {viewport: objects(styles, f'{cid}.control_styles.{viewport}') for viewport, styles in control_styles.items()}
+        for viewport, styles in control_styles.items():
             for variant, style in styles.items():
                 key = f"{cid}.{viewport}.component.{variant}"
                 if not isinstance(style, dict):
@@ -217,8 +227,8 @@ def layout_errors(authored):
                         problems.append(key + ": stroke_width must be finite and positive")
                 elif "stroke_width" in style:
                     problems.append(key + ": stroke_width requires stroke")
-        for viewport,states in(c.get('state_layouts')or{}).items():
-            for state_id,l in(states or{}).items():
+        for viewport,states in state_layouts.items():
+            for state_id,l in objects(states or {}, f'{cid}.state_layouts.{viewport}').items():
                 key=f'{cid}.{viewport}.{state_id}'
                 if not isinstance(l,dict)or not all(_finite(l.get(k))and l[k]>0 for k in('width','height')):problems.append(key+': width/height must be finite and > 0');continue
                 for field in ('control_boxes', 'product_buttons'):
@@ -291,7 +301,7 @@ def layout_errors(authored):
                         or box[3] <= 0
                     ):
                         problems.append(where + ": finite positive product button geometry required")
-                    if button["variant"] not in (c.get("control_styles", {}).get(viewport) or {}):
+                    if button["variant"] not in list(control_styles.get(viewport, ())):
                         problems.append(where + ": unknown product button variant")
                     if not isinstance(button["label"], str) or not button["label"].strip():
                         problems.append(where + ": non-empty product button label required")

@@ -70,6 +70,26 @@ class DraftPacketRefusalTests(unittest.TestCase):
             ('separate labeled references', lambda l, s: s['layers'].append({'id': 'shot', 'kind': 'image', 'x': 0, 'y': 0, 'w': 40, 'h': 40, 'asset': reference}), {}), ('Exact labeled raster reference', lambda l, s: l['assets'][reference].update(sha256='0' * 64), {}),
             ('Pinned owned draft asset', lambda l, s: l['assets'].update(extra={'path': 'gone.png', 'sha256': '0' * 64}), {}), ('Pinned owned draft asset', lambda l, s: l['assets'].update(extra={**l['assets'][reference], 'sha256': '0' * 64}), {}))
 
+    def test_a_wrongly_shaped_value_is_named_and_hides_no_other_problem(self):
+        control = next(iter(self.layout['candidates'][0]['state_layouts']['desktop'][STATE]['control_boxes']))
+        where = f'bulletin.desktop.{STATE}'
+        button_box = lambda c, s: s.update(product_buttons={'extra': [48, 700, 120, 44]}, containers=[{'key': 'actions', 'kind': 'group', 'children': ['summary', control]}])
+        for expected, change in (
+                (f'{where}.extra: product button requires box, variant and label', button_box),
+                ('bulletin.control_styles must be an object', lambda c, s: c.update(control_styles=['bold'])), ('bulletin.control_styles.mobile must be an object', lambda c, s: c['control_styles'].update(mobile=None)),
+                ('bulletin.state_layouts must be an object', lambda c, s: c.update(state_layouts=['desktop'])), ('bulletin.state_layouts.desktop must be an object', lambda c, s: c['state_layouts'].update(desktop=[s])),
+                (f'fill at {where}.bad', lambda c, s: s['layers'].append({'id': 'bad', 'kind': 'rect', 'x': 0, 'y': 0, 'w': 9, 'h': 9, 'fill': {'token': 'ink'}})),
+                (f'layer kinds allowed: {where}.bad', lambda c, s: s['layers'].append({'id': 'bad', 'kind': ['rect']})),
+                (f"{where}.summary: undeclared ink ['ink']", lambda c, s: next(row for row in s['layers'] if row['id'] == 'summary').update(ink=['ink']))):
+            def both(layout, screen):
+                change(layout['candidates'][0], screen)
+                layout['modes'] = []
+            with self.subTest(expected), self.assertRaises(ValueError) as refused:
+                self.packet(both)
+            self.assertIn(expected, str(refused.exception))
+            self.assertIn('token_modes must be', str(refused.exception))
+        self.refused(('assets.extra must be an object', lambda l, s: l['assets'].update(extra='photo.png'), {}))
+
     def test_declared_modes_grids_and_containers_reach_the_packet_solved(self):
         def tree(layout, screen):
             layout['modes'] = ['light']
