@@ -10,6 +10,7 @@ import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 import claude_transcript
+import private_io
 import workflow
 from workflow import Event, Guard, State, VerifiedFact
 
@@ -601,6 +602,15 @@ def _direct_human(draft, source, *, expected=None):
     return result, candidate
 
 
+def _require_later_decision(previous, human):
+    """A direct admission that a hold or a new review ended gives way only to a later decision."""
+    old = previous['human']
+    if (human['path'] != old['path'] or human.get('approval', human)['prefix_length'] <= old.get('approval', old)['prefix_length']
+            or not any(m['prefix_length'] == old['prefix_length'] and m['prefix_sha256'] == old['prefix_sha256']
+                       for m in _messages(old['path'], include_question_replies=True))):
+        raise _facade().SelectionRequired('The earlier admission is no longer valid. A new user decision in the same conversation is required')
+
+
 def _direct_transition(draft, human, candidate):
     data = draft['data']
     def resolver(guard, evidence):
@@ -635,17 +645,26 @@ def record_direct_admission(manifest, user_event, out):
             raise ValueError('Foreign or stale direct admission revocation')
         _require_fresh_decision(previous, human)
     elif previous:
-        admitted = _facade().require_selected(out)
-        if admitted['candidate_sha256'] != candidate['sha256'] or admitted['authority'] != 'direct-user-instruction':
-            raise ValueError('Existing admission must be explicitly revoked before replacement')
-        return admitted
+        try:
+            admitted = _facade().require_selected(out)
+        except _facade().SelectionRequired:
+            if (previous.get('schema') != _facade().DIRECT_ADMISSION_SCHEMA or previous.get('self_path') != str(out)
+                    or previous['draft']['path'] != draft['draft']['path']):
+                raise
+            _require_later_decision(previous, human)
+        else:
+            if admitted['candidate_sha256'] != candidate['sha256'] or admitted['authority'] != 'direct-user-instruction':
+                raise ValueError('Existing admission must be explicitly revoked before replacement')
+            return admitted
+        history = out.parent / 'history'
+        history.mkdir(exist_ok=True)
+        private_io.atomic_write(history / (hashlib.sha256(previous_bytes).hexdigest() + '.json'), previous_bytes, mode=0o644)
     result = {'schema': _facade().DIRECT_ADMISSION_SCHEMA, 'authority': 'direct-user-instruction',
               'self_path': str(out), 'draft': draft['draft'], 'packet_sha256': _facade().review_packet_sha256(draft['data']),
               'candidate_id': candidate['id'], 'candidate_sha256': candidate['sha256'], 'human': human,
               'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
               'review_destination': draft['data']['review_destination'], 'native_review': draft['data'].get('native_review'),
               'authority_boundary': 'Actual managed product instruction; no assertion of a comparative choice. Local source provenance is not cryptographic human authentication.'}
-    _facade()._persist_admission(out, result, replace_identity=previous_identity if revoked else None,
-                                 replace_bytes=previous_bytes if revoked else None)
+    _facade()._persist_admission(out, result, replace_identity=previous_identity, replace_bytes=previous_bytes)
     return _facade().require_selected(out)
 

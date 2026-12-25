@@ -117,6 +117,40 @@ class DirectDesignTests(unittest.TestCase):
                         d._direct_human(draft, f.user_event)
                     self.assertFalse(design_intent.authoring_requested(hold))
 
+    def test_a_request_repeated_after_a_hold_is_admitted_again(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            manifest, review = make_direct(f)
+            out = manifest.parent / 'selection.json'
+
+            def say(text):
+                with f.user_event.open('a') as stream:
+                    stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': text}}) + '\n')
+
+            say(REQUEST)
+            first = d.record_direct_admission(manifest, f.user_event, out)
+            held = out.read_bytes()
+            say('잠깐 기다려')
+            with self.assertRaises(ValueError):
+                d.record_direct_admission(manifest, f.user_event, out)
+            self.assertEqual(out.read_bytes(), held)
+            say(REQUEST)
+            for change in ({'self_path': 'elsewhere'}, {'schema': 'foreign'}):
+                out.write_text(json.dumps({**json.loads(held), **change}))
+                with self.subTest(change=change), self.assertRaises(d.SelectionRequired):
+                    d.record_direct_admission(manifest, f.user_event, out)
+            out.write_bytes(held)
+            again = d.record_direct_admission(manifest, f.user_event, out)
+            self.assertGreater(again['human']['prefix_length'], first['human']['prefix_length'])
+            self.assertEqual((out.parent / 'history' / (first['selection_sha256'] + '.json')).read_bytes(), held)
+            # A changed review needs a decision that is later than the one already used.
+            critique_text = json.loads(review.read_text())
+            critique_text['candidates'][0]['truth_and_notes'] += ' It was read again.'
+            d.review_draft(manifest, write(review.with_name('second-critique.json'), critique_text))
+            with self.assertRaisesRegex(d.SelectionRequired, 'A new user decision'):
+                d.record_direct_admission(manifest, f.user_event, out)
+            say(REQUEST)
+            self.assertEqual(d.record_direct_admission(manifest, f.user_event, out)['draft_sha256'], d.pin(manifest)['sha256'])
+
     def test_urls_are_context_and_do_not_supply_creation_authority(self):
         for request in ('Can you inspect https://example.com?', 'https://example.com 참고만 해줘',
                         'https://example.com', 'https://example.com/create'):
