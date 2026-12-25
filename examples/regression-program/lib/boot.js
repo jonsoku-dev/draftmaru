@@ -140,13 +140,17 @@
       if (event.target.id !== 'list-filter') return;
       state = rules.dispatch(state, 'set-filter', { filter: event.target.value });
       persist('replace');
-      const caret = event.target.value.length;
-      draw(state);
-      const field = document.getElementById('list-filter');
-      if (field) {
-        field.focus();
-        if (field.setSelectionRange) field.setSelectionRange(caret, caret);
-      }
+      // Keep the field itself, because a new one would break off the composition of a Korean syllable.
+      const toolbar = event.target.parentNode;
+      const next = document.implementation.createHTMLDocument();
+      next.body.dataset.app = appId;
+      next.body.innerHTML = '<div id="app"></div>';
+      globalThis.RegressionPaint.paint(next, rules.view(state));
+      const children = Array.from(next.querySelector('main').children);
+      const place = children.findIndex(function (child) { return child.className === toolbar.className; });
+      Array.from(toolbar.parentNode.children).forEach(function (child) { if (child !== toolbar) child.remove(); });
+      toolbar.before(...children.slice(0, place));
+      toolbar.after(...children.slice(place + 1));
     });
     persist('replace');
     draw(state);

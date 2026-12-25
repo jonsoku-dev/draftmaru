@@ -26,7 +26,7 @@ function visit(name, path, steps, serve = ['examples/regression-program/server/s
         const text = (selector) => evaluate(`${element(selector)}?.textContent`);
         const value = (selector) => evaluate(`${element(selector)}?.value`);
         await command('Page.navigate', {url: `http://127.0.0.1:${line.match(/(\d+)\/?$/)[1]}${path}`});
-        await steps({server, evaluate, wait, click, type, text, value});
+        await steps({server, command, evaluate, wait, click, type, text, value});
       });
     } finally {
       lines.close();
@@ -73,6 +73,19 @@ for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '�
     await wait(shown);
   });
 }
+
+visit('Korean typing in the list filter stays whole and filters the list', '/morrow/search', async ({command, evaluate, wait, text, value}) => {
+  await wait("Boolean(document.querySelector('#list-filter'))");
+  await evaluate("document.querySelector('#list-filter').focus()");
+  // The second syllable starts when the first one is complete.
+  for (const parts of [['ㅇ', '오', '옼', '오'], ['크']]) {
+    for (const part of parts) await command('Input.imeSetComposition', {text: part, selectionStart: part.length, selectionEnd: part.length});
+    await command('Input.insertText', {text: parts.at(-1)});
+  }
+  await wait("!document.querySelector('#data-table').textContent.includes('리넨 냅킨')");
+  assert.equal(await value('#list-filter'), '오크');
+  assert.match(await text('#data-table'), /오크 도마/);
+});
 
 visit('A new article opens in the editor with the text that was typed', '/paper/studio/articles/new?role=author', async ({wait, click, type, text, value}) => {
   await type('#article-title', '새 제목');
