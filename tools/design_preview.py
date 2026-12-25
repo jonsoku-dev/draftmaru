@@ -15,6 +15,7 @@ if __name__ == '__main__':
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import itertools
 import json
 import math
 import os
@@ -260,12 +261,14 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
     result['snapshot'] = str(out / f'snapshot{suffix}.json')
     Path(result['snapshot']).write_text(json.dumps({'approximation': NOTICE, 'nodes': rows}, ensure_ascii=False), encoding='utf-8')
     tops = [row for row in rows if row['parent'] == painter.doc.page.id or row is rows[0]]
-    used, jobs = {}, []
+    used, jobs = set(), []
     for index, (name, _) in enumerate(figures):
         slug = _slug(name)
-        used[slug] = used.get(slug, 0) + 1
-        path = out / f"{slug}{f'-{used[slug]}' if used[slug] > 1 else ''}{suffix}.png"
-        jobs.append((index, path, tops[index]))
+        numbered = (slug if number == 1 else f'{slug}-{number}' for number in itertools.count(1))
+        # Many file systems, also the usual one of macOS, take "Home" and "home" for the same file.
+        file = next(item for item in numbered if item.casefold() not in used)
+        used.add(file.casefold())
+        jobs.append((index, out / f'{file}{suffix}.png', tops[index]))
 
     def shoot(job):
         index, path, row = job

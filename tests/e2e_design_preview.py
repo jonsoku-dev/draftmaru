@@ -137,6 +137,14 @@ class PreviewTest(unittest.TestCase):
             with self.subTest(scale=scale):
                 self.assertEqual([struct.unpack('>II', Path(image['path']).read_bytes()[16:24]) for image in json.loads(out)['images']], expected)
 
+    def test_every_top_layer_gets_a_file_of_its_own(self):
+        names = ['Login', 'Login', 'Login 2', 'login']
+        code, out, errors = self.run_main({'ops': [{'type': 'FRAME', 'name': name, 'size': [20 + at, 20], 'fill': INK} for at, name in enumerate(names)]})
+        self.assertEqual(code, 0, errors)
+        paths = [Path(image['path']) for image in json.loads(out)['images']]
+        self.assertEqual([path.name for path in paths], ['Login.png', 'Login-2.png', 'Login-2-2.png', 'login-3.png'])
+        self.assertEqual([struct.unpack('>I', path.read_bytes()[16:20])[0] for path in paths], [20, 21, 22, 23])
+
     def test_a_cut_picture_keeps_its_top_left_pixels(self):
         chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
         for colour, size in ((2, 3), (6, 4)):
