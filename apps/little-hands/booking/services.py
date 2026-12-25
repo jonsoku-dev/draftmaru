@@ -276,6 +276,8 @@ def cancel_session(*, actor, session_id, expected_revision, request_id, reason):
         _revision(session.revision, expected_revision)
         if session.status == 'cancelled' or not reason.strip():
             raise BookingError('취소 사유를 입력하고 회차 상태를 확인해 주세요.', 400)
+        if session.ended:
+            raise BookingError('이미 끝난 수업은 취소할 수 없습니다.')
         session.status = 'cancelled'
         session.revision += 1
         session.save(update_fields=['status', 'revision'])

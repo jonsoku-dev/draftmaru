@@ -287,6 +287,24 @@ class BookingTests(TransactionTestCase):
         self.assertEqual(original.status, 'cancelled')
         self.assertEqual(AuditEvent.objects.filter(action='session_cancel', after__reason='시설 점검').count(), 1)
 
+    def test_staff_cannot_cancel_a_class_that_took_place(self):
+        booking = self.reserve()
+        detail, edit = reverse('staff_session_detail', args=[self.session.pk]), reverse('staff_session_edit', args=[self.session.pk])
+        cancel = reverse('staff_session_cancel', args=[self.session.pk])
+        notified = Notification.objects.count()
+        self.client.force_login(self.operator)
+        for hours, badge, changes in [(-1, '진행 예정', [edit, cancel]), (1, '진행 중', [cancel]), (2, '종료', [])]:
+            with self.subTest(badge=badge):
+                starts_at = timezone.now() - timedelta(hours=hours)
+                ClassSession.objects.filter(pk=self.session.pk).update(starts_at=starts_at, ends_at=starts_at + timedelta(minutes=90))
+                page = self.client.get(detail).content.decode()
+                self.assertEqual([url for url in (edit, cancel) if url in page], changes)
+                self.assertContains(self.client.get(reverse('staff_sessions')), f'>{badge}</span>')
+        response = self.client.post(cancel, {'expected_revision': 1, 'request_id': uuid.uuid4(), 'reason': '시설 점검'})
+        self.assertContains(response, '이미 끝난 수업은 취소할 수 없습니다.', status_code=409)
+        booking.refresh_from_db()
+        self.assertEqual((booking.status, Notification.objects.count()), ('confirmed', notified))
+
     def test_same_course_only_reschedule_and_other_session_parallel_allowed(self):
         booking = self.reserve()
         self.reserve(member=0, session=self.target)

@@ -64,6 +64,14 @@ class ClassSession(models.Model):
         indexes = [models.Index(fields=['status', 'starts_at'])]
 
     @property
+    def started(self):
+        return self.starts_at <= timezone.now()
+
+    @property
+    def ended(self):
+        return self.ends_at <= timezone.now()
+
+    @property
     def has_booking_history(self):
         return self.bookings.exists() or self.auditevent_set.filter(booking__isnull=False).exists()
 
