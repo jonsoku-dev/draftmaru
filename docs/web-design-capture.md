@@ -69,7 +69,7 @@ Other CSS masks, filters, and shadows, other background effects, video, canvas, 
 
 ## Marks for what could not be imported
 
-Some content has no form that Figma can edit: an embedded page, a canvas that the browser does not let the page read, a complex SVG, a picture without its file, or a control that the browser draws. The import puts a pink, dashed box in its place, with the same size.
+Some content has no form that Figma can edit: an embedded page or file, an audio player, a canvas that the browser does not let the page read, a complex SVG, a picture without its file, or a control that the browser draws. The import puts a pink, dashed box in its place, with the same size.
 
 - All boxes are uses of one shared component, so you can restyle or hide them together. The first one on the page is the main component.
 - The layer name gives the reason and the ID, for example `Not imported: embedded page (iframe) · el-128`. A box that is too small for words shows only its outline.
@@ -87,7 +87,7 @@ Each line has the layer ID, the ID in the capture, the size, the screen and the 
 
 | Reason | What to do |
 | --- | --- |
-| `embedded page (iframe)`, `canvas pixels unavailable`, `SVG has no vector form`, `form control drawn by the browser` | Take a screenshot and [cut out the place](#canvas-pixels) with the ID as `--canvas-id`. Then import again. |
+| `embedded page (iframe)`, `embedded file, such as a PDF`, `audio player`, `canvas pixels unavailable`, `SVG has no vector form`, `form control drawn by the browser` | Take a screenshot and [cut out the place](#canvas-pixels) with the ID as `--canvas-id`. Then import again. |
 | `unbound local image`, `unbound external media`, `unavailable media` | Give the file in the [asset map](html-asset-map.md). Then import again. |
 | `unsupported SVG media`, `SVG refused`, `unsupported media type or signature` | Save the picture as PNG and give that file, or draw it in Figma. |
 | `text of a form control is not read` | Type the text on the layer. The capture does not read what a person entered or chose. |
@@ -122,7 +122,7 @@ The original vector stays, with a recorded limit, when the filter uses `opacity(
 
 The capture records the size, CSS box, device pixel ratio, and PNG of each `<canvas>`. The graph tool adds the PNG as an image layer with `sourceRole: "canvas"`. Those pixels do not include CSS masks, filters, opacity, or elements that cover the canvas.
 
-The same command fills the place of an SVG that has no vector form, of an embedded page, and of a control that the browser draws. The capture lists it in `coverage.omissions` with its ID. It also replaces an icon font image: its ID is in `canvases`, with the capture mode `icon-font-glyph`.
+The same command fills the place of an SVG that has no vector form, of an embedded page or file, of an audio player, and of a control that the browser draws. The capture lists it in `coverage.omissions` with its ID. It also replaces an icon font image: its ID is in `canvases`, with the capture mode `icon-font-glyph`.
 
 If the browser refuses to read the canvas, for example because it contains cross-origin images, take a screenshot with the same route, viewport, and scroll position. This command cuts out the canvas area and writes a new capture:
 

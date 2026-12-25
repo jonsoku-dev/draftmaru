@@ -1327,6 +1327,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(['absolute','fixed'].includes(s.position)&&/^rect\(0px, 0px, 0px, 0px\)$/.test(s.clip||'')||/^inset\((?:50|100)%\)$/.test(s.clipPath||''))return;
     const visible=intersects(b);
     if(tag==='iframe'){if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,'embedded page (iframe)','iframe');return;}
+    // An <object> that the browser cannot show draws its children instead.
+    if(tag==='audio'||tag==='embed'&&el.src||tag==='object'&&el.data&&!el.innerText.trim()&&![...el.children].some(child=>child.getClientRects().length)){
+      if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,tag==='audio'?'audio player':'embedded file, such as a PDF',tag);
+      return;
+    }
     if(!visible && (['hidden','clip','scroll','auto'].includes(s.overflowY)||tag==='svg'))return;
     let childrenPath=path, host=null;
     if(top){
@@ -1372,12 +1377,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         }
         return;
       }
-      if(tag==='img'){
+      if(tag==='img'||tag==='input'&&el.type==='image'){
         const src=el.currentSrc||el.src;
         if(src){
           let requestTarget;
           try{requestTarget=new URL(src,location.href).href;}catch(_){requestTarget=null;}
-          const loaded=!!(el.complete&&el.naturalWidth>0);
+          const loaded=tag==='img'?!!(el.complete&&el.naturalWidth>0):/^data:/.test(src)||mediaLoaded(requestTarget);
           const objectFit=s.objectFit==='contain'?'contain':'cover';
           const ratio=el.naturalWidth/el.naturalHeight-b.width/b.height;
           if(loaded&&Math.abs(ratio)>.02){

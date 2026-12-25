@@ -561,6 +561,20 @@ test('variables count in every kind of rule, and a shadow is no color', async t 
     '--nested': { type: 'color', value: '#0000ff' }, '--wide': { type: 'color', value: '#00ff00' }, '--mix': { type: 'color', value: '#ff0000' } });
 });
 
+test('embedded files, audio players and image buttons keep their place', async t => {
+  const picture = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/%3E";
+  const html = `<!doctype html><title>Embeds</title><embed src="data:application/pdf,x" type="application/pdf" width="300" height="100">
+    <object data="${picture}" width="100" height="50"><p>Not drawn</p></object><object data="data:x/y,z" type="x/y" width="100" height="50"><p>Shown instead</p></object>
+    <audio controls></audio><audio></audio><input type="image" alt="Go" width="40" height="20" src="${picture}">`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-embeds' });
+  if (!observed) return;
+  const { capture } = observed;
+  assert.deepEqual(plain(capture.coverage.omissions.map(item => item.reason)), ['embedded file, such as a PDF', 'embedded file, such as a PDF', 'audio player']);
+  assert.deepEqual(plain(capture.canvases.map(item => [item.box.width, item.box.height])), [[300, 100], [100, 50], [300, 54]]);
+  assert.deepEqual(capture.screen.elements.filter(element => element.text).map(element => element.text.characters), ['Shown instead']);
+  assert.deepEqual(plain(capture.images.map(item => [item.requestTarget, item.status, item.alt, item.box.width])), [[picture, 'loaded', 'Go', 40]]);
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>
