@@ -1417,6 +1417,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         labelBox={x:round(measured.x-b.x),y:round(measured.y-b.y),width:measured.width,height:measured.height};
         // In <a><code>…</code></a> the label can be taller than the link. That is text with its own box, not a control.
         if(labelBox.x<0||labelBox.y<0||labelBox.x+labelBox.width>b.width+1||labelBox.y+labelBox.height>b.height+1)labelBox=null;
+        // A control has one line. A label that the browser wraps is text, so it keeps its lines.
+        const rows=[...(labelRange.getClientRects?.()||[])].filter(r=>r.width>0&&r.height>0);
+        if(rows.some(r=>r.y>=rows[0].y+rows[0].height-1))labelBox=null;
       }
       if(labelBox){
         // Reuse visually equivalent controls only. Identity also contains geometry

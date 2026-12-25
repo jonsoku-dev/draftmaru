@@ -388,6 +388,7 @@ test('icons keep their shape, color, size and place however the page draws them'
     assert.equal(nativeText('link').textDecoration, 'UNDERLINE');
     assert.equal(nativeText('old').textDecoration, 'STRIKETHROUGH');
     assert.deepEqual(row('two-lines').map(element => element.text?.characters), [undefined, 'Buy', 'now']);
+    assert.deepEqual(row('wrapped-link').map(element => [element.kind, element.text.characters]), [['text', 'Read the'], ['text', 'whole story']]);
     assert.deepEqual(row('ghost-button').map(element => [element.kind, element.paint]), [['frame', { borderColor: '#222222', borderWidth: 1, borderRadius: 4 }], ['component', { borderRadius: 4 }]]);
     assert.deepEqual(row('ring-offset').map(element => element.paint.borderColor), ['#2222dd', '#ffffff', undefined]);
     assert.deepEqual(row('padded-photo').map(element => [element.kind, element.box.width, element.paint?.borderRadius, element.clipsContent]), [['frame', 40, 20, false], ['frame', 20, 10, true], ['vector', 20, undefined, undefined]]);
