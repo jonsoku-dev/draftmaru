@@ -549,6 +549,19 @@ class RefusalTest(unittest.TestCase):
         ops = compile_ops({'type': 'FRAME', 'as': 'top', 'children': [{'type': 'FRAME', 'reactions': {'to': 'later'}}]}, {'type': 'FRAME', 'as': 'later'}).payload['ops']
         self.assertEqual((ops[1]['as'], ops[-1]['op'], ops[-1]['target']), ('auto/link-2', 'set', 'auto/link-2'))
 
+    def test_a_link_to_a_later_layer_follows_a_layer_that_becomes_a_component_or_a_frame(self):
+        link, later = {'reactions': {'to': 'later'}}, {'type': 'FRAME', 'as': 'later'}
+        turn = on('a', 'component-from', **{'as': 'A'})
+        whole, part = ({'op': 'set', 'targets': ['a', '1:2'], 'props': {**link, **props}} for props in ({}, {'opacity': .5}))
+        for ops, wanted in (([{**FRAME, **link}, later, turn], {'target': 'A'}), ([{**FRAME, **link}, turn, later], {'target': 'A'}),
+                            ([FRAME, whole, later, turn], {'targets': ['A', '1:2']}), ([FRAME, part, later, turn], {'targets': ['A', '1:2']}),
+                            ([on('1:2', 'set', **link), later, on('1:2', 'component-from', **{'as': 'c'}), COMPONENT | {'as': 'd'}], {'target': 'c'}),
+                            ([COMPONENT, {'type': 'INSTANCE', 'component': 'c', 'as': 'a', **link}, later, on('a', 'instance-detach', **{'as': 'free'})], {'target': 'free'})):
+            last = compile_ops(*ops).payload['ops'][-1]
+            self.assertEqual((last['op'], {key: last[key] for key in ('target', 'targets') if key in last}), ('set', wanted))
+        # A set that comes after the replacement names a layer that is gone.
+        self.table([('ops[2].target', "'a' no longer exists", [FRAME, turn, on('a', 'set', **link), later])])
+
     def test_a_set_that_only_links_to_a_later_layer_runs_at_the_end(self):
         later = {'type': 'FRAME', 'as': 'later'}
         done = compile_ops(on('1:2', 'set', reactions={'to': 'later'}, expect={'name': 'Go'}), later)
