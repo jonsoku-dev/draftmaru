@@ -18,8 +18,8 @@ const FINDINGS = {
 const FIXES = {
   type: 'object', required: ['results'],
   properties: { results: { type: 'array', items: {
-    type: 'object', required: ['title', 'file', 'severity', 'outcome', 'reason'],
-    properties: { title: { type: 'string' }, file: { type: 'string' }, severity: { enum: ['major', 'minor'] }, outcome: { enum: ['fixed', 'dropped', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
+    type: 'object', required: ['title', 'file', 'severity', 'reach', 'outcome', 'reason'],
+    properties: { title: { type: 'string' }, file: { type: 'string' }, severity: { enum: ['major', 'minor'] }, reach: { enum: ['ordinary', 'rare'], description: 'ordinary: a user who follows the documentation meets it. rare: it takes a fault of the computer, bad timing or unusual input' }, outcome: { enum: ['fixed', 'dropped', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
   } } },
 }
 const REVIEW = {

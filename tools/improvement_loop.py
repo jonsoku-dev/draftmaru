@@ -35,6 +35,7 @@ QUIET_ROUNDS = 2
 MAX_ROUNDS = 6
 MAX_ATTEMPTS = 3
 FIX_ATTEMPTS = 2  # After so many dropped fixes a finding is deferred.
+FEW_FILES = 5  # So many unread files always fit in the next round, also when the last round added them.
 LOOP_FILES = ('tools/improvement_loop.py', 'docs/improvement-loop.md', '.claude/workflows/improvement-round.js')
 # dropped: a real defect, but its fix broke something. The next round tries it again.
 OUTCOMES = ('fixed', 'dropped', 'rejected', 'deferred')
@@ -119,7 +120,7 @@ def signals(state, files):
     if number['failed']:
         result.append('No result for ' + ', '.join(number['failed']) + '. Split these areas or shorten their task.')
     before = open_areas({**state, 'rounds': state['rounds'][:-1]}, files)
-    slow = [area for area, unread in open_areas(state, files).items() if area in number['areas'] and unread and len(unread) * 2 > len(before.get(area, unread))]
+    slow = [area for area, unread in open_areas(state, files).items() if area in number['areas'] and len(unread) > FEW_FILES and len(unread) * 2 > len(before.get(area, unread))]
     if slow:
         result.append('More than half of the unread files are still unread in ' + ', '.join(slow) + '. Split these areas.')
     return result
@@ -189,7 +190,7 @@ def report(state, files):
     rows = [f'attempt {index} ended: {item["ended"]} Redesign: {item["redesign"]}' for index, item in enumerate(state.get('attempts', []), 1)]
     rows += [f'round {index}: ' + ', '.join(f'{len(findings(number, outcome))} {outcome}' for outcome in OUTCOMES)
              + (f'. Lesson: {number["lesson"]}' if number.get('lesson') else '') for index, number in enumerate(state['rounds'], 1)]
-    rows += [f'deferred: {row["file"]}: {row["title"]} ({row["reason"]})' for items in known(state).values() for row in items if row['outcome'] == 'deferred']
+    rows += [f'deferred: {row["file"]}: {row["title"]} ({row["reason"][:200]})' for items in known(state).values() for row in items if row['outcome'] == 'deferred']
     rows += [f'signal: {text}' for text in signals(state, files) if not state['rounds'][-1].get('lesson')]
     return '\n'.join([*rows, ': '.join(decide(state, files))])
 

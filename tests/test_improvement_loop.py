@@ -64,7 +64,9 @@ class DecisionTests(unittest.TestCase):
         self.assertIn('not real', texts(number(finding('rejected'))))
         self.assertIn('broke something', texts(number(finding('fixed'), finding('dropped'))))
         self.assertIn('No result for quality', texts(number(failed=['quality'])))
-        self.assertIn('unread in web-import, quality', texts(number(read=[])))
+        self.assertEqual(texts(number(read=[])), '')
+        many = {'quality': [f'tools/design_{index}.py' for index in range(loop.FEW_FILES + 1)]}
+        self.assertIn('unread in quality', ' '.join(loop.signals(state({'commit': 'HEAD', 'failed': [], 'areas': {'quality': {'read': [], 'findings': []}}}), many)))
 
     def test_a_loop_restarts_only_after_a_redesign_that_changed_it(self):
         with tempfile.TemporaryDirectory() as folder:
