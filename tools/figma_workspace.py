@@ -151,7 +151,9 @@ def _build_stale_inputs_error(workspace, task, changed_pins, *, stage='input-pin
         f'Source inputs changed for prepared task {task_key!r} (current revision {revision}). '
         f'Re-prepare with `python3 -B tools/figma_workspace.py prepare --workspace <WORKSPACE> --key {task_key} '
         f'--replace-expected {revision} ...` (then reopen the same plugin), or retire it with '
-        f'`python3 -B tools/figma_workspace.py retire --workspace <WORKSPACE> --tasks <SELECTION_JSON>`.'
+        f'`python3 -B tools/figma_workspace.py retire --workspace <WORKSPACE> --tasks <SELECTION_JSON>`. '
+        'When the inputs of several tasks changed, first run `python3 -B tools/figma_workspace.py refresh --workspace <WORKSPACE>`. '
+        'It keeps them without running them, so that you can prepare or retire them one by one.'
     )
     diagnostic = {
         'stage': stage,

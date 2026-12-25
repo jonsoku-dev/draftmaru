@@ -676,7 +676,7 @@ If the startup check updated a method A install and you now want to stay on one 
 
 ### Retire old tasks
 
-An old prepared task can block a refresh after its source changed. Take its key and revision from `figma_workspace.py list`, and write them to a file:
+An old prepared task can block the preparation of another task after its source changed. Take its key and revision from `figma_workspace.py list`, and write them to a file:
 
 ```json
 {"schema":"draftmaru-workspace-retirement-v1","tasks":[{"key":"obsolete-review","revision":"CURRENT_REVISION_SHA256"}]}

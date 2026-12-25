@@ -382,6 +382,8 @@ python3 -B tools/figma_workspace.py retire --workspace WORKSPACE --tasks RETIRE.
 
 Retired tasks leave the active list. A recovery record stays in `.retired`, and the design, the task files and the receipts stay. Resolve running or uncertain tasks first.
 
+When the inputs of several tasks changed, each of them blocks the others. Run `figma_workspace.py refresh --workspace WORKSPACE` first. It keeps these tasks without running them, so that you can prepare or retire them one by one. You can also put all of them in one file for `retire`.
+
 ### When a run fails
 
 - `error`, `expired`: keep the receipt, read the current state, fix the cause and prepare again.

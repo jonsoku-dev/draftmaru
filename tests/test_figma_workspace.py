@@ -176,6 +176,24 @@ class WorkspaceTests(unittest.TestCase):
         self.assertNotIn(str(self.root), json.dumps(diag))
         self.assertIn('--replace-expected ' + res['revision'], diag['action'])
 
+    def test_several_tasks_with_changed_inputs_can_be_handled_one_by_one_after_the_named_refresh(self):
+        def write(key, after):
+            path = self.root / f'{key}.json'
+            path.write_text(json.dumps({'schema': 'draftmaru-native-edit-plan-v1', 'file_key': 'FILE123', 'page_id': '1:2',
+                                        'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': after}]}))
+            return ['--plan', str(path)]
+        rows = {key: workspace.prepare(self.path, key, key, 'native-edit', write(key, 20)) for key in ('first', 'second')}
+        for key in rows:
+            write(key, 32)
+        with self.assertRaises(workspace.StaleTaskInputsError) as raised:
+            workspace.prepare(self.path, 'first', 'first', 'native-edit', write('first', 32), replace_expected=rows['first']['revision'])
+        self.assertIn('figma_workspace.py refresh --workspace', str(raised.exception))
+        workspace.refresh(self.path)
+        self.assertFalse(workspace.prepare(self.path, 'first', 'first', 'native-edit', write('first', 32),
+                                           replace_expected=rows['first']['revision'])['unchanged'])
+        workspace.retire(self.path, self.retirement_selection([{'key': 'second', 'revision': rows['second']['revision']}]))
+        self.assertEqual([row['key'] for row in workspace.current(self.path)['tasks']], ['first'])
+
     def test_private_dir_reports_octal_mode_and_chmod_hint(self):
         open_dir = self.root / 'open-ws'
         open_dir.mkdir(mode=0o755)
