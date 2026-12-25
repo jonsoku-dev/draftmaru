@@ -50,6 +50,21 @@ STYLES = {
     'graphic': r'bold|(?<!demo)(?<!geo)graphic|그래픽|대담|강렬|볼드|グラフィック|大胆',
     'illustrated_collectible': r'illustrat|collectible|일러스트|수집|イラスト|コレク',
 }
+# A sentence that asks for a new screen, page, app or site, and only that. Free text around the request does not count:
+# "Make the modal full screen", "Did you design the app?" and "Create an app icon" are other work, and a bare "page" can be a page of the file.
+_UI_PAGE = r"(?:log-?in|sign-?in|sign-?up|checkout|payment|pricing|cart|order|booking|product|detail|profile|account|settings|search|home|about|contact|web)\s+pages?"
+_UI_WORDS = (r"(?:(?!(?:an?|the|my|our|your|this|that|these|those|each|every|all|for|of|in|on|to|with|from|at|into|by|and|or|but|as|like|which|who|using|named|called|titled"
+             r"|inside|within|across|around|above|below|under|over|behind|between|through|per|full|fill|off|blank|empty|duplicate|debug|release"
+             r"|opens?|shows?|fits?|covers?|match(?:es)?|looks?|describing|explaining|showing|containing|covering|listing|linking)\s)[\w'’-]+\s+){0,4}?")
+_UI_COPIES = r"(?:" + _UI_WORDS + r"(?:mockups?|prototypes?|versions|concepts)\s+(?:of|for)\s+(?:(?:an?|the|my|our)\s+)?)?"
+NEW_UI = (r"(?:^|[.!?\n])[ \t]*(?:please\s+|(?:can|could|would)\s+you\s+(?:please\s+)?|i(?:\s+want|\s+need|\s+would\s+like|['’]d\s+like)\s+(?:you\s+)?to\s+)?"
+          r"(?:(?:redesign\s+(?:(?:an?|the|my|our|this|every|all)\s+)?|design\s+(?:(?:me|us)\s+)?(?:an?|the|my|our|this|two|three|\d+)\s+)" + _UI_COPIES + _UI_WORDS + r"(?:apps?|sites?|screens?|pages?)"
+          r"|(?:(?:create|draw|sketch)\s+(?:(?:me|us)\s+)?(?:an?|the|my|our|two|three|\d+)|(?:make|build)\s+(?:(?:me|us)\s+)?(?:an?|two|three|\d+))\s+"
+          + _UI_COPIES + _UI_WORDS + r"(?:apps?|sites?|screens?|" + _UI_PAGE + r"))"
+          r"(?:\s+designs?)?(?=\s*(?:$|[,.;:!?(\n])|\s+(?:for|with|where|that|which|to|in|using|from|about|based|please|and\s+an?)\b)"
+          r"|(?:^|[。！？!?\n])[^。！？!?、\n]{0,40}(?:(?:アプリ|画面|サイト|ダッシュボード)(?:の(?:デザイン|モックアップ|プロトタイプ))?を(?:作って|(?:作成|制作|リ?デザイン)して)"
+          r"|(?:ログイン|会員登録|決済|購入|商品|予約|料金|設定|検索|プロフィール|ホーム|トップ)ページ(?:の(?:デザイン|モックアップ|プロトタイプ))?を(?:作って|(?:作成|制作)して)|ページをリ?デザインして)"
+          r"(?:(?:くだ|下)さい|(?:ほ|欲)しい(?:です)?|くれますか|くれませんか|(?:いただけ|もらえ)(?:ますか|ませんか))?\s*(?=$|[。！？!?\n])")
 NEGATIVE = r'없이|제외|금지|하지\s*마|하지\s*않|말고|원치\s*않|불필요|아닌|아니라|말고|ではなく|じゃなく|不要|なし|禁止|しない|除外'
 
 # A transport constraint must not be parsed as a ban on generating artwork.
@@ -139,7 +154,8 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     continuation = bool(context and (continues_design(current) or matches(r'모두|전부|함께|그대로|\b(?:all|both)\b', current)
                                      or (form_plans and re.search(r'(?<!\d)[123](?!\d)', current))))
     game_campaign = matches(r'game|게임|ゲーム', text) and (bool(form_plans) or matches(r'campaign|캠페인|キャンペーン|landing|랜딩', text))
-    ui_scope = combined or game_campaign or bool(form_plans) or matches(r'website|landing|portfolio|frontend|interface|dashboard|\bui\b|웹|랜딩|사이트|화면|앱|application|프론트|대시보드|피그마|figma|フィグマ', intent)
+    names_ui = matches(NEW_UI, current)
+    ui_scope = combined or names_ui or (continuation and matches(NEW_UI, intent)) or game_campaign or bool(form_plans) or matches(r'website|landing|portfolio|frontend|interface|dashboard|\bui\b|웹|랜딩|사이트|화면|앱|application|프론트|대시보드|피그마|figma|フィグマ', intent)
     design_draft = matches(r'시안|목업|프로토타입|\bmockups?\b|\bprototypes?\b|モックアップ|プロトタイプ', current)
     if design_draft and matches(r'버튼|조작|화면|캠페인|페이지|button|screen|page|campaign|画面', current):
         ui_scope = True
@@ -158,7 +174,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
         elif inherited['mode'] != 'inspect-context' and (combined or inherited['basis'] != 'design_then_implementation'):
             direction = dict(inherited, source='provided_context')
     technical_only = technical_only or observational or held or authoring_excluded(prompt)
-    ui_creation = ui_scope and not research and not technical_only and (combined or creation_goal or design_draft or matches(r'redesign|design|polish|refine|리디자인|디자인|개선|다듬|새로|처음부터', current) or any(matches(pattern, current) for pattern in campaign_forms.PATTERNS.values()) or (continuation and (form_plans or matches(r'create|build|design|만들|제작|구현|디자인', intent))))
+    ui_creation = ui_scope and not research and not technical_only and (combined or names_ui or creation_goal or design_draft or matches(r'redesign|design|polish|refine|리디자인|디자인|개선|다듬|새로|처음부터', current) or any(matches(pattern, current) for pattern in campaign_forms.PATTERNS.values()) or (continuation and (form_plans or matches(r'create|build|design|만들|제작|구현|디자인', intent))))
     selected = {'direction', 'verification'}
     exclusions = []
     for lane, term in TERMS.items():
