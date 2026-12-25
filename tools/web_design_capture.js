@@ -135,7 +135,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   function color(css, includeTransparent = false) {
     if (!css || /^(?:none|currentcolor)$/i.test(css)) return null;
     if (css === 'transparent') return includeTransparent ? '#00000000' : null;
-    const numbers = css.match(/-?[\d.]+(?:e[+-]?\d+)?/gi)?.map(Number);
+    // A missing channel counts as 0.
+    const numbers = css.replace(/\bnone\b/g, '0').match(/-?[\d.]+(?:e[+-]?\d+)?/gi)?.map(Number);
     // Computed styles have numbers, but a CSS variable keeps what the author wrote, such as #fff or white.
     const hexDigits = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.exec(css)?.[1];
     if (!hexDigits && !/^(?:color-mix\(|[a-z]+$)/i.test(css) && (!numbers || numbers.length < 3)) return null;

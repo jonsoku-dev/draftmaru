@@ -11,3 +11,7 @@
 <div aria-label="far-shadow" style="background:#eeeeee;filter:drop-shadow(0 2000px 4px red)">Far shadow</div>
 <div aria-label="thick" style="border:150px solid #ff0000">Thick</div>
 <div aria-label="thick-side" style="border-left:150px solid #ff0000">Thick side</div>
+<!-- Chrome gives a gray color "none" as its hue after a mix in oklch. -->
+<div aria-label="mixed-gray" style="background:color-mix(in oklch, white 50%, transparent)">Mixed</div>
+<div aria-label="no-hue" style="background:oklch(1 0 none)">No hue</div>
+<div aria-label="no-green" style="background:rgb(255 none 0)">No green</div>
