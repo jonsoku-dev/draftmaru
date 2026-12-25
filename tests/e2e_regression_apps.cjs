@@ -431,6 +431,8 @@ visit('Idea Notes saves again after the browser storage was cleared', '/index.ht
     await click('#save');
     await wait(`!document.querySelector('#list-screen').hidden && document.querySelector('#ideas').textContent.includes(${JSON.stringify(title)})`);
   };
+  // app.js is deferred: a click before it has run does nothing. It fills the list last.
+  await wait("Boolean(document.querySelector('#ideas')?.children.length)");
   await save('처음');
   await command('Storage.clearDataForOrigin', {origin: await evaluate('location.origin'), storageTypes: 'indexeddb'});
   await save('둘째');
