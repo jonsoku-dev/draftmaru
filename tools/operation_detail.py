@@ -530,7 +530,7 @@ def _extract_redacted_conflicts(root, request, conflict_detail_fn):
     return redacted_rows[:MAX_CONFLICTS], was_truncated
 
 
-def _compute_diff(root, request, task_row, same_scope_ops, by_key_rev, conflicts, conflicts_truncated):
+def _compute_diff(root, request, task_row, same_scope_ops, by_key_rev, conflicts, conflicts_truncated, read_only_operations):
     """Build deterministic two-revision safe design diff or explicit unavailable envelope."""
     after_rev = request['revision']
 
@@ -559,7 +559,7 @@ def _compute_diff(root, request, task_row, same_scope_ops, by_key_rev, conflicts
             'conflicts': [],
         }
 
-    if request['operation'] == 'read' or (task_row and task_row.get('kind') == 'discover'):
+    if request['operation'] in read_only_operations or (task_row and task_row.get('kind') == 'discover'):
         return unavailable(DIFF_REASONS['readOnlyOperation'])
     if task_row is None:
         return unavailable(DIFF_REASONS['legacyOrUnpinnedArtifact'])
@@ -579,7 +579,9 @@ def _compute_diff(root, request, task_row, same_scope_ops, by_key_rev, conflicts
     for candidate in same_scope_ops:
         if candidate['id'] == request['id']:
             break
-        if candidate['key'] == request['key'] and candidate.get('state') == 'ok' and candidate['revision'] != after_rev:
+        # A read changes nothing, except that it can settle a lost change of its own revision.
+        changed = candidate['operation'] not in read_only_operations or candidate.get('recovery_of')
+        if candidate['key'] == request['key'] and candidate.get('state') == 'ok' and candidate['revision'] != after_rev and changed:
             before_rev = candidate['revision']
 
     # If sync plan explicitly pins previous_graph_sha256, check verified same-task revisions for exact match.
@@ -862,7 +864,7 @@ def _enforce_size_cap(dto):
     return dto
 
 
-def build_operation_detail(root, payload, *, control_schema, journal_history_fn, conflict_detail_fn):
+def build_operation_detail(root, payload, *, control_schema, journal_history_fn, conflict_detail_fn, read_only_operations):
     """Validate exact scope/runtime/revision binding and return a bounded read-only DTO."""
     _validate_envelope(payload)
     try:
@@ -916,7 +918,7 @@ def build_operation_detail(root, payload, *, control_schema, journal_history_fn,
         task_kind = raw_kind if raw_kind in ALLOWED_TASK_KINDS else None
 
         conflicts, conflicts_truncated = _extract_redacted_conflicts(locked_root, request, conflict_detail_fn)
-        diff = _compute_diff(locked_root, request, task_row, same_scope_ops, by_key_rev, conflicts, conflicts_truncated)
+        diff = _compute_diff(locked_root, request, task_row, same_scope_ops, by_key_rev, conflicts, conflicts_truncated, read_only_operations)
         relations, relations_truncated = _build_relations(
             locked_root, request, task_row, task_binding, active_by_key, by_key_rev,
             binding_for, same_scope_ops, journal_history_fn,

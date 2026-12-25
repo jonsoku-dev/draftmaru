@@ -55,7 +55,8 @@ class OperationDetailTests(unittest.TestCase):
 
     def detail(self, payload):
         value = detail_mod.build_operation_detail(self.root, payload, control_schema=control.SCHEMA,
-            journal_history_fn=control.journal_history, conflict_detail_fn=control.conflict_detail)
+            journal_history_fn=control.journal_history, conflict_detail_fn=control.conflict_detail,
+            read_only_operations=control.READ_ONLY_OPERATIONS)
         return value, workspace.encode(value)
 
     def assert_rejected(self, error, reason, payload):
@@ -937,6 +938,24 @@ class OperationDetailTests(unittest.TestCase):
         path = self.directory / name
         path.write_text(json.dumps(value), encoding='utf-8')
         return ['--plan', str(path)]
+
+    def test_a_revision_that_was_only_read_is_not_the_state_before(self):
+        scope = {'schema': 'draftmaru-native-edit-plan-v1', 'file_key': 'fixturefile', 'page_id': '12:1'}
+        runs, revision = [], None
+        for after, operation in ((12, 'apply'), (16, 'read'), (20, 'apply')):
+            plan = self.plan_file(f'{after}.json', {**scope, 'variableedit': {'variable_id': 'VariableID:9:9', 'mode_id': '9:0', 'before': 8, 'after': after}})
+            revision = self.prepare_task('gap', 'gap', 'native-edit', plan, **({'replace_expected': revision} if revision else {}))['revision']
+            runs.append((self.execute_run('gap', operation, 'fixturefile', '12:1', revision,
+                {'schema': 'draftmaru-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'nodes': []}), revision))
+
+        def before():
+            diff = self.detail(self.detail_payload(runs[2][0], 'gap', revision))[0]['diff']
+            return diff['beforeRevision'], [row['before'] for row in diff['fields']]
+        self.assertEqual(before(), (runs[0][1], [12]))
+        # A read that settled a lost apply of its own revision stands for that apply.
+        path = self.root / '.control/requests' / (runs[1][0] + '.json')
+        path.write_text(json.dumps({**json.loads(path.read_text()), 'recovery_of': ['a' * 32]}))
+        self.assertEqual(before(), (runs[1][1], [16]))
 
     def test_every_edit_kind_shows_what_changed_since_the_previous_run(self):
         scope = {'schema': 'draftmaru-native-edit-plan-v1', 'file_key': 'fixturefile', 'page_id': '12:1'}

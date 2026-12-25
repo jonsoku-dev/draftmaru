@@ -112,7 +112,7 @@ def history_detail(workspace, file_key, page_id, operation_id, task_key, revisio
             'file_key': file_key, 'page_id': page_id, 'runtime': runtime,
             'operation_id': operation_id, 'task_key': task_key, 'revision': revision},
             control_schema=figma_control.SCHEMA, journal_history_fn=figma_control.journal_history,
-            conflict_detail_fn=figma_control.conflict_detail)
+            conflict_detail_fn=figma_control.conflict_detail, read_only_operations=figma_control.READ_ONLY_OPERATIONS)
     except (operation_detail.OperationNotFoundError, operation_detail.OperationRejectedError) as error:
         raise ValueError('Operation detail rejected: ' + error.reason) from error
 
