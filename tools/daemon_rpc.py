@@ -96,11 +96,11 @@ def rpc_call(
         raise ValueError('RPC params must be a JSON object')
 
     max_frame = runtime_limits.LIMITS['daemon']['maxRpcFrameBytes']
-    if timeout is None and method == 'plan.dispatch' and params:
+    if timeout is None and method in {'plan.dispatch', 'overlay.dispatch', 'control.enqueue_and_wait'} and params:
         import dynamic_plan
         envelope = params.get('envelope') or params.get('plan') or params
         # A plan that is named by its ID can be a design batch, so it gets the longest default.
-        kind = envelope.get('kind', 'design-ops') if isinstance(envelope, dict) else None
+        kind = envelope.get('kind', 'design-ops') if method == 'plan.dispatch' and isinstance(envelope, dict) else None
         wait = params.get('timeout') or dynamic_plan.default_timeout_seconds(kind)
         timeout = float(wait) + local_endpoint.timeout_seconds('longPollSlack')
     effective_timeout = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)

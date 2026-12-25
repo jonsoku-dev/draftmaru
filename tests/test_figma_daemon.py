@@ -857,6 +857,14 @@ class RpcClientTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink daemon socket directory'):
             daemon_rpc.ensure_socket_parent(link / 'new/d.sock')
 
+    def test_a_waiting_call_outlasts_the_wait_that_it_asked_for(self):
+        path = self.serve(*[self.frame(ok=True, result={'state': 'expired'})] * 4)
+        for method in ('overlay.dispatch', 'control.enqueue_and_wait'):
+            for params, wait in (({'timeout': 30}, 30), ({'key': 'task-a'}, local_endpoint.timeout_seconds('serverRead'))):
+                with self.subTest(method, params=params), mock.patch.object(socket.socket, 'settimeout', autospec=True) as settimeout:
+                    daemon_rpc.rpc_call(path, method, params)
+                    self.assertEqual(settimeout.call_args.args[-1], wait + local_endpoint.timeout_seconds('longPollSlack'))
+
     def test_a_dispatched_design_batch_waits_for_its_own_deadline(self):
         path = self.serve(self.frame(ok=True, result={'status': 'ok'}), self.frame(ok=True, result={'status': 'rolled-back'}))
         with mock.patch.object(socket.socket, 'settimeout', autospec=True) as settimeout:
