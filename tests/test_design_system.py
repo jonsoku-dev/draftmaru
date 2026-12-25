@@ -82,6 +82,14 @@ class DesignSystemTests(unittest.TestCase):
         svg = module.render_svg(design, design['screens'][1], True)
         self.assertIn(f'x="{24 + padding_value:g}"', svg)
 
+    def test_the_space_between_wrapped_rows_is_a_row_gap_in_css(self):
+        self.data['tokens']['space'].update({'rows': {'$type': 'dimension', '$value': '6px'}, 'own': {'$type': 'dimension', '$value': '9px'}})
+        styles = self.data['components']['button']['variants']['primary'] = {'counter-gap': 'space.rows', 'gap': 'space.card'}
+        written = lambda: next(line for line in module.components_css(module.compile_design(self.data)).splitlines() if line.startswith('.button--primary '))
+        self.assertEqual(written(), '.button--primary { gap: var(--space-card); row-gap: var(--space-rows); }')
+        styles['row-gap'] = 'space.own'
+        self.assertEqual(written(), '.button--primary { gap: var(--space-card); row-gap: var(--space-own); }')
+
     def test_svg_defaults_to_single_inter_family_without_changing_tokens(self):
         design = module.compile_design(self.data)
         for styled in (False, True):

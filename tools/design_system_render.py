@@ -104,6 +104,8 @@ def components_css(design):
         if component.get("effects"):
             extra_decls.extend(_facade()._effects_css_declarations(component["effects"]))
         for variant, styles in component["variants"].items():
+            if "counter-gap" in styles:  # CSS has no counter-gap: the space between wrapped rows is row-gap.
+                styles = {"row-gap": styles["counter-gap"], **{prop: token for prop, token in styles.items() if prop != "counter-gap"}}
             ordered = sorted(styles)
             padding_fields = {"padding", "padding-inline", "padding-block"}
             if "padding" in styles and any(prop in styles for prop in padding_fields - {"padding"}):
