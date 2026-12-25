@@ -109,6 +109,15 @@ for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '�
   });
 }
 
+visit('The home page shows every product after a search', '/morrow/search', async ({evaluate, wait, click, type, text}) => {
+  await type('#list-filter', '오크');
+  await wait("!document.querySelector('#data-table').textContent.includes('리넨 냅킨')");
+  await click('a[href="/morrow/"]');
+  await wait("location.pathname === '/morrow/'");
+  assert.match(await text('#prose'), /상품 12개/);
+  assert.equal(await evaluate("document.querySelectorAll('.card').length"), 4);
+});
+
 visit('Korean typing in the list filter stays whole and filters the list', '/morrow/search', async ({command, evaluate, wait, text, value}) => {
   await wait("Boolean(document.querySelector('#list-filter'))");
   await evaluate("document.querySelector('#list-filter').focus()");

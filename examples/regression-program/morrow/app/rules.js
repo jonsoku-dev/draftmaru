@@ -170,7 +170,7 @@
     if (route.id === 'SCR-MORROW-14') {
       return shell(state, route, { fields: [{ id: 'return-reason', label: '반품 사유', value: state.form.reason }, { id: 'return-note', label: '설명', value: state.form.note, multiline: true }] });
     }
-    const page = router.pageItems(products, state.list, function (item) { return item.name; });
+    const page = router.pageItems(products, Object.assign({}, state.list, { filter: '' }), function (item) { return item.name; });
     return shell(state, route, { prose: '이번 주 식탁에 올릴 상품 ' + page.total + '개', cards: page.rows.slice(0, 4).map(function (item) { return { id: item.id, title: item.name, meta: item.material }; }) });
   }
 
