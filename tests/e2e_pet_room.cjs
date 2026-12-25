@@ -21,9 +21,11 @@ const CLOCK=`<script>{
   window.passTime=ms=>{now+=ms;return false}
 }</script>`
 
-function makeHostHtml(width,height){
+function makeHostHtml(width,height,failing){
   return `<!doctype html><body><script>
     window.localeEvents = [];
+    window.petOperations = [];
+    window.failing = ${JSON.stringify(failing)};
     window.relayState = {
       status:'live',
       file:{key:'test',name:'Sheet'},
@@ -55,20 +57,22 @@ function makeHostHtml(width,height){
         post({type:'workspace-relay-viewer-state',...window.relayState});
       }
       if(m.type==='workspace-pet'){
-        if(m.operation==='preferences')window.preferences=m.value;
-        post({type:'workspace-pet-response',operation:m.operation,ok:true,prefs:window.preferences});
+        const ok=!window.failing.includes(m.operation);
+        if(ok&&m.operation==='preferences')window.preferences=m.value;
+        post({type:'workspace-pet-response',operation:m.operation,ok,...(ok?{prefs:window.preferences}:{})});
+        window.petOperations.push(m.operation);
       }
     })
     </script><iframe width="${width}" height="${height}" src="/relay"></iframe></body>`
 }
 
-async function withRoom(t,width,height,fn){
+async function withRoom(t,width,height,fn,failing=[]){
   const {chromiumBinary,withChromiumPage,until}=await import('../tools/chromium_pipe.mjs')
   let browser
   try{browser=chromiumBinary()}catch{return t.skip('Chromium unavailable')}
   const relayHtml=loadRelayHtml().replace('<head>',()=>'<head>'+CLOCK)
   assert.ok(relayHtml.includes(CLOCK))
-  const app=makeHostHtml(width,height)
+  const app=makeHostHtml(width,height,failing)
   const server=createServer((req,res)=>{
     res.setHeader('Content-Type','text/html;charset=utf-8')
     res.end(req.url==='/relay'?relayHtml:app)
@@ -83,7 +87,7 @@ async function withRoom(t,width,height,fn){
       const probe=code=>evaluate('frames[0].eval('+JSON.stringify(code)+')')
       const wait=code=>until(()=>probe('('+code+')||passTime(100)'),Date.now()+9000,code)
       const click=selector=>probe('document.querySelector('+JSON.stringify(selector)+').click();true')
-      await until(()=>evaluate('window.preferences?.active'),Date.now()+9000,'host handshake')
+      await until(()=>evaluate('window.preferences?.active||window.failing.length&&window.petOperations.length'),Date.now()+9000,'host handshake')
       await fn({evaluate,probe,wait,click,until})
     })
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
@@ -250,6 +254,16 @@ test('the trophy shelf counts a change only when it was applied',async t=>{
       await wait('!document.querySelector("dialog.pet-modal")')
     }
   })
+})
+
+test('after a failed read of the saved settings, a click changes only this session',async t=>{
+  await withRoom(t,400,300,async({evaluate,wait,click})=>{
+    await wait('document.querySelector(".pet-unsaved")!=null&&document.querySelector(".pet-hud-chip")!=null')
+    await click('.pet-hud-toggle')
+    await wait('!document.querySelector(".pet-hud-chip")')
+    await evaluate('new Promise(r=>setTimeout(r,100))')
+    assert.deepEqual(await evaluate('window.petOperations'),['read'])
+  },['read'])
 })
 
 test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{

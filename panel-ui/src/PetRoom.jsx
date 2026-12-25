@@ -52,7 +52,7 @@ function useShelf(catalog, channel) {
       ]);
       if (!alive) return;
       const prefs=preferences(catalog,msg.prefs,extra,background);
-      setShelf({prefs,extra,background,skin});
+      setShelf({prefs,extra,background,skin,loaded:msg.ok});
       if (msg.ok && !msg.prefs) petRequest('preferences',prefs);
     }
     window.addEventListener('message', receive);
@@ -61,11 +61,13 @@ function useShelf(catalog, channel) {
   },[canSelectLocale,acceptsPet,petRequest,catalog]);
   function update(change, patches={}) {
     const prefs={...shelf.prefs,...change};
+    // After a failed read, these are defaults. Saving them would replace what the user has.
+    const save=shelf.loaded?petRequest:()=>{};
     for (const [key,value] of Object.entries(patches)) {
       const op=key==='extra'?(value?'import':'remove'):value?key:'clear-'+key;
-      petRequest(op,value);
+      save(op,value);
     }
-    petRequest('preferences',prefs);
+    save('preferences',prefs);
     setShelf({...shelf,...patches,prefs});
   }
   return {shelf,unsaved,update};
