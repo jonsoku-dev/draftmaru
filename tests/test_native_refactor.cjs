@@ -510,3 +510,20 @@ test('native_refactor leaves no new layer on the page when a component step fail
     targets: [1, 2].map(at => ({ name: `Card ${at}`, property_values: { Title: `Title ${at}` } })) }] };
   assert.deepEqual(await brokenApplies([['List', 0, 0, 900, 400, [0, 1, 2].map(card)]], plan), []);
 });
+
+test('native_refactor gives every layer of a grid its own cell, also when some became instances', async () => {
+  const cards = [0, 1, 2, 3, 4, 5].map(at => [`Card ${at}`, 16 + (at % 2) * 92, 16 + Math.floor(at / 2) * 60, 80, 40, [[`Box ${at}`, 4, 4, 20, 20]]]);
+  const layers = [['Grid', 0, 0, 204, 192, [['Hidden', 5, 5, 10, 10], ...cards]]];
+  const layout = { frame: 'Grid', direction: 'GRID', grid_columns: 2, grid_rows: 3, padding: [16, 16, 16, 16], column_gap: 12, row_gap: 20, children: cards.map(([name]) => name) };
+  const plan = { extractions: [{ template: 'Card 0', targets: [1, 2, 3, 4, 5].map(at => ({ name: `Card ${at}` })) }], layouts: [layout] };
+  for (const { grid_rows, ...rest } of [layout, { ...layout, grid_rows: undefined }]) {
+    const h = await strictPage(layers);
+    h.nodes.Hidden.visible = false;
+    const places = () => h.nodes.Grid.children.filter(child => child.visible).map(child => [child.x, child.y]);
+    const before = places();
+    await h.run({ ...plan, layouts: [{ ...rest, ...(grid_rows ? { grid_rows } : {}) }] });
+    assert.deepEqual([places(), h.nodes.Grid.gridRowCount, h.nodes.Grid.gridColumnCount], [before, 3, 2]);
+  }
+  // Here the seventh layer is visible, as if someone added it after the plan.
+  assert.deepEqual(await brokenApplies(layers, { layouts: [layout] }), []);
+});

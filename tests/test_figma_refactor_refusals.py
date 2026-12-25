@@ -81,11 +81,14 @@ class RefactorTests(unittest.TestCase):
         self.plan = refactor.plan(self.source, 'file123', '0:1')
         self.body = self.plan['refactor']
         conversion, = self.body['auto_layout_conversions']
-        conversion.update(grid_rows=2, min_width=320, primary_axis_align='MIN')
+        conversion.update(min_width=320, primary_axis_align='MIN')
 
     def test_free_frames_become_the_layout_they_already_look_like(self):
         for name, rects, expected in (
-                ('grid', ((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40)), {'direction': 'GRID', 'grid_columns': 2, 'column_gap': 10, 'row_gap': 20, 'padding': [10, 300, 190, 10], 'ordered_children': ['1:1', '1:2', '1:3', '1:4']}),
+                ('grid', ((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40)), {'direction': 'GRID', 'grid_columns': 2, 'grid_rows': 2, 'column_gap': 10, 'row_gap': 20, 'padding': [10, 300, 190, 10], 'ordered_children': ['1:1', '1:2', '1:3', '1:4']}),
+                ('names in equal columns', ((10, 10, 40, 40), (110, 10, 70, 40), (10, 70, 55, 40), (110, 70, 60, 40)), {'direction': 'GRID', 'column_gap': 30, 'row_gap': 20}),
+                ('a narrow and a wide column', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 40, 40), (72, 76, 200, 40)), {'direction': 'HORIZONTAL', 'wrap': True, 'gap': 16}),
+                ('columns that only values share', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 25, 40), (72, 76, 200, 40)), None),
                 ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2']}),
                 ('centred row', ((24, 12, 40, 40), (80, 16, 100, 32)), {'direction': 'HORIZONTAL', 'gap': 16, 'counter_axis_align': 'CENTER'}),
                 ('labels on one bottom line', ((24, 12, 40, 20), (80, 18, 100, 14)), {'direction': 'HORIZONTAL', 'counter_axis_align': 'MAX'}),

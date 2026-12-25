@@ -453,6 +453,8 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       });
       undo.push(() => { frame.layoutMode = 'NONE'; });
       for (const [f, value] of scalars) undo.push(() => put(frame, f, value));
+      const ordered = conv.ordered_children.map(cid => instanceOf.get(cid) || (frame.children || []).find(c => c.id === cid)).filter(Boolean);
+      for (const child of ordered) frame.appendChild(child);
       const pad = conv.padding || [0, 0, 0, 0];
       frame.paddingTop = pad[0] || 0;
       frame.paddingRight = pad[1] || 0;
@@ -462,8 +464,21 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       // Auto Layout starts to hug the layers. The frame keeps its size, and only a fixed width can wrap.
       if (typeof frame.resize === 'function') frame.resize(width, height);
       if (conv.direction === 'GRID') {
-        if ('gridColumnCount' in frame) frame.gridColumnCount = conv.grid_columns || 2;
-        if ('gridRowCount' in frame && Number.isInteger(conv.grid_rows) && conv.grid_rows >= 1) frame.gridRowCount = conv.grid_rows;
+        // A layer that someone added after the plan goes to the end.
+        const planned = new Set(ordered.map(child => child.id));
+        const layers = [...ordered, ...(frame.children || []).filter(c => c.visible !== false && !planned.has(c.id))];
+        const columns = conv.grid_columns || 2, rows = Math.max(conv.grid_rows || 0, Math.ceil(layers.length / columns)), above = frame.gridRowCount || 0;
+        // A hidden layer, such as a card that an instance replaced, must not hold a cell.
+        for (const child of (frame.children || []).filter(c => c.visible === false)) {
+          undo.push(() => { child.layoutPositioning = 'AUTO'; });
+          child.layoutPositioning = 'ABSOLUTE';
+        }
+        // A new grid is smaller than the layers need. They first go to new rows below, because Figma refuses a cell that is taken.
+        frame.gridRowCount = above + rows;
+        frame.gridColumnCount = Math.max(columns, frame.gridColumnCount || 0);
+        for (const first of [above, 0]) layers.forEach((child, at) => child.setGridChildPosition?.(first + Math.floor(at / columns), at % columns));
+        frame.gridRowCount = rows;
+        frame.gridColumnCount = columns;
         if ('gridColumnGap' in frame) frame.gridColumnGap = conv.column_gap ?? conv.gap ?? 0;
         if ('gridRowGap' in frame) frame.gridRowGap = conv.row_gap ?? conv.gap ?? 0;
         for (const [planKey, propKey] of [['grid_column_sizes', 'gridColumnSizes'], ['grid_row_sizes', 'gridRowSizes']]) {
@@ -497,10 +512,6 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       if ('layoutSizingVertical' in frame) frame.layoutSizingVertical = conv.sizing_vertical || layoutSizingVertical;
       for (const [planKey, figmaKey] of [['min_width', 'minWidth'], ['max_width', 'maxWidth'], ['min_height', 'minHeight'], ['max_height', 'maxHeight']]) {
         if (Number.isFinite(conv[planKey]) && figmaKey in frame) frame[figmaKey] = conv[planKey];
-      }
-      for (const cid of conv.ordered_children) {
-        const child = instanceOf.get(cid) || (frame.children || []).find(c => c.id === cid);
-        if (child) frame.appendChild(child);
       }
     }
 

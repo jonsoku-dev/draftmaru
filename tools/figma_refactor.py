@@ -158,31 +158,29 @@ def _infer_auto_layout(frame, children):
     pad_bottom = max(0, round((fbox[1] + fbox[3]) - y1))
 
     if len(rows) >= 2 and all(len(r) >= 2 for r in rows) and len({len(r) for r in rows}) == 1:
-        cols = len(rows[0])
-        ordered = []
-        col_gaps = []
-        row_gaps = []
-        for row in rows:
-            srow = sorted(row, key=lambda it: it[1][0])
-            ordered.extend(cid for cid, _ in srow)
-            for k in range(1, len(srow)):
-                col_gaps.append(max(0, round(srow[k][1][0] - (srow[k - 1][1][0] + srow[k - 1][1][2]))))
-        for r_idx in range(1, len(rows)):
-            prev_bottom = max(b[1] + b[3] for _, b in rows[r_idx - 1])
-            cur_top = min(b[1] for _, b in rows[r_idx])
-            row_gaps.append(max(0, round(cur_top - prev_bottom)))
-        return {
-            'frame_id': frame['id'],
-            'frame_name': str(frame.get('name') or 'Frame')[:80],
-            'before_layout_mode': 'NONE',
-            'direction': 'GRID',
-            'grid_columns': cols,
-            'padding': [pad_top, pad_right, pad_bottom, pad_left],
-            'gap': col_gaps[0] if col_gaps else 0,
-            'column_gap': round(sum(col_gaps) / len(col_gaps)) if col_gaps else 0,
-            'row_gap': round(sum(row_gaps) / len(row_gaps)) if row_gaps else 0,
-            'ordered_children': ordered,
-        }
+        grid = [sorted(row, key=lambda it: it[1][0]) for row in rows]
+        gaps, steady = [], True
+        for axis, lines, before, after, extent in ((0, list(zip(*grid)), pad_left, pad_right, x1 - x0), (1, grid, pad_top, pad_bottom, y1 - y0)):
+            # Figma makes all tracks of a new grid equal, so the gap is what an equal step leaves.
+            starts = [[box[axis] for _, box in line] for line in lines]
+            gap = max(0, round(len(lines) * (starts[-1][0] - starts[0][0]) / (len(lines) - 1) - extent))
+            step = (fbox[axis + 2] - before - after + gap) / len(lines)
+            steady = steady and all(abs(fbox[axis] + before + at * step - start) <= _MOVE_TOLERANCE for at, line in enumerate(starts) for start in line)
+            gaps.append(gap)
+        if steady:
+            return {
+                'frame_id': frame['id'],
+                'frame_name': str(frame.get('name') or 'Frame')[:80],
+                'before_layout_mode': 'NONE',
+                'direction': 'GRID',
+                'grid_columns': len(grid[0]),
+                'grid_rows': len(grid),
+                'padding': [pad_top, pad_right, pad_bottom, pad_left],
+                'gap': gaps[0],
+                'column_gap': gaps[0],
+                'row_gap': gaps[1],
+                'ordered_children': [cid for row in grid for cid, _ in row],
+            }
 
     if len(rows) == 1:
         srow = sorted(rows[0], key=lambda it: it[1][0])
