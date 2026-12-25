@@ -8473,7 +8473,7 @@
     },
     {
       "path": "figma-bridge/native_refactor.js",
-      "sha256": "6b695ff68b717a4a96a5b52bb4d35d4f2b5cc02159b594c3182e85b023a6c3e5"
+      "sha256": "8fe7d6f27d4e54cc2ff795b04c823120402314a1173a88795eb087850e17bf89"
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
