@@ -628,6 +628,8 @@ class Interface(unittest.TestCase):
         document = lint.fix_ops(both)
         self.assertEqual(document, {'ops': [{'op': 'set', 'target': '1:1', 'props': {'cornerRadius': 8}}]})
         design_ops_compile.compile_document(document)
+        both['findings'][0]['fix']['props'] = {'topLeftRadius': 8, 'topRightRadius': 8}
+        self.assertEqual(lint.fix_ops(both)['ops'][0]['props'], {'topLeftRadius': 8, 'topRightRadius': 8}, 'a token for all four corners would undo the two')
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / 'fix.json'
             self.assertIn('nothing to fix', lint.write_fixes({'findings': []}, target))

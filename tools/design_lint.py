@@ -1116,7 +1116,8 @@ def fix_ops(result):
     for op in merged.values():
         props = op['props']
         if 'bind' in props:
-            props['bind'] = {key: value for key, value in props['bind'].items() if key not in props}
+            # A token for all four corners would undo a correction of one of them.
+            props['bind'] = {key: value for key, value in props['bind'].items() if key not in props and not (key == 'cornerRadius' and props.keys() & set(CORNERS))}
             if not props['bind']:
                 del props['bind']
     return {'ops': [op for op in ops if op.get('props', True)]}
