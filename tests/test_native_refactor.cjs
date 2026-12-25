@@ -503,3 +503,10 @@ test('native_refactor puts a frame back as it was when a layout step fails, and 
   h.fake.failFrom = h.fake.calls.writes + 8;
   await assert.rejects(() => h.run(plan), error => /injected failure/.test(error.message) && error.rollback_conflicts.length > 0 && /injected failure/.test(error.rollback_conflicts[0]));
 });
+
+test('native_refactor leaves no new layer on the page when a component step fails', async () => {
+  const card = at => [`Card ${at}`, at * 220, 20, 200, 120, [[`Box ${at}`, 12, 12, 40, 40], [`Title ${at}`, 12, 60, 0, 0, `Title ${at}`]]];
+  const plan = { extractions: [{ template: 'Card 0', component_properties: [{ name: 'Title', type: 'TEXT', child_index: 1, default_value: 'Title 0' }],
+    targets: [1, 2].map(at => ({ name: `Card ${at}`, property_values: { Title: `Title ${at}` } })) }] };
+  assert.deepEqual(await brokenApplies([['List', 0, 0, 900, 400, [0, 1, 2].map(card)]], plan), []);
+});

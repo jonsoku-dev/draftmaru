@@ -159,6 +159,8 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   }
 
   const undo = [];
+  // Figma puts each new layer on the page at once, so its way back is there before the next step can fail.
+  const removeOnFailure = node => { undo.push(() => { if (!node.removed) node.remove(); }); return node; };
   try {
     // Stage 1: Scoped Variable collection + literal bindings (only when promotions exist)
     if (ref.variable_promotions.length) {
@@ -289,18 +291,17 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     // Stage 3: Extract repeated structures -> Section / ComponentSet / Component + Instances + ComponentProperties
     let compFrame = page.findOne(n => (n.type === 'SECTION' || n.type === 'FRAME') && n.name === 'Refactored Components');
     if (!compFrame && resolvedExtractions.length) {
-      compFrame = typeof figma.createSection === 'function' ? figma.createSection() : figma.createFrame();
+      compFrame = removeOnFailure(typeof figma.createSection === 'function' ? figma.createSection() : figma.createFrame());
       page.appendChild(compFrame);
       compFrame.name = 'Refactored Components';
       compFrame.x = -560;
       compFrame.y = 0;
       try { compFrame.fills = []; } catch (_) {}
-      undo.push(() => { try { compFrame.remove(); } catch (_) {} });
     }
     const createdInstances = [];
     const instanceOf = new Map();
     for (const { ext, template, targets, layers } of resolvedExtractions) {
-      const mainComp = figma.createComponent();
+      const mainComp = removeOnFailure(figma.createComponent());
       compFrame.appendChild(mainComp);
       mainComp.name = ext.component_name || 'RefactoredComponent';
       if (typeof mainComp.resize === 'function') mainComp.resize(ext.width, ext.height);
@@ -348,18 +349,15 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
       // An earlier extraction can have put an instance in the place of a layer of this card.
       const mainKids = layers.map(layer => {
-        const copy = (instanceOf.get(layer.id) || layer).clone();
+        const copy = removeOnFailure((instanceOf.get(layer.id) || layer).clone());
         mainComp.appendChild(copy);
         return copy;
       });
       let compSet = null;
       if (typeof figma.combineAsVariants === 'function') {
         mainComp.name = 'Variant=default';
-        compSet = figma.combineAsVariants([mainComp], compFrame);
+        compSet = removeOnFailure(figma.combineAsVariants([mainComp], compFrame));
         compSet.name = ext.component_name;
-        undo.push(() => { try { compSet.remove(); } catch (_) {} });
-      } else {
-        undo.push(() => { try { mainComp.remove(); } catch (_) {} });
       }
       const propKeyByName = new Map();
       const propOwner = compSet || mainComp;
@@ -388,7 +386,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         const parent = node.parent;
         if (!parent || !Array.isArray(parent.children)) continue;
         const insertIndex = parent.children.findIndex(child => child.id === node.id);
-        const inst = mainComp.createInstance();
+        const inst = removeOnFailure(mainComp.createInstance());
         inst.x = node.x;
         inst.y = node.y;
         if (typeof inst.setPluginData === 'function') {
@@ -427,10 +425,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         savedNode.visible = false;
         undo.push(() => {
           savedNode.visible = true;
-          try {
-            if (typeof parent.insertChild === 'function') parent.insertChild(savedIndex, savedNode);
-          } catch (_) {}
-          try { inst.remove(); } catch (_) {}
+          if (typeof parent.insertChild === 'function') parent.insertChild(savedIndex, savedNode);
         });
         instanceOf.set(tgt.node_id, inst);
         createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null });
