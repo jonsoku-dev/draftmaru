@@ -18,8 +18,8 @@ const FINDINGS = {
 const FIXES = {
   type: 'object', required: ['results'],
   properties: { results: { type: 'array', items: {
-    type: 'object', required: ['title', 'file', 'outcome', 'reason'],
-    properties: { title: { type: 'string' }, file: { type: 'string' }, outcome: { enum: ['fixed', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
+    type: 'object', required: ['title', 'file', 'severity', 'outcome', 'reason'],
+    properties: { title: { type: 'string' }, file: { type: 'string' }, severity: { enum: ['major', 'minor'] }, outcome: { enum: ['fixed', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
   } } },
 }
 const REVIEW = {
@@ -38,7 +38,7 @@ Find defects in the area "${name}". The plan ${args.plan} lists its files under 
 Look first for ${args.focus}. Then look for the other two kinds in "What counts".
 Read the files with read_before false completely, because nobody has read them in this loop. Start with those that users depend on most. List in "read" only the files that you read from the first line to the last. Read their tests and callers as far as you need them.
 Report a finding only after you ran something that shows it. An empty list is a good result: do not fill it.
-areas["${name}"].known lists earlier findings. Report one again only when its outcome is "dropped", or when you have new proof against its reason.`, { label: `find:${name}`, phase: 'Find', schema: FINDINGS })
+areas["${name}"].known lists earlier findings. Report one again only when its outcome is "dropped", with the same title, or when you have new proof against its reason.`, { label: `find:${name}`, phase: 'Find', schema: FINDINGS })
 
 const fix = (found, name) => !found?.findings.length ? { found, results: [] } : agent(`${COMMON}
 
@@ -49,7 +49,7 @@ Another agent reported the findings below for the area "${name}". Do not trust t
 3. Otherwise write the smallest test that fails because of the defect, in the test file that covers this code. See it fail. A simplification needs no new test, but the tests that cover the code must exist and pass.
 4. Fix the cause with the least code, at every place that has the same defect. Run the tests of each file that you changed and of its callers.
 5. Make one commit for each finding. Add files by name. Do not commit generated files, versions, CHANGELOG.md or tools/coverage-baseline.json. The round does that once for all areas.
-Before you finish, git status must be clean.
+Set the severity as "What counts" defines it, not as the other agent did. Keep the title of each finding. Before you finish, git status must be clean.
 
 Findings:
 ${JSON.stringify(found.findings)}`, { label: `fix:${name}`, phase: 'Fix', schema: FIXES, isolation: 'worktree' }).then(done => ({ found, results: done?.results ?? null }))

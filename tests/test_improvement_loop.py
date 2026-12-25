@@ -1,4 +1,4 @@
-"""The loop ends only when every file was read after its last change and the last rounds were quiet."""
+"""The improvement loop always ends, and it calls itself done only when every file was read and nothing major was left."""
 import json
 import os
 from pathlib import Path
@@ -15,35 +15,75 @@ import improvement_loop as loop
 FILES = {'web-import': ['tools/web_a.py', 'tools/web_b.py'], 'quality': ['tools/design_lint.py']}
 
 
-def finding(outcome):
-    return {'title': 't', 'file': 'tools/web_a.py', 'outcome': outcome, 'reason': 'r'}
+def finding(outcome, severity='major', title='t'):
+    return {'title': title, 'file': 'tools/web_a.py', 'severity': severity, 'outcome': outcome, 'reason': 'r'}
 
 
-def number(outcome=None, read=None, changed=(), areas=FILES):
-    return {'commit': 'c', 'changed': list(changed), 'areas': {
-        area: {'read': FILES[area] if read is None else read, 'findings': [finding(outcome)] if outcome and area == 'web-import' else []} for area in areas}}
+def number(*found, read=None, failed=()):
+    return {'commit': 'HEAD', 'failed': list(failed), 'areas': {
+        area: {'read': paths if read is None else read, 'findings': list(found) if area == 'web-import' else []}
+        for area, paths in FILES.items() if area not in failed}}
+
+
+def state(*rounds, attempt=1):
+    return {'attempt': attempt, 'earlier': [], 'rounds': list(rounds)}
 
 
 class DecisionTests(unittest.TestCase):
-    def decide(self, *rounds):
-        return loop.decide({'earlier': [], 'rounds': list(rounds)}, FILES)[0]
+    def decide(self, *rounds, attempt=1):
+        return loop.decide(state(*rounds, attempt=attempt), FILES)[0]
 
-    def test_two_quiet_rounds_end_the_loop_and_a_fix_or_a_failed_fix_starts_the_count_again(self):
+    def test_two_rounds_without_a_major_finding_end_the_loop(self):
         self.assertEqual(self.decide(number()), 'continue')
-        self.assertEqual(self.decide(number(), number('rejected')), 'done')
+        self.assertEqual(self.decide(number(), number(finding('fixed', 'minor'), finding('rejected'), finding('deferred'))), 'done')
         for outcome in ('fixed', 'dropped'):
-            self.assertEqual(self.decide(number(), number(outcome), number()), 'continue')
-            self.assertEqual(self.decide(number(), number(outcome), number(), number()), 'done')
+            self.assertEqual(self.decide(number(), number(finding(outcome)), number()), 'continue')
+            self.assertEqual(self.decide(number(), number(finding(outcome)), number(), number()), 'done')
 
-    def test_a_file_that_nobody_read_or_that_another_area_changed_keeps_its_area_open(self):
-        self.assertEqual(self.decide(number(read=[]), number(read=[])), 'continue')
-        state = {'earlier': [], 'rounds': [number(), number(changed=['tools/design_lint.py'], areas=['web-import']), number(areas=['web-import'])]}
-        self.assertEqual(loop.open_areas(state, FILES), {'quality': ['tools/design_lint.py']})
+    def test_an_area_stays_open_until_each_file_was_read_and_a_failed_area_is_not_quiet(self):
+        self.assertEqual(loop.open_areas(state(number(read=['tools/web_a.py']), number(read=['tools/design_lint.py'])), FILES), {'web-import': ['tools/web_b.py']})
+        self.assertEqual(loop.open_areas(state(number(), number(failed=['quality'])), FILES), {'quality': []})
 
-    def test_the_loop_pauses_when_fixes_break_as_much_as_they_repair_or_when_it_does_not_end(self):
-        self.assertEqual(self.decide(number('dropped'), number('dropped')), 'pause')
-        self.assertEqual(self.decide(number('dropped'), number('fixed')), 'continue')
-        self.assertEqual(self.decide(*[number('fixed')] * loop.MAX_ROUNDS), 'pause')
+    def test_every_loop_ends_at_a_limit_with_a_redesign_before_the_last_attempt(self):
+        busy = [number(finding('fixed'))] * loop.MAX_ROUNDS
+        self.assertEqual(self.decide(*busy[1:]), 'continue')
+        self.assertEqual(self.decide(*busy), 'redesign')
+        self.assertEqual(self.decide(*busy, attempt=loop.MAX_ATTEMPTS), 'stopped')
+        self.assertEqual(self.decide(*[number(finding('dropped'))] * 2), 'redesign')
+        self.assertEqual(self.decide(number(finding('dropped')), number(finding('fixed'))), 'continue')
+        self.assertEqual(self.decide(*[number(failed=['quality'])] * 2), 'redesign')
+
+    def test_a_finding_is_deferred_after_its_fix_failed_twice(self):
+        once = loop.known(state(number(finding('dropped'))))['web-import']
+        twice = loop.known(state(number(finding('dropped')), number(finding('dropped'))))['web-import']
+        self.assertEqual((once[-1]['outcome'], twice[-1]['outcome']), ('dropped', 'deferred'))
+
+    def test_the_numbers_of_a_round_say_what_to_improve_in_the_loop(self):
+        texts = lambda *rounds: ' '.join(loop.signals(state(*rounds), FILES))
+        self.assertEqual(texts(number(finding('fixed'))), '')
+        self.assertIn('not real', texts(number(finding('rejected'))))
+        self.assertIn('broke something', texts(number(finding('fixed'), finding('dropped'))))
+        self.assertIn('No result for quality', texts(number(failed=['quality'])))
+        self.assertIn('unread in web-import, quality', texts(number(read=[])))
+
+    def test_a_loop_restarts_only_after_a_redesign_that_changed_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args):
+                subprocess.run(['git', '-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', *args], check=True, capture_output=True)
+            git('init', '-q')
+            git('commit', '-qm', 'start', '--allow-empty')
+            commit = loop.git(folder, 'rev-parse', 'HEAD')
+            ended = state(*[{**number(finding('fixed'), finding('deferred', title='kept')), 'commit': commit}] * loop.MAX_ROUNDS)
+            with self.assertRaisesRegex(SystemExit, 'Nothing in the loop changed'):
+                loop.restarted(folder, ended, FILES, 'why')
+            (Path(folder) / 'docs').mkdir()
+            (Path(folder) / 'docs/improvement-loop.md').write_text('new')
+            git('add', '-A')
+            git('commit', '-qm', 'redesign')
+            again = loop.restarted(folder, ended, FILES, 'why')
+            self.assertEqual((again['attempt'], again['rounds'], {row['title'] for row in again['earlier']}), (2, [], {'kept'}))
+            with self.assertRaisesRegex(SystemExit, 'continue'):
+                loop.restarted(folder, again, FILES, 'why')
 
     def test_every_code_file_belongs_to_one_area(self):
         files = [path for paths in loop.area_files(ROOT).values() for path in paths]
@@ -52,7 +92,7 @@ class DecisionTests(unittest.TestCase):
 
     def test_a_result_without_a_reason_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'needs title, file, reason'):
-            loop.checked(ROOT, {'commit': 'HEAD', 'areas': {'quality': {'read': [], 'findings': [{**finding('fixed'), 'reason': ''}]}}})
+            loop.checked({**number(), 'areas': {'quality': {'read': [], 'findings': [{**finding('fixed'), 'reason': ''}]}}})
 
 
 class CoverageTests(unittest.TestCase):
