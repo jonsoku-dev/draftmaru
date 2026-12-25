@@ -84,6 +84,14 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertFalse(any(u['class'] == 'button--secondary' for u in report['observed_consumers']))
         self.assertFalse(any(o['value'] == 'red' for o in report['possible_overrides']))
 
+    def test_empty_classes_are_read(self):
+        html = self.root / 'app/index.html'
+        html.write_text(html.read_text().replace('<body>', '<body><div class></div>'))
+        js = self.root / 'app/rules/list.js'
+        js.write_text(js.read_text() + "\nnode.className = '';\nnode.classList.add('');\n")
+        report = analyze(self.root, self.before, self.after)
+        self.assertTrue(any(u['class'] == 'button--secondary' for u in report['observed_consumers']))
+
     def test_untracked_runtime_and_selectors_report_unknown(self):
         (self.root / 'app/extra.ts').write_text("const shade = 'var(--color-brand)';")
         css = self.root / 'app/style.css'

@@ -66,7 +66,7 @@ class HTMLUses(HTMLParser):
         screen = attrs.get('id') if attrs.get('id') in self.screens else (self.stack[-1][1] if self.stack else None)
         if tag not in {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}:
             self.stack.append((tag, screen))
-        classes = attrs.get('class', '').split()
+        classes = (attrs.get('class') or '').split()
         if classes:
             line = self.getpos()[0]
             for name in classes:
@@ -232,7 +232,7 @@ def analyze(project, before, after, apply=False):
             for match in JS_CLASS.finditer(clean):
                 if not code_only[match.start():match.start() + 1].strip():
                     continue
-                classes = (match.group(2) or match.group(4)).split()
+                classes = (match.group(2) or match.group(4) or '').split()
                 line = data.count('\n', 0, match.start()) + 1
                 for cls in classes:
                     found.append((cls, line, None, list(classes)))
