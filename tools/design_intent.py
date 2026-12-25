@@ -8,11 +8,24 @@ def _without_urls(text):
     return re.sub(r'https?://\S+', ' ', text, flags=re.I)
 
 
+# What the product does, not what the author has to do. A phrase that could be a command to the author is not in here.
+_PRODUCT_CONTROL = re.compile(
+    r"""\b(?:an?|the|our|my|your|this|for|with)\s+(?:(?!moment|time|rest|now)[\w'’-]+\s+)?(?:cancel|stop|pause)\s+"""
+    r"""(?:screen|page|flow|dialog|modal|popup|feature)(?=\s*(?:$|[,.;:!?)\n])|\s+(?:for|of|in|on|with|that|which|where)\b)|"""
+    r"""\b(?:users?|members?|guests?|customers?|people|players?|visitors?|subscribers?|listeners?)\s+(?:can|may|to)\s+(?:also\s+)?(?:cancel|stop|pause)\b|"""
+    r"""\b(?:let|lets)\s+(?:users|members|guests|customers|people|players|visitors|subscribers|listeners)\s+(?:cancel|stop|pause)\b|"""
+    r"""\b(?:with|has|have|having|includes?|including)\s+(?:start|play|resume|record)"""
+    r"""(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s*/\s*|\s+(?:and|or)\s+)(?:start|stop|pause|play|resume|record|reset|next|previous|skip|cancel)\b)+|"""
+    + ''.join(f'(?<!{word})(?<!{word} )' for word in ('작업', '시안', '디자인', '요청', '진행', '선택', '확정', '개발', '구현')) +
+    r"""(?:취소|중단|보류)(?:(?:하는)?[ \t]*(?:화면|페이지|기능|팝업|모달)(?![은는])|할[ \t]*수[ \t]*있(?:는|게|도록))""", re.I)
+
+
 def authoring_held(text):
     """A user hold invalidates an earlier instruction as well as blocking a new one."""
     # A control name in a UI brief is not a command to the author.
     text = re.sub(r"""\b(?:cancel|stop|pause)\b['"’”]?\s+(?:button|label|icon|link)s?\b|"""
                   r"""(?:취소|중단|보류)['"’”]?\s*(?:버튼|라벨|아이콘|링크)""", ' ', _without_urls(text), flags=re.I)
+    text = _PRODUCT_CONTROL.sub(' ', text)
     return bool(re.search(r'\b(?:revoke|cancel|reselect|stop|pause)\b|\bhold\s+(?:off|on)\b|(?:^|[.!?\n]\s*)(?:please\s+)?wait\b|\bwait\s+(?:for\s+(?:me|my|the user)|a moment|until)\b|(?:do\s+not|don.t|never)\s+(?:proceed|continue|start)|취소|중단|다시\s*선택|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|기다려|기다리|보류|멈춰|잠깐', text, re.I))
 
 

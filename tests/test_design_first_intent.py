@@ -61,6 +61,22 @@ class DesignFirstIntentTests(unittest.TestCase):
                 self.assertIsNone(plan['workflow'])
                 self.assertNotIn('figma', [r['id'] for r in plan['routes']])
 
+    def test_a_product_that_can_cancel_or_pause_is_no_hold(self):
+        for prompt in ('주문 취소 화면 만들어줘', '예약 취소 화면을 디자인해줘', '예약을 취소할 수 있는 화면을 디자인해줘', 'Redesign the stop screen of a bus app',
+                       'Design a timer app with start, stop and pause', 'Design a music player screen with play, pause and next',
+                       'Design a subscription page where users can cancel their plan', 'Design a hotel booking site; let guests cancel for free',
+                       'Design one concept for an order cancel screen'):
+            with self.subTest(prompt):
+                self.assertFalse(design_intent.authoring_held(prompt))
+                self.assertTrue(design_intent.authoring_requested(prompt))
+                self.assertEqual(route_design.route(prompt)['mode'], 'execute')
+                for hold in ('Stop.', '작업 취소해줘'):
+                    self.assertTrue(design_intent.authoring_held(prompt + '. ' + hold))
+        for hold in ('시안 확정 취소', '작업 취소 화면은 나중에', '취소 화면은 나중에 하자', '디자인 취소', 'Cancel the page', 'Please cancel page 2', 'Stop screen work',
+                     'For the moment cancel page work', 'Cancel page and stop', 'Save it and stop', 'I want to cancel', 'As a user I cancel this', 'Start, no, stop'):
+            with self.subTest(hold):
+                self.assertTrue(design_intent.authoring_held(hold))
+
     def test_workflow_rule_can_plan_a_gate_but_cannot_author_a_design(self):
         rule = '방금과같은 프롬프트에서는 피그마가 반드시 먼저 만들어지고, 이게 픽스가되면 앱이 생성되어야함'
         self.assert_gated(rule)
