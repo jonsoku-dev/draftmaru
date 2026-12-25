@@ -11,47 +11,18 @@ else:
 
 import json
 from pathlib import Path
-import re
 import sys
 
 SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
-import color_values
 import private_io
 import runtime_limits
 from web_design_media import valid_png, validate_svg
+from web_design_validation import (
+    _validate_gradient_stops, derive_repeated_carousel_images, validate_carousel, validate_graph, validate_interaction_evidence)
 
 WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
-CAROUSEL_TRIGGERS = {'next', 'previous', 'swipe_left', 'swipe_right', 'autoplay'}
-KINDS = {'frame', 'text', 'component', 'image', 'video', 'vector', 'annotation'}
-COLORS = color_values.HEX_COLOR_RE
-SEMANTIC_FIELDS = frozenset((
-    'summary', 'purpose', 'journey', 'first_action', 'behavior',
-    'precondition', 'result', 'failure_limits', 'platform_scope', 'source',
-))
-
-from web_design_validation import (
-    _box,
-    _evidence_pin,
-    _validate_element_media,
-    _validate_element_paint,
-    _validate_element_text,
-    _validate_gradient_stops,
-    _validate_layout_hints,
-    _validate_web_layout_grids,
-    _validate_web_tokens,
-    derive_repeated_carousel_images,
-    image_component_signature,
-    validate_capture_source,
-    validate_carousel,
-    validate_coverage,
-    validate_disclosure,
-    validate_graph,
-    validate_image_component_families,
-    validate_interaction_evidence,
-    validate_tabs,
-)
 
 
 def image_signature(data, mime):

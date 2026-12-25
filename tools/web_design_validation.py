@@ -13,20 +13,17 @@ from graph import validate_graph as validate_canonical_graph
 import color_values
 import local_endpoint
 import native_schema
+import runtime_limits
+from web_design_media import valid_png, validate_svg
 
-
-def _facade():
-    mod = sys.modules.get('web_design')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'web_design.py':
-            return main
-    import web_design as mod
-    return mod
-
-
+WL = runtime_limits.WEB_DESIGN
+CAROUSEL_TRIGGERS = {'next', 'previous', 'swipe_left', 'swipe_right', 'autoplay'}
+KINDS = {'frame', 'text', 'component', 'image', 'video', 'vector', 'annotation'}
+COLORS = color_values.HEX_COLOR_RE
+SEMANTIC_FIELDS = frozenset((
+    'summary', 'purpose', 'journey', 'first_action', 'behavior',
+    'precondition', 'result', 'failure_limits', 'platform_scope', 'source',
+))
 _ALLOWED_LAYOUT_HINTS = frozenset((
     'mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap',
     'gridColumns', 'gridRowCount', 'gridColumnSizes', 'gridRowSizes',
@@ -48,12 +45,12 @@ def _box(box):
         not isinstance(box, dict)
         or set(box) != {'x', 'y', 'width', 'height'}
         or any(type(v) not in (int, float) or not math.isfinite(v) for v in box.values())
-        or abs(box['x']) > _facade().WL['maxAbsPosition']
-        or abs(box['y']) > _facade().WL['maxAbsPosition']
+        or abs(box['x']) > WL['maxAbsPosition']
+        or abs(box['y']) > WL['maxAbsPosition']
         or box['width'] < 0
         or box['height'] < 0
-        or box['width'] > _facade().WL['maxDimension']
-        or box['height'] > _facade().WL['maxDimension']
+        or box['width'] > WL['maxDimension']
+        or box['height'] > WL['maxDimension']
     ):
         raise ValueError('Finite bounded viewport-relative element bounds required. Wait until the page stops moving, then capture it again')
 
@@ -129,7 +126,7 @@ def _validate_gradient_stops(stops, context):
         if (not isinstance(stop, dict) or set(stop) != {'position', 'color'}
                 or type(stop['position']) not in (int, float) or not math.isfinite(stop['position'])
                 or not 0 <= stop['position'] <= 1 or stop['position'] < previous
-                or not isinstance(stop['color'], str) or not _facade().COLORS.fullmatch(stop['color'])):
+                or not isinstance(stop['color'], str) or not COLORS.fullmatch(stop['color'])):
             raise ValueError(f'{context} stops must use sorted normalized literal colors')
         previous = stop['position']
 
@@ -151,7 +148,7 @@ def _validate_web_tokens(graph, web_token_modes):
 
     def _valid_web_tok_val(tok_type, raw_v):
         if tok_type == 'color':
-            return isinstance(raw_v, str) and _facade().COLORS.fullmatch(raw_v) is not None
+            return isinstance(raw_v, str) and COLORS.fullmatch(raw_v) is not None
         if tok_type in ('dimension', 'number'):
             return type(raw_v) in (int, float) and math.isfinite(raw_v) and raw_v >= 0
         if tok_type in ('string', 'fontFamily'):
@@ -216,7 +213,7 @@ def _validate_element_text(e):
                 or not math.isfinite(float(text[key]))
             ):
                 raise ValueError(f'Finite text {key} required')
-        if 'color' in text and text['color'] is not None and not _facade().COLORS.fullmatch(text['color']):
+        if 'color' in text and text['color'] is not None and not COLORS.fullmatch(text['color']):
             raise ValueError('Text color must be a literal hex color')
         if 'paintApproximation' in text and text['paintApproximation'] != 'first-gradient-stop':
             raise ValueError('Unsupported text paint approximation')
@@ -230,14 +227,14 @@ def _validate_element_text(e):
                 or type(gradient['angle']) not in (int, float) or not math.isfinite(gradient['angle'])
                 or not isinstance(gradient['stops'], list) or not 2 <= len(gradient['stops']) <= 16):
                 raise ValueError('Text linear gradient needs a finite angle and two to sixteen stops')
-            _facade()._validate_gradient_stops(gradient['stops'], 'Text linear gradient')
+            _validate_gradient_stops(gradient['stops'], 'Text linear gradient')
 
 
 def _validate_element_media(e, require_embedded):
     if e['kind'] in ('image', 'video') and e.get('objectFit', 'cover') not in ('cover', 'contain'):
         raise ValueError('Image objectFit must be cover or contain')
     if e['kind'] == 'vector':
-        _facade().validate_svg(e.get('svg'))
+        validate_svg(e.get('svg'))
     if e['kind'] == 'image':
         asset = e.get('asset')
         if (
@@ -301,11 +298,11 @@ def _validate_element_paint(e):
     if 'borderSideColors' in paint and (
         sides is None or not isinstance(side_colors, dict) or set(side_colors) != set(sides)
         or any((side_colors[k] is None) != (sides[k] == 0) for k in sides)
-        or any(v is not None and (not isinstance(v, str) or not _facade().COLORS.fullmatch(v)) for v in side_colors.values())
+        or any(v is not None and (not isinstance(v, str) or not COLORS.fullmatch(v)) for v in side_colors.values())
     ):
         raise ValueError('Directional border colors need one literal color per painted side')
     for key in ('background', 'color', 'borderColor'):
-        if paint.get(key) is not None and not _facade().COLORS.fullmatch(paint[key]):
+        if paint.get(key) is not None and not COLORS.fullmatch(paint[key]):
             raise ValueError('Paint must use literal hex colors')
     bounds = {'borderWidth': 128, 'borderRadius': 1_000_000_000, 'opacity': 1}
     for key, maximum in bounds.items():
@@ -319,7 +316,7 @@ def _validate_element_paint(e):
     corners = paint.get('cornerRadii')
     if 'cornerRadii' in paint and (
         not isinstance(corners, list) or len(corners) != 4 or 'borderRadius' in paint
-        or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= _facade().WL['maxDimension'] for v in corners)
+        or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= WL['maxDimension'] for v in corners)
     ):
         raise ValueError('Four bounded corner radii required')
     css_filter = paint.get('cssFilter')
@@ -331,7 +328,7 @@ def _validate_element_paint(e):
             if not isinstance(operation, dict) or set(operation) != {'name', 'value'} or operation.get('name') not in names:
                 raise ValueError('CSS color filters need a known operation and numeric value')
             value = operation.get('value')
-            if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > _facade().WL['maxNumericValue']:
+            if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > WL['maxNumericValue']:
                 raise ValueError('CSS color filter value must be finite and bounded')
             if operation['name'] in {'grayscale', 'sepia', 'invert', 'opacity'} and not 0 <= value <= 1:
                 raise ValueError('CSS amount filter must be between zero and one')
@@ -359,7 +356,7 @@ def _validate_element_paint(e):
             or not 2 <= len(gradient['stops']) <= 16
         ):
             raise ValueError('Radial gradient requires normalized center and two to sixteen stops')
-        _facade()._validate_gradient_stops(gradient['stops'], 'Radial gradient')
+        _validate_gradient_stops(gradient['stops'], 'Radial gradient')
     linear = paint.get('linearGradient')
     if linear is not None:
         if (
@@ -368,7 +365,7 @@ def _validate_element_paint(e):
             or not isinstance(linear['stops'], list) or not 2 <= len(linear['stops']) <= 16
         ):
             raise ValueError('Linear gradient requires an angle and two to sixteen stops')
-        _facade()._validate_gradient_stops(linear['stops'], 'Linear gradient')
+        _validate_gradient_stops(linear['stops'], 'Linear gradient')
     effects = paint.get('effects', [])
     if not isinstance(effects, list) or len(effects) > 8:
         raise ValueError('At most eight bounded native effects are supported')
@@ -380,8 +377,8 @@ def _validate_element_paint(e):
                 raise ValueError('Blur effect radius must be between 0 and 100')
         elif (
             set(effect) != {'type', 'x', 'y', 'blur', 'spread', 'color'}
-            or any(type(effect[k]) not in (int, float) or not math.isfinite(effect[k]) or abs(effect[k]) > _facade().WL['maxEffectOffset'] for k in ('x', 'y', 'blur', 'spread'))
-            or effect['blur'] < 0 or not isinstance(effect['color'], str) or not _facade().COLORS.fullmatch(effect['color'])
+            or any(type(effect[k]) not in (int, float) or not math.isfinite(effect[k]) or abs(effect[k]) > WL['maxEffectOffset'] for k in ('x', 'y', 'blur', 'spread'))
+            or effect['blur'] < 0 or not isinstance(effect['color'], str) or not COLORS.fullmatch(effect['color'])
         ):
             raise ValueError('Shadow needs bounded geometry and a literal color')
     mask = paint.get('alphaMask')
@@ -390,7 +387,7 @@ def _validate_element_paint(e):
             or mask['angle'] not in {90, 180}
             or not isinstance(mask['stops'], list) or not 2 <= len(mask['stops']) <= 16):
             raise ValueError('Linear alpha mask needs an angle of 90 or 180 and two to sixteen stops')
-        _facade()._validate_gradient_stops(mask['stops'], 'Linear alpha mask')
+        _validate_gradient_stops(mask['stops'], 'Linear alpha mask')
     mask_layers = paint.get('alphaMasks')
     if mask_layers is not None:
         if paint.get('alphaMaskComposite') != 'intersect' or mask is not None or not isinstance(mask_layers, list) or not 1 <= len(mask_layers) <= 8:
@@ -408,7 +405,7 @@ def _validate_element_paint(e):
                 for key in ('centerX', 'centerY')
             ):
                 raise ValueError('Radial alpha mask center must be normalized')
-            _facade()._validate_gradient_stops(layer['stops'], 'CSS alpha mask')
+            _validate_gradient_stops(layer['stops'], 'CSS alpha mask')
     elif 'alphaMaskComposite' in paint:
         raise ValueError('CSS alpha mask composite requires mask layers')
 
@@ -437,8 +434,8 @@ def validate_graph(graph, require_embedded=False):
     if (
         not isinstance(nodes, list)
         or not isinstance(edges, list)
-        or not 1 <= len(nodes) <= _facade().WL['maxGraphNodes']
-        or len(edges) > _facade().WL['maxGraphEdges']
+        or not 1 <= len(nodes) <= WL['maxGraphNodes']
+        or len(edges) > WL['maxGraphEdges']
     ):
         raise ValueError('Bounded canonical graph nodes and edges required')
     node_ids = set()
@@ -477,16 +474,16 @@ def validate_graph(graph, require_embedded=False):
         if not ((isinstance(auth, str) and auth.strip()) or isinstance(auth, dict)):
             raise ValueError('annotation_authority must be a non-empty string or object')
     web_token_modes = graph.get('web_token_modes')
-    _facade()._validate_web_tokens(graph, web_token_modes)
+    _validate_web_tokens(graph, web_token_modes)
     screens = [
         node for node in nodes if node.get('type') == 'screen' and node.get('id', '').startswith('WEB-')
     ]
     if not 1 <= len(screens) <= 256:
         raise ValueError('Source graph requires one to 256 WEB screen nodes')
     for screen in screens:
-        if set(screen) - ({'id', 'type', 'title', 'detail', 'status', 'layout', 'elements', 'coverage', 'annotation', 'annotation_authority'} | _facade().SEMANTIC_FIELDS):
+        if set(screen) - ({'id', 'type', 'title', 'detail', 'status', 'layout', 'elements', 'coverage', 'annotation', 'annotation_authority'} | SEMANTIC_FIELDS):
             raise ValueError('Unsupported WEB screen fields')
-        for field in _facade().SEMANTIC_FIELDS:
+        for field in SEMANTIC_FIELDS:
             if field in screen and (not isinstance(screen[field], str) or not screen[field].strip() or len(screen[field]) > _MAX_SEMANTIC_FIELD_CHARS):
                 raise ValueError(f'Invalid WEB screen semantic field: {field}')
         if 'annotation' in screen and not isinstance(screen['annotation'], dict):
@@ -504,26 +501,26 @@ def validate_graph(graph, require_embedded=False):
                 type(layout.get(k)) not in (int, float)
                 or not math.isfinite(layout[k])
                 or layout[k] <= 0
-                or layout[k] > _facade().WL['maxDimension']
+                or layout[k] > WL['maxDimension']
                 for k in ('width', 'height')
             )
         ):
             raise ValueError('Finite bounded actual viewport dimensions required')
         if 'layoutGrids' in layout:
-            _facade()._validate_web_layout_grids(layout['layoutGrids'])
+            _validate_web_layout_grids(layout['layoutGrids'])
         if 'explicit_mode' in layout:
             exp_mode = layout['explicit_mode']
             if not isinstance(exp_mode, str) or not exp_mode.strip() or (web_token_modes is not None and exp_mode not in web_token_modes):
                 raise ValueError('Invalid WEB screen layout explicit_mode')
-        if layout.get('background') is not None and not _facade().COLORS.fullmatch(layout['background']):
+        if layout.get('background') is not None and not COLORS.fullmatch(layout['background']):
             raise ValueError('Hex screen background required')
-        if not isinstance(elements, list) or len(elements) > _facade().WL['maxElements']:
+        if not isinstance(elements, list) or len(elements) > WL['maxElements']:
             raise ValueError('Bounded flat screen element list required')
         element_ids = set()
         for e in elements:
             if (
                 not isinstance(e, dict)
-                or e.get('kind') not in _facade().KINDS
+                or e.get('kind') not in KINDS
                 or not isinstance(e.get('id'), str)
                 or not e['id']
                 or len(e['id']) > 120
@@ -550,12 +547,12 @@ def validate_graph(graph, require_embedded=False):
                 or any(not isinstance(part, str) or not part or len(part) > 120 for part in e['path'])
             ):
                 raise ValueError('Bounded ancestor path required')
-            _facade()._validate_element_text(e)
-            _facade()._box(e.get('box'))
-            _facade()._validate_layout_hints(e)
+            _validate_element_text(e)
+            _box(e.get('box'))
+            _validate_layout_hints(e)
             label_box = e.get('props', {}).get('labelBox') if isinstance(e.get('props', {}), dict) else None
             if label_box is not None:
-                _facade()._box(label_box)
+                _box(label_box)
                 if (
                     e.get('kind') != 'component'
                     or label_box['x'] < 0
@@ -567,13 +564,13 @@ def validate_graph(graph, require_embedded=False):
             if e['kind'] == 'text' and (
                 not isinstance(e.get('text'), dict)
                 or not isinstance(e['text'].get('characters'), str)
-                or len(e['text']['characters']) > _facade().WL['maxTextCharacters']
+                or len(e['text']['characters']) > WL['maxTextCharacters']
             ):
                 raise ValueError('Bounded text characters required')
-            _facade()._validate_element_media(e, require_embedded)
-            _facade()._validate_element_paint(e)
+            _validate_element_media(e, require_embedded)
+            _validate_element_paint(e)
         if 'coverage' in screen:
-            _facade().validate_coverage(screen['coverage'], layout, element_ids)
+            validate_coverage(screen['coverage'], layout, element_ids)
         frame_ids = {element['id'] for element in elements if element['kind'] == 'frame'}
         for element in elements:
             path = element.get('path', [])
@@ -582,12 +579,12 @@ def validate_graph(graph, require_embedded=False):
     if sum(graph.get(k) is not None for k in ('carousel', 'tabs', 'disclosure')) > 1:
         raise ValueError('A canonical web graph owns at most one observed interaction')
     if carousel is not None:
-        _facade().validate_carousel(carousel, screens)
+        validate_carousel(carousel, screens)
     if graph.get('tabs') is not None:
-        _facade().validate_tabs(graph['tabs'], screens)
+        validate_tabs(graph['tabs'], screens)
     if 'disclosure' in graph:
-        _facade().validate_disclosure(graph['disclosure'], screens)
-    _facade().validate_image_component_families(screens)
+        validate_disclosure(graph['disclosure'], screens)
+    validate_image_component_families(screens)
     return screens
 
 
@@ -643,7 +640,7 @@ def validate_image_component_families(screens):
         for element in screen['elements']:
             key = element.get('componentKey')
             if element['kind'] == 'image' and key:
-                families.setdefault(key, []).append((screen['id'], _facade().image_component_signature(screen, element)))
+                families.setdefault(key, []).append((screen['id'], image_component_signature(screen, element)))
     for key, occurrences in families.items():
         screen_ids = [screen_id for screen_id, _ in occurrences]
         signatures = {signature for _, signature in occurrences}
@@ -661,7 +658,7 @@ def derive_repeated_carousel_images(graph):
         per_signature = {}
         for element in screen['elements']:
             if element['kind'] == 'image':
-                signature = _facade().image_component_signature(screen, element)
+                signature = image_component_signature(screen, element)
                 per_signature.setdefault(signature, []).append(element)
         grouped.append(per_signature)
     common = set.intersection(*(set(groups) for groups in grouped)) if grouped else set()
@@ -688,7 +685,7 @@ def validate_capture_source(source, label):
             or not isinstance(source['title'], str) or not source['title'].strip() or len(source['title']) > 160
             or not isinstance(source['browser'], str) or not source['browser'].strip() or len(source['browser']) > 120
             or not isinstance(source['viewport'], dict) or set(source['viewport']) != {'width', 'height'}
-            or any(type(source['viewport'][key]) is not int or not 1 <= source['viewport'][key] <= _facade().WL['maxDimension'] for key in ('width', 'height'))
+            or any(type(source['viewport'][key]) is not int or not 1 <= source['viewport'][key] <= WL['maxDimension'] for key in ('width', 'height'))
             or type(source['dpr']) not in (int, float) or not math.isfinite(source['dpr']) or not 0.1 <= source['dpr'] <= 8
             or not isinstance(source['capturedAt'], str) or len(source['capturedAt']) > 64):
         raise ValueError(label + ' source must pin its page, browser, viewport, DPR, and capture time')
@@ -710,7 +707,7 @@ def validate_tabs(tabs, screens):
             or set(tabs) != {'frameKey', 'source', 'states', 'initialState', 'transitions'}
             or not key(tabs['frameKey'])):
         raise ValueError('Tabs need a stable frame key and an observed state contract')
-    _facade().validate_capture_source(tabs['source'], 'Tabs')
+    validate_capture_source(tabs['source'], 'Tabs')
     states = tabs['states']
     if not isinstance(states, list) or not 2 <= len(states) <= 16:
         raise ValueError('Tabs require two to sixteen observed panel states')
@@ -723,7 +720,7 @@ def validate_tabs(tabs, screens):
                 or state['screenId'] not in by_screen or state['screenId'] in state_screens.values()
                 or not isinstance(state['label'], str) or not state['label'].strip() or len(state['label']) > 160
                 or not re.fullmatch(r'[a-f0-9]{64}', str(state['contentSha256'])) or state['contentSha256'] in contents
-                or not _facade()._evidence_pin(state['capture'])):
+                or not _evidence_pin(state['capture'])):
             raise ValueError('Tab states need unique screens, panel content hashes, labels, and screenshot pins')
         state_screens[state['id']] = state['screenId']
         contents.add(state['contentSha256'])
@@ -739,7 +736,7 @@ def validate_tabs(tabs, screens):
                 or set(edge) != {'id', 'from', 'to', 'trigger', 'controlElementId', 'observed', 'evidence'}
                 or not key(edge['id']) or edge['id'] in ids
                 or edge['from'] not in state_screens or edge['to'] not in state_screens or edge['from'] == edge['to']
-                or edge['trigger'] != 'click' or edge['observed'] is not True or not _facade()._evidence_pin(edge['evidence'])
+                or edge['trigger'] != 'click' or edge['observed'] is not True or not _evidence_pin(edge['evidence'])
                 or not isinstance(edge['controlElementId'], str)):
             raise ValueError('Tab transitions must be observed clicks between two different states with screenshot evidence')
         control = (edge['from'], edge['controlElementId'])
@@ -786,7 +783,7 @@ def validate_disclosure(disclosure, screens):
             or len(set(items)) != len(items)):
         raise ValueError('Disclosure requires two to sixteen unique bounded item labels')
     items_set = set(items)
-    _facade().validate_capture_source(disclosure['source'], 'Disclosure')
+    validate_capture_source(disclosure['source'], 'Disclosure')
     states = disclosure['states']
     if not isinstance(states, list) or not 2 <= len(states) <= 16:
         raise ValueError('Disclosure requires two to sixteen observed states')
@@ -802,7 +799,7 @@ def validate_disclosure(disclosure, screens):
                 or not isinstance(state['label'], str) or not state['label'].strip() or len(state['label']) > 160
                 or not isinstance(state['contentSha256'], str)
                 or not re.fullmatch(r'[a-f0-9]{64}', state['contentSha256']) or state['contentSha256'] in contents
-                or not _facade()._evidence_pin(state['capture'])):
+                or not _evidence_pin(state['capture'])):
             raise ValueError('Disclosure states need unique screens, content hashes, labels, and screenshot pins')
         expanded = state['expandedItem']
         answer_sha = state['answerSha256']
@@ -832,7 +829,7 @@ def validate_disclosure(disclosure, screens):
                 or not key(edge['id']) or edge['id'] in ids
                 or not isinstance(edge['from'], str) or not isinstance(edge['to'], str)
                 or edge['from'] not in state_screens or edge['to'] not in state_screens or edge['from'] == edge['to']
-                or edge['trigger'] != 'click' or edge['observed'] is not True or not _facade()._evidence_pin(edge['evidence'])
+                or edge['trigger'] != 'click' or edge['observed'] is not True or not _evidence_pin(edge['evidence'])
                 or not isinstance(edge['itemLabel'], str) or edge['itemLabel'] not in items_set
                 or not isinstance(edge['controlElementId'], str) or not edge['controlElementId']):
             raise ValueError('Disclosure transitions must be observed clicks between two different states with screenshot evidence')
@@ -895,7 +892,7 @@ def validate_carousel(carousel, screens):
         raise ValueError('carousel.frameKey requires [A-Za-z0-9][A-Za-z0-9_.:-]{0,119}, put translated text in label')
     if 'label' in carousel and (not isinstance(carousel['label'], str) or not 1 <= len(carousel['label'].strip()) <= 120):
         raise ValueError('carousel.label requires 1 to 120 visible characters')
-    _facade().validate_capture_source(carousel['source'], 'Carousel')
+    validate_capture_source(carousel['source'], 'Carousel')
     states = carousel['states']
     if not isinstance(states, list) or not 2 <= len(states) <= 16:
         raise ValueError('Carousel requires two to sixteen ordered states')
@@ -907,7 +904,7 @@ def validate_carousel(carousel, screens):
                 or type(state['index']) is not int or state['index'] != index
                 or state['id'] in state_ids or state['screenId'] in screen_ids):
             raise ValueError('Carousel states need unique IDs, screens, and consecutive ordered indices')
-        _facade()._box(state['railBounds'])
+        _box(state['railBounds'])
         state_ids.add(state['id'])
         screen_ids.add(state['screenId'])
     wrap = carousel['wrap']
@@ -918,8 +915,8 @@ def validate_carousel(carousel, screens):
     autoplay = carousel['autoplay']
     if (not isinstance(autoplay, dict) or set(autoplay) != {'enabled', 'intervalMs'}
             or type(autoplay['enabled']) is not bool or type(autoplay['intervalMs']) is not int
-            or not _facade().WL['autoplayMinMs'] <= autoplay['intervalMs'] <= _facade().WL['autoplayMaxMs']):
-        raise ValueError(f"Carousel autoplay interval must be bounded from {_facade().WL['autoplayMinMs']} to {_facade().WL['autoplayMaxMs']} ms")
+            or not WL['autoplayMinMs'] <= autoplay['intervalMs'] <= WL['autoplayMaxMs']):
+        raise ValueError(f"Carousel autoplay interval must be bounded from {WL['autoplayMinMs']} to {WL['autoplayMaxMs']} ms")
     transitions = carousel['transitions']
     if not isinstance(transitions, list) or not 1 <= len(transitions) <= 80:
         raise ValueError('Carousel transitions must be a bounded explicit edge list')
@@ -932,7 +929,7 @@ def validate_carousel(carousel, screens):
                 or transition['id'] in seen_ids
                 or not all(isinstance(transition[field], str) for field in ('from', 'to', 'trigger'))
                 or transition['from'] not in state_ids or transition['to'] not in state_ids
-                or transition['trigger'] not in _facade().CAROUSEL_TRIGGERS):
+                or transition['trigger'] not in CAROUSEL_TRIGGERS):
             raise ValueError('Carousel transitions need unique IDs and declared state/trigger endpoints')
         if type(transition['observed']) is not bool:
             raise ValueError('Carousel transition observation status must be boolean')
@@ -1019,12 +1016,12 @@ def validate_interaction_evidence(graph_path, graph):
         if not candidate.is_file() or not candidate.resolve().is_relative_to(root):
             raise ValueError('Pinned interaction evidence file is missing or outside the graph directory')
         data = candidate.read_bytes()
-        if len(data) > _facade().WL['maxPreviewBytes'] or not _facade().valid_png(data):
+        if len(data) > WL['maxPreviewBytes'] or not valid_png(data):
             raise ValueError('Interaction evidence must be a bounded PNG screenshot')
         if hashlib.sha256(data).hexdigest() != pin['sha256']:
             raise ValueError('Pinned interaction evidence SHA-256 changed')
         if pin['sha256'] not in unique:
             unique[pin['sha256']] = len(data)
             total += len(data)
-            if total > _facade().WL['maxPreviewBytes']:
+            if total > WL['maxPreviewBytes']:
                 raise ValueError('Unique interaction screenshots exceed the 8 MB evidence limit')

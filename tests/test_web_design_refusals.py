@@ -1,5 +1,6 @@
 """What a web graph may not say: each row changes one value of a valid graph and names the answer."""
 import base64
+from contextlib import contextmanager
 import copy
 import hashlib
 import json
@@ -15,6 +16,7 @@ sys.path[:0] = [str(ROOT / 'tests'), str(ROOT / 'tools')]
 
 import test_web_design as fixtures
 import web_design
+import web_design_validation
 
 PNG = fixtures.PNG_SAMPLE
 MP4 = b'\0\0\0\x18ftypmp42' + bytes(8)
@@ -58,8 +60,11 @@ def change(value, path, new):
     return value
 
 
+@contextmanager
 def limit(**values):
-    return mock.patch.object(web_design, 'WL', {**web_design.WL, **values})
+    small = {**web_design.WL, **values}
+    with mock.patch.object(web_design, 'WL', small), mock.patch.object(web_design_validation, 'WL', small):
+        yield
 
 
 def joined(screens, observations, join):
