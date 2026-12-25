@@ -229,7 +229,7 @@
       return router.patch(state, { faults: faults, notice: null });
     }
     if (action === 'open-dialog') return router.patch(state, { dialog: 'invite', focus: 'invite-name' });
-    if (action === 'close-dialog') return router.patch(state, { dialog: null, focus: 'invite-button', form: Object.assign({}, state.form, { invite: payload['invite-name'] || state.form.invite || '' }) });
+    if (action === 'close-dialog') return router.patch(state, { dialog: null, focus: 'invite-button', form: Object.assign({}, state.form, { invite: payload['invite-name'] }) });
     if (action === 'ACT-ATLAS-01') {
       const destination = state.path === '/sign-in' ? '/workspaces' : state.path;
       return remember(state, destination, { signedIn: true, subject: payload.subject || state.subject });

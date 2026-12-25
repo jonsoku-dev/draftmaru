@@ -238,3 +238,16 @@ for (const [state, choice, note] of [['', 'changes', 'Focus ring is missing'], [
     assert.equal(await value('#decision-note'), note);
   }, ['tools/owned_production_workspace.py', 'serve', '--port', '0']);
 }
+
+visit('An invite name that was cleared stays empty', '/atlas/members/invite?signed=1&workspace=northwind', async ({evaluate, wait, click, type, value}) => {
+  for (const name of ['지우', '']) {
+    await click('#invite-button');
+    await wait("Boolean(document.querySelector('#invite-name'))");
+    if (name) await type('#invite-name', name);
+    else await evaluate("document.querySelector('#invite-name').value = ''");
+    await click('#dialog-close');
+    await click('#invite-button');
+    assert.equal(await value('#invite-name'), name);
+    await click('#dialog-close');
+  }
+});
