@@ -71,7 +71,7 @@ def applied(plan, source):
     for conversion in body['auto_layout_conversions']:
         top, right, bottom, left = conversion['padding']
         nodes[conversion['frame_id']].update(layoutMode=conversion['direction'], paddingTop=top, paddingRight=right, paddingBottom=bottom, paddingLeft=left,
-            gridColumnCount=conversion['grid_columns'], gridRowCount=conversion['grid_rows'], gridColumnGap=conversion['column_gap'], gridRowGap=conversion['row_gap'], minWidth=320)
+            gridColumnCount=conversion['grid_columns'], gridRowCount=conversion['grid_rows'], gridColumnGap=conversion['column_gap'], gridRowGap=conversion['row_gap'], minWidth=320, primaryAxisAlignItems='MIN')
     return post
 
 
@@ -247,6 +247,37 @@ class RefactorTests(unittest.TestCase):
         errors = refactor.verify(self.plan, post)['errors']
         for part in ('wrap', 'counter-spacing', 'gap'):
             self.assertIn(f'autolayout-{part}-mismatch: 1:0', errors)
+
+    def test_what_the_readback_does_not_say_is_named_and_does_not_pass(self):
+        text_style, effect_style = self.body['text_style_promotions'][0]['style_name'], self.body['effect_style_promotions'][0]['style_name']
+        self.body['auto_layout_conversions'][0]['grid_column_sizes'] = [{'type': 'FIXED', 'value': 40}, {'type': 'HUG'}]
+
+        def without(identity, field):
+            return lambda post: next(row for row in post['nodes'] if row['id'] == identity).pop(field)
+
+        def without_style(name):
+            return lambda post: post.update(styles=[row for row in post['styles'] if row['name'] != name])
+
+        def page():
+            post = applied(self.plan, self.source)
+            next(row for row in post['nodes'] if row['id'] == '1:0')['gridColumnSizes'] = [{'type': 'FIXED', 'value': 40}, {'type': 'HUG', 'value': 1}]
+            return post
+        self.assertEqual(refactor.verify(self.plan, page())['status'], 'matched')
+        for missing, change in (
+                *((f'1:0.{field}', without('1:0', field)) for field in (
+                    'gridColumnCount', 'gridRowCount', 'gridColumnGap', 'gridRowGap', 'gridColumnSizes', 'paddingTop', 'primaryAxisAlignItems', 'minWidth')),
+                ('9:1.componentProperties', without('9:1', 'componentProperties')), ('2:1.textStyleId', without('2:1', 'textStyleId')),
+                ('2:1.effectStyleId', without('2:1', 'effectStyleId')), ('2:1.textStyleId.name', without_style(text_style)),
+                (f'{effect_style}.effects', lambda post: next(row for row in post['styles'] if row['name'] == effect_style).pop('effects'))):
+            with self.subTest(missing):
+                post = page()
+                change(post)
+                result = refactor.verify(self.plan, post)
+                self.assertEqual((result['status'], result['passed'], result['errors']), ('partial', False, []))
+                self.assertIn(missing, result['unobserved'])
+        post = page()
+        next(row for row in post['nodes'] if row['id'] == '1:0')['gridColumnSizes'][0]['value'] = 50
+        self.assertEqual(refactor.verify(self.plan, post)['errors'], ['autolayout-gridColumnSizes-mismatch: 1:0'])
 
     def test_a_damaged_plan_is_refused_with_the_part_that_is_wrong(self):
         def set_in(key, **fields):

@@ -669,6 +669,7 @@ def verify(plan_doc, post_readback, apply_result=None):
     vars_by_name = {v['name']: v for v in variables}
     errors = []
     checks = []
+    unobserved = []  # What the plan changed and the readback does not say.
 
     for promo in ref['variable_promotions']:
         var = vars_by_name.get(promo['token_name'])
@@ -735,6 +736,8 @@ def verify(plan_doc, post_readback, apply_result=None):
                         if actual_val != pvals[prop['name']]:
                             errors.append(f"mismatched-component-property-value: {inst['id']}.{prop['name']}")
                     checks.append({'kind': 'component-property', 'instance_id': inst['id'], 'property': prop['name'], 'status': 'match'})
+            elif comp_props:
+                unobserved.append(f"{inst['id']}.componentProperties")
 
     styles_by_id = {}
     for style_row in (post_readback.get('styles') or []) + ((post_readback.get('expert_readback') or {}).get('styles') or []):
@@ -756,10 +759,14 @@ def verify(plan_doc, post_readback, apply_result=None):
         ('grid-style', 'grid_style_promotions', 'gridStyleId'),
     ):
         for promo in ref.get(list_key) or []:
+            unread = [nid for nid in promo['node_ids'] if nid in by_id and field_key not in by_id[nid]]
+            unobserved += [f'{nid}.{field_key}' for nid in unread]
             if style_kind == 'effect-style':
                 expected_effects_norm = _normalized_effects_list(promo.get('effects'))
                 promo_sids = {}
                 for nid in promo['node_ids']:
+                    if nid in unread:
+                        continue
                     node = by_id.get(nid)
                     sid = node.get(field_key) if node else None
                     if not node or not isinstance(sid, str) or not sid:
@@ -781,6 +788,8 @@ def verify(plan_doc, post_readback, apply_result=None):
                     errors.append(f"missing-effect-style-definition: {promo['style_name']} ({shared_sid})")
                     continue
                 style_row = styles_by_id.get(shared_sid)
+                if 'effects' not in (style_row or {}):
+                    unobserved.append(f"{promo['style_name']}.effects")
                 if style_row is not None:
                     if style_row.get('name') != promo['style_name']:
                         errors.append(f"mismatched-promoted-{style_kind}-name: {promo['style_name']}")
@@ -800,16 +809,21 @@ def verify(plan_doc, post_readback, apply_result=None):
                             order_mismatch = True
                 if order_mismatch:
                     continue
-                for nid in promo['node_ids']:
+                for nid in promo_sids:
                     checks.append({'kind': style_kind, 'node_id': nid, 'style_id': shared_sid, 'status': 'match'})
                 continue
             for nid in promo['node_ids']:
+                if nid in unread:
+                    continue
                 node = by_id.get(nid)
                 sid = node.get(field_key) if node else None
                 if not node or not isinstance(sid, str) or not sid:
                     errors.append(f"missing-promoted-{style_kind}: {nid}")
                     continue
-                if sid in styles_by_id and styles_by_id[sid].get('name') != promo['style_name']:
+                if sid not in styles_by_id:
+                    unobserved.append(f"{nid}.{field_key}.name")
+                    continue
+                if styles_by_id[sid].get('name') != promo['style_name']:
                     errors.append(f"mismatched-promoted-{style_kind}-name: {nid}")
                     continue
                 checks.append({'kind': style_kind, 'node_id': nid, 'style_id': sid, 'status': 'match'})
@@ -819,57 +833,48 @@ def verify(plan_doc, post_readback, apply_result=None):
         if not frame or frame.get('layoutMode') != conv['direction']:
             errors.append(f"unconverted-autolayout: {conv['frame_id']}")
             continue
-        layout_ok = True
-        if conv.get('wrap') is True and 'layoutWrap' in frame and frame.get('layoutWrap') != 'WRAP':
-            errors.append(f"autolayout-wrap-mismatch: {conv['frame_id']}")
-            layout_ok = False
-        if 'counter_axis_spacing' in conv and 'counterAxisSpacing' in frame:
-            if not _finite(frame['counterAxisSpacing']) or abs(frame['counterAxisSpacing'] - conv['counter_axis_spacing']) > 0.01:
-                errors.append(f"autolayout-counter-spacing-mismatch: {conv['frame_id']}")
-                layout_ok = False
+        column_gap, row_gap = conv.get('column_gap', conv.get('gap')), conv.get('row_gap', conv.get('gap'))
+        planned = [('wrap', 'layoutWrap', 'WRAP' if conv.get('wrap') is True else None), ('counter-spacing', 'counterAxisSpacing', conv.get('counter_axis_spacing'))]
         if conv['direction'] == 'GRID':
-            if 'grid_columns' in conv and 'gridColumnCount' in frame and frame.get('gridColumnCount') != conv['grid_columns']:
-                errors.append(f"autolayout-grid-columns-mismatch: {conv['frame_id']}")
+            planned += [('grid-columns', 'gridColumnCount', conv.get('grid_columns')), ('grid-rows', 'gridRowCount', conv.get('grid_rows')),
+                        ('grid-column-gap', 'gridColumnGap', column_gap), ('grid-row-gap', 'gridRowGap', row_gap)]
+            for name, key in (('gridColumnSizes', 'grid_column_sizes'), ('gridRowSizes', 'grid_row_sizes')):
+                if conv.get(key) and isinstance(frame.get(name), list):
+                    # Figma can add the value of a HUG track, and a plan can leave a value out.
+                    tracks = [(track.get('type'), None if track.get('type') == 'HUG' else track.get('value')) for track in conv[key]]
+                    found = [(track.get('type'), track.get('value') if at < len(tracks) and tracks[at][1] is not None else None) for at, track in enumerate(frame[name])]
+                    if tracks != found:
+                        errors.append(f"autolayout-{name}-mismatch: {conv['frame_id']}")
+                elif conv.get(key):
+                    unobserved.append(f"{conv['frame_id']}.{name}")
+        else:
+            planned.append(('gap', 'itemSpacing', conv.get('gap')))
+        planned += [(name, name, value) for name, value in zip(('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'), conv.get('padding') or ())]
+        planned += [(name, name, conv.get(key)) for key, name in (
+            ('primary_axis_align', 'primaryAxisAlignItems'), ('counter_axis_align', 'counterAxisAlignItems'),
+            ('sizing_horizontal', 'layoutSizingHorizontal'), ('sizing_vertical', 'layoutSizingVertical'),
+            ('min_width', 'minWidth'), ('max_width', 'maxWidth'), ('min_height', 'minHeight'), ('max_height', 'maxHeight'))]
+        layout_ok = True
+        for name, field, value in planned:
+            if value is None:
+                continue
+            if field not in frame:
+                unobserved.append(f"{conv['frame_id']}.{field}")
                 layout_ok = False
-            if 'grid_rows' in conv and 'gridRowCount' in frame and frame.get('gridRowCount') != conv['grid_rows']:
-                errors.append(f"autolayout-grid-rows-mismatch: {conv['frame_id']}")
+            elif frame[field] != value and not (_finite(value) and _finite(frame[field]) and abs(frame[field] - value) <= 0.01):
+                errors.append(f"autolayout-{name}-mismatch: {conv['frame_id']}")
                 layout_ok = False
-            exp_col_gap = conv.get('column_gap', conv.get('gap'))
-            exp_row_gap = conv.get('row_gap', conv.get('gap'))
-            if exp_col_gap is not None and 'gridColumnGap' in frame and (not _finite(frame['gridColumnGap']) or abs(frame['gridColumnGap'] - exp_col_gap) > 0.01):
-                errors.append(f"autolayout-grid-column-gap-mismatch: {conv['frame_id']}")
-                layout_ok = False
-            if exp_row_gap is not None and 'gridRowGap' in frame and (not _finite(frame['gridRowGap']) or abs(frame['gridRowGap'] - exp_row_gap) > 0.01):
-                errors.append(f"autolayout-grid-row-gap-mismatch: {conv['frame_id']}")
-                layout_ok = False
-        elif 'gap' in conv and 'itemSpacing' in frame:
-            if not _finite(frame['itemSpacing']) or abs(frame['itemSpacing'] - conv['gap']) > 0.01:
-                errors.append(f"autolayout-gap-mismatch: {conv['frame_id']}")
-                layout_ok = False
-        if isinstance(conv.get('padding'), list) and len(conv['padding']) == 4:
-            for pad_val, figma_key in zip(conv['padding'], ('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft')):
-                if figma_key in frame and (not _finite(frame[figma_key]) or abs(frame[figma_key] - pad_val) > 0.01):
-                    errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
-                    layout_ok = False
-        for plan_key, figma_key in (('primary_axis_align', 'primaryAxisAlignItems'), ('counter_axis_align', 'counterAxisAlignItems'),
-                                    ('sizing_horizontal', 'layoutSizingHorizontal'), ('sizing_vertical', 'layoutSizingVertical')):
-            if plan_key in conv and figma_key in frame and frame.get(figma_key) != conv[plan_key]:
-                errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
-                layout_ok = False
-        for plan_key, figma_key in (('min_width', 'minWidth'), ('max_width', 'maxWidth'), ('min_height', 'minHeight'), ('max_height', 'maxHeight')):
-            if plan_key in conv and figma_key in frame:
-                if not _finite(frame[figma_key]) or abs(frame[figma_key] - conv[plan_key]) > 0.01:
-                    errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
-                    layout_ok = False
         if layout_ok:
             checks.append({'kind': 'auto-layout', 'frame_id': conv['frame_id'], 'layoutMode': frame.get('layoutMode'), 'status': 'match'})
 
     return {
-        'ok': not errors,
-        'passed': not errors,
-        'summary': {'checks': len(checks), 'errors': len(errors)},
+        'ok': not errors and not unobserved,
+        'passed': not errors and not unobserved,
+        'status': 'failed' if errors else 'partial' if unobserved else 'matched',
+        'summary': {'checks': len(checks), 'errors': len(errors), 'unobserved': len(unobserved)},
         'checks': checks,
         'errors': errors,
+        'unobserved': unobserved,
         'undo_guidance': _undo_guidance(plan_doc),
     }
 
@@ -1042,7 +1047,8 @@ def main(argv=None):
             res = verify(p_doc, rb, apply_result=apply_res)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         if res.get('status') == 'partial':
-            print('figma-refactor: not observed: the styles and variables of the file. Take both reads with figma_control.py plan-run --kind fast-read --persist', file=sys.stderr)
+            missing = res.get('unobserved') or ['the styles and variables of the file']
+            print(f'figma-refactor: not observed: {", ".join(missing[:20])}{f" and {len(missing) - 20} more" if len(missing) > 20 else ""}. Take each read with figma_control.py plan-run --kind fast-read --persist', file=sys.stderr)
             return 3
         return 0 if (res.get('passed', True) if args.command in ('verify', 'verify-restore') else True) else 1
     except (OSError, ValueError, TypeError, KeyError) as exc:

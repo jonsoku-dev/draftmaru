@@ -387,7 +387,7 @@ def run(root=None, *, file_key=None, page_id=None, timeout=30, out=None, with_fa
                     edit_row['refactor_verification'] = ref_ver
                     if not ref_ver.get('passed'):
                         edit_row['status'] = 'failed'
-                        edit_row['notes'] = f"{edit_row.get('notes', '')} Refactor verify failed: {'; '.join(ref_ver.get('errors', []))}".strip()
+                        edit_row['notes'] = f"{edit_row.get('notes', '')} Refactor verify failed: {'; '.join([*ref_ver['errors'], *(f'not read: {name}' for name in ref_ver['unobserved'])])}".strip()
             rows_by_id[SCENARIOS[1]['id']] = edit_row
         except (OSError, ValueError, TypeError, KeyError, figma_control.ControlDiagnostic, figma_control.ReadinessError) as exc:
             rows_by_id[SCENARIOS[1]['id']] = _empty_evidence_row(

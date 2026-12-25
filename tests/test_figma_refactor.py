@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Tests for existing Figma file auto-refactor diagnosis, planning, and verification."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import sys
@@ -11,6 +13,22 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import figma_refactor
 import native_edit
+
+
+def converted(frame, conversion):
+    """Give a frame what a correct apply and a fast read say about it."""
+    frame.update(layoutMode=conversion['direction'], itemSpacing=conversion.get('gap', 0),
+                 **dict(zip(('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'), conversion['padding'])))
+    if conversion.get('wrap'):
+        frame.update(layoutWrap='WRAP', counterAxisSpacing=conversion['counter_axis_spacing'])
+    for planned, field in (('grid_columns', 'gridColumnCount'), ('grid_rows', 'gridRowCount'), ('column_gap', 'gridColumnGap'), ('row_gap', 'gridRowGap')):
+        if planned in conversion:
+            frame[field] = conversion[planned]
+
+
+def _properties(extraction, target):
+    return {f"{prop['name']}#1:0": {'value': target.get('property_values', {}).get(prop['name'], prop['default_value'])}
+            for prop in extraction.get('component_properties') or []}
 
 
 def _sample_readback():
@@ -105,10 +123,9 @@ class FigmaRefactorTests(unittest.TestCase):
                         node['boundVariables'][b['field']] = {'type': 'VARIABLE_ALIAS', 'id': vid}
             for ext in pdoc['refactor']['component_extractions']:
                 for idx, tgt in enumerate(ext['instance_targets'], start=1):
-                    post['nodes'].append({'id': f'9:{idx}', 'type': 'INSTANCE', 'refactorTargetKey': tgt['node_id']})
+                    post['nodes'].append({'id': f'9:{idx}', 'type': 'INSTANCE', 'refactorTargetKey': tgt['node_id'], 'componentProperties': _properties(ext, tgt)})
             for conv in pdoc['refactor']['auto_layout_conversions']:
-                node = next(n for n in post['nodes'] if n['id'] == conv['frame_id'])
-                node['layoutMode'] = conv['direction']
+                converted(next(n for n in post['nodes'] if n['id'] == conv['frame_id']), conv)
             ver = figma_refactor.verify(pdoc, post)
             self.assertTrue(ver['passed'], ver['errors'])
 
@@ -159,13 +176,15 @@ class FigmaRefactorTests(unittest.TestCase):
                 n = next(row for row in post['nodes'] if row['id'] == b['node_id'])
                 n['fills'][0]['boundVariables'] = {'color': {'type': 'VARIABLE_ALIAS', 'id': 'V:1'}}
 
+            extraction = pdoc['refactor']['component_extractions'][0]
             # Verify both expert_readback pluginData.refactorTargetKey and apply_result receipt resolution
             post['expert_readback'] = {
-                'nodes': [{'id': '9:1', 'type': 'INSTANCE', 'pluginData': {'refactorTargetKey': targets[0]['node_id']}}]
+                'nodes': [{'id': '9:1', 'type': 'INSTANCE', 'pluginData': {'refactorTargetKey': targets[0]['node_id']},
+                           'componentProperties': _properties(extraction, targets[0])}]
             }
-            post['nodes'].append({'id': '9:2', 'type': 'INSTANCE'})
+            post['nodes'].append({'id': '9:2', 'type': 'INSTANCE', 'componentProperties': _properties(extraction, targets[1])})
             for conv in pdoc['refactor']['auto_layout_conversions']:
-                next(row for row in post['nodes'] if row['id'] == conv['frame_id'])['layoutMode'] = conv['direction']
+                converted(next(row for row in post['nodes'] if row['id'] == conv['frame_id']), conv)
             receipt = {'refactor': {'instances': [{'source_target': targets[1]['node_id'], 'instance_id': '9:2'}]}}
             ver = figma_refactor.verify(pdoc, post, apply_result=receipt)
             self.assertTrue(ver['passed'], ver['errors'])
@@ -201,8 +220,21 @@ class FigmaRefactorTests(unittest.TestCase):
             post['nodes'][1]['layoutMode'] = 'HORIZONTAL'
             post_path.write_text(json.dumps(post), encoding='utf-8')
             app_path.write_text(json.dumps({'refactor': {}}), encoding='utf-8')
-            code = figma_refactor.main(['verify', '--plan', str(plan_path), '--readback', str(post_path), '--apply-result', str(app_path)])
-            self.assertEqual(code, 0)
+            command = ['verify', '--plan', str(plan_path), '--readback', str(post_path), '--apply-result', str(app_path)]
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(figma_refactor.main(command), 3)
+            result = json.loads(out.getvalue())
+            self.assertEqual((result['status'], result['passed'], result['errors']), ('partial', False, []))
+            self.assertEqual(result['unobserved'], [f'10:0.{field}' for field in (
+                'layoutWrap', 'counterAxisSpacing', 'itemSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft')])
+            self.assertIn('10:0.layoutWrap, 10:0.counterAxisSpacing', err.getvalue())
+            self.assertIn('plan-run --kind fast-read --persist', err.getvalue())
+
+            converted(post['nodes'][1], convs[0])
+            post_path.write_text(json.dumps(post), encoding='utf-8')
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(figma_refactor.main(command), 0)
 
     def test_rejects_outer_control_envelope_in_diagnose_plan_and_verify(self):
         rb = _sample_readback()
