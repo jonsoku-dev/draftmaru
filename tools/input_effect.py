@@ -897,7 +897,11 @@ def write_record(root, record, relative_out):
         raise ValueError('Refusing to overwrite an input')
     if not target.resolve().is_relative_to(root):
         raise ValueError('Record output escapes the fixture root')
-    target.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    try:
+        target.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    except BaseException:
+        target.unlink(missing_ok=True)  # half a record would refuse the next try
+        raise
     return target
 
 

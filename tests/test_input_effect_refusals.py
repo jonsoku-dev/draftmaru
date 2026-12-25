@@ -1,5 +1,6 @@
 """Every reason a declared input is refused instead of being counted as consumed. Local files only, no browser render."""
 import copy
+import errno
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'examples/regression-program'
@@ -106,6 +108,17 @@ class InputRefusalTests(unittest.TestCase):
             input_effect.write_record(self.root, record, 'atlas/brief.md')
         with self.assertRaisesRegex(ValueError, 'no source hashes'):
             input_effect.freshness({}, self.root)
+
+    def test_a_record_that_could_not_be_written_can_be_written_again(self):
+        record = input_effect.project(self.root, self.spec)
+        def full(path, data, **options):
+            path.write_bytes(data.encode()[:1024])
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with patch.object(Path, 'write_text', full), self.assertRaisesRegex(OSError, 'No space left'):
+            input_effect.write_record(self.root, record, 'atlas/record.json')
+        self.assertFalse((self.root / 'atlas/record.json').exists())
+        stored = json.loads(input_effect.write_record(self.root, record, 'atlas/record.json').read_text(encoding='utf-8'))
+        self.assertEqual(stored, json.loads(json.dumps(record)))
 
     def test_a_shared_summary_shows_no_private_place(self):
         def record(*assets):
