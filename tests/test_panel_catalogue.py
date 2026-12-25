@@ -1,7 +1,6 @@
 """A panel render sees one consistent set of translations, refreshed on the next call."""
 from collections import Counter
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -132,17 +131,15 @@ class PanelCatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unsupported standalone view style contract'):
             css('', schema='other')
 
-    def test_an_unchanged_runtime_file_is_read_once_and_a_missing_one_is_an_error(self):
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'runtime.js'
-        with self.assertRaises(FileNotFoundError):
-            panel._read_cached_text(path, None)
-        path.write_text('first', encoding='utf-8')
-        self.assertEqual(panel._read_cached_text(path, None), ('first', None), 'a fresh file may still change')
-        os.utime(path, (1, 1))
-        info = path.stat()
-        later = info.st_ctime_ns + 3_000_000_000
-        with patch.object(panel.time, 'time_ns', return_value=later):
-            text, cache = panel._read_cached_text(path, None)
-            self.assertEqual((text, cache[1]), ('first', 'first'))
-            with patch.object(Path, 'read_text', side_effect=AssertionError('read again')):
-                self.assertEqual(panel._read_cached_text(path, cache), ('first', cache))
+    def test_a_changed_runtime_file_is_used_and_a_missing_one_is_an_error(self):
+        root = self.bridge().parent
+        shutil.copytree(panel.ROOT / 'tools', root / 'tools', ignore=lambda _folder, names: set(names) - {'maintenance-contract.json'})
+        shutil.copy2(panel.ROOT / 'LICENSE', root)
+        for path in (panel.BRIDGE / 'panel_i18n.js', root / 'LICENSE'):
+            for text in ('first text', 'other text'):
+                path.write_text(text, encoding='utf-8')
+                self.assertIn(text, panel.render_app('relay'))
+            path.unlink()
+            with self.subTest(path=path.name), self.assertRaises(FileNotFoundError):
+                panel.render_app('relay')
+            path.write_text('back', encoding='utf-8')

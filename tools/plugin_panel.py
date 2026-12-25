@@ -23,11 +23,8 @@ _PET_ASSET_NAME_RE = re.compile(r'[a-z0-9-]+[.]png')
 _SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
 _DASH_RUN_RE = re.compile(r'-(?=-)')
 _LOCALES_CACHE = None
-_PANEL_I18N_CACHE = None
 _PET_IMAGE_CACHE = {}
-_ESCAPED_SCRIPT_CACHE = None
 _INLINE_MODEL_CACHE = None
-_LICENSE_CACHE = None
 
 
 def load_view_registry(*, root=ROOT, graph_path=None):
@@ -195,26 +192,6 @@ def _inline_panel_messages(view):
     return encoded
 
 
-def _read_cached_text(path, current_cache):
-    safe_cutoff = time.time_ns() - 2_000_000_000
-    try:
-        st = os.stat(path)
-    except OSError:
-        st = None
-    if st is not None:
-        sig = (os.fspath(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-        cacheable = st.st_mtime_ns < safe_cutoff and st.st_ctime_ns < safe_cutoff
-        if cacheable and current_cache is not None and current_cache[0] == sig:
-            return current_cache[1], current_cache
-    else:
-        sig = None
-        cacheable = False
-    text = path.read_text(encoding='utf-8')
-    if cacheable:
-        return text, (sig, text)
-    return text, current_cache
-
-
 def standalone_view_css(view, bridge):
     data = json.loads((bridge / 'standalone-views.json').read_bytes())
     if data['schema'] != 'draftmaru-standalone-style-v1':
@@ -306,21 +283,8 @@ def _clone_json_containers(value):
     return value
 
 
-def _escaped_panel_script(root):
-    global _ESCAPED_SCRIPT_CACHE
-    raw = read_panel_artifact(root, 'script')
-    cached = _ESCAPED_SCRIPT_CACHE
-    if cached is not None and cached[0] is raw:
-        return cached[1]
-    escaped = _SCRIPT_CLOSE_RE.sub(lambda _match: r'<\/script', raw)
-    _ESCAPED_SCRIPT_CACHE = (raw, escaped)
-    return escaped
-
-
 def project_license():
-    global _LICENSE_CACHE
-    text, _LICENSE_CACHE = _read_cached_text(BRIDGE.parent / 'LICENSE', _LICENSE_CACHE)
-    return text.strip()
+    return (BRIDGE.parent / 'LICENSE').read_text(encoding='utf-8').strip()
 
 
 def comment_text(text):
@@ -344,15 +308,14 @@ def script_notice():
 
 def render_app(view, model=None, *, view_registry=None):
     """Render one view of the locally bundled React application."""
-    global _PANEL_I18N_CACHE, _INLINE_MODEL_CACHE
+    global _INLINE_MODEL_CACHE
     registry = VIEW_REGISTRY if view_registry is None else view_registry
     if view not in registry:
         raise ValueError('Unknown Figma app view')
     def inline_data(value):
         return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
-    i18n_js, _PANEL_I18N_CACHE = _read_cached_text(BRIDGE / 'panel_i18n.js', _PANEL_I18N_CACHE)
-    runtime = i18n_js.replace('__FLOW_MESSAGES__', _inline_panel_messages(registry[view]['locale']))
-    script = _escaped_panel_script(BRIDGE.parent)
+    runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', _inline_panel_messages(registry[view]['locale']))
+    script = _SCRIPT_CLOSE_RE.sub(lambda _match: r'<\/script', read_panel_artifact(BRIDGE.parent, 'script'))
     css = read_panel_artifact(BRIDGE.parent, 'bundleStyle')
     if not model:
         data = '{}'
