@@ -162,7 +162,7 @@
       const source = tasksOf(state.taskCount).filter(function (task) { return !projectId || task.projectId === projectId; });
       const page = router.pageItems(source, state.list, function (task) { return task.title; });
       const empty = page.total ? {} : { state: 'empty', notice: { kind: 'info', text: '조건에 맞는 할 일이 없습니다.' } };
-      return shell(state, route, Object.assign(empty, { table: { columns: ['할 일', '프로젝트', '기한'], rows: page.rows.map(function (task) { return [task.title, task.projectId, task.due]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
+      return shell(state, route, Object.assign(empty, { opens: page.total ? { projectId: page.rows[0].projectId } : {}, table: { columns: ['할 일', '프로젝트', '기한'], rows: page.rows.map(function (task) { return [task.title, task.projectId, task.due]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
     }
     if (route.id === 'SCR-ATLAS-06') {
       const source = tasksOf(state.taskCount).filter(function (task) { return task.projectId === located.params.projectId; });
@@ -170,7 +170,7 @@
         const rows = source.filter(function (task) { return task.column === column; });
         return { id: column, title: column, total: rows.length, rows: rows.slice(0, 20).map(function (task) { return task.title; }) };
       });
-      return shell(state, route, { board: board, prose: '보이는 칸만 세었습니다. ' + board.map(function (column) { return column.title + ' ' + column.rows.length + '/' + column.total; }).join(', ') });
+      return shell(state, route, { opens: source.length ? { taskId: source[0].id } : {}, board: board, prose: '보이는 칸만 세었습니다. ' + board.map(function (column) { return column.title + ' ' + column.rows.length + '/' + column.total; }).join(', ') });
     }
     if (route.id === 'SCR-ATLAS-07') {
       const taskId = located.params.taskId;
@@ -261,7 +261,7 @@
     const located = router.match(state.app.routes, state.path);
     if (!located || located.route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
     if ((located.route.access && located.route.access[roleOf(state)]) === 'denied') return router.patch(state, { notice: { kind: 'error', text: '이 역할로는 진행할 수 없습니다.' } });
-    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, located.params)); }).find(Boolean);
+    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, located.params, view(state).opens)); }).find(Boolean);
     return target ? remember(state, target) : state;
   }
 

@@ -87,6 +87,31 @@ visit('A new article opens in the editor with the text that was typed', '/paper/
   assert.match(await text('#data-table'), /아직 제목이 짧은 초고draft새 제목draft/);
 });
 
+visit('The review list opens the listed draft', '/paper/studio/articles/new?role=editor', async ({wait, click, type, text}) => {
+  await type('#article-title', '둘째 글');
+  await click('#primary-action');
+  await wait("location.pathname.endsWith('/edit')");
+  await click('#primary-action');
+  await wait("location.pathname === '/paper/studio/reviews'");
+  await click('#primary-action');
+  await wait("location.pathname.startsWith('/paper/studio/reviews/')");
+  assert.match(await text('#prose'), /둘째 글.*in-review/s);
+});
+
+for (const [path, filter, page] of [
+  ['/morrow/search', '오크', '/morrow/products/oak'],
+  ['/paper/search', '글 4', '/paper/articles/article-4'],
+  ['/atlas/projects?signed=1&workspace=northwind', '할 일 2', '/atlas/projects/harbor'],
+]) {
+  visit(`The main button of ${path} opens the first listed record`, path, async ({evaluate, wait, click, type}) => {
+    const before = await evaluate('location.pathname');
+    await type('#list-filter', filter);
+    await click('#primary-action');
+    await wait(`location.pathname !== ${JSON.stringify(before)}`);
+    assert.equal(await evaluate('location.pathname'), page);
+  });
+}
+
 for (const [path, ...pages] of [
   ['/morrow/orders/complete/order-2', '/morrow/orders/order-2', '/morrow/returns/new/order-2'],
   ['/atlas/projects/harbor?signed=1&workspace=northwind', '/atlas/projects/harbor/board'],

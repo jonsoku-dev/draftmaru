@@ -135,7 +135,7 @@
     if (route.id === 'SCR-PAPER-01' || route.id === 'SCR-PAPER-02' || route.id === 'SCR-PAPER-04' || route.id === 'SCR-PAPER-05') {
       const source = route.id === 'SCR-PAPER-05' ? published.filter(function (item) { return state.saved.includes(item.id); }) : published;
       const page = router.pageItems(source, state.list, function (item) { return item.title + ' ' + item.body; });
-      return shell(state, route, { state: page.total ? 'content' : 'empty', prose: page.total ? page.rows[0].title : '읽을 글이 없습니다.', cards: page.rows.map(function (item) { return { id: item.id, title: item.title, meta: item.status }; }), table: { columns: ['글'], rows: page.rows.map(function (item) { return [item.title]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } });
+      return shell(state, route, { opens: page.total ? { slug: page.rows[0].slug } : {}, state: page.total ? 'content' : 'empty', prose: page.total ? page.rows[0].title : '읽을 글이 없습니다.', cards: page.rows.map(function (item) { return { id: item.id, title: item.title, meta: item.status }; }), table: { columns: ['글'], rows: page.rows.map(function (item) { return [item.title]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } });
     }
     if (route.id === 'SCR-PAPER-03') {
       const article = state.articles.find(function (item) { return item.slug === located.params.slug; });
@@ -144,7 +144,8 @@
     }
     if (route.id === 'SCR-PAPER-07' || route.id === 'SCR-PAPER-10') {
       const source = route.id === 'SCR-PAPER-10' ? state.articles.filter(function (item) { return item.status === 'in-review' || item.status === 'changes-requested' || item.status === 'rejected'; }) : state.articles.filter(function (item) { return item.status !== 'published'; });
-      return shell(state, route, { table: { columns: ['제목', '상태'], rows: source.map(function (item) { return [item.title, item.status]; }), total: source.length, page: 1, pages: 1, measured: 'current page only' }, state: source.length ? 'content' : 'empty' });
+      const next = source.find(function (item) { return item.status === 'in-review'; }) || source[0];
+      return shell(state, route, { opens: next ? { reviewId: next.id } : {}, table: { columns: ['제목', '상태'], rows: source.map(function (item) { return [item.title, item.status]; }), total: source.length, page: 1, pages: 1, measured: 'current page only' }, state: source.length ? 'content' : 'empty' });
     }
     if (route.id === 'SCR-PAPER-09') {
       const draft = state.drafts[located.params.articleId] || { title: '', body: '' };
@@ -226,7 +227,7 @@
       return remember(router.patch(state, { articles: articles }), '/', { notice: { kind: 'saved', text: '가상 발행했습니다. 공개 사이트에는 나가지 않습니다.' } });
     }
     if (!route || route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
-    const target = route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, state.app.samples); }).find(Boolean);
+    const target = route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, view(state).opens)); }).find(Boolean);
     if (action === 'ACT-PAPER-03') {
       const saved = dispatch(state, 'save-article');
       return remember(saved, target, { notice: saved.notice });

@@ -145,7 +145,7 @@
       const source = route.id === 'SCR-MORROW-06' ? products.filter(function (item) { return state.saved.includes(item.id); }) : products.filter(function (item) { return route.id !== 'SCR-MORROW-02' || item.material; });
       const page = router.pageItems(source, state.list, function (item) { return item.name + ' ' + item.material; });
       const empty = page.total ? {} : { state: 'empty', notice: { kind: 'info', text: '조건에 맞는 상품이 없습니다.' } };
-      return shell(state, route, Object.assign(empty, { cards: page.rows.map(function (item) { return { id: item.id, title: item.name, meta: item.price + '원 · 재고 ' + item.stock }; }), table: { columns: ['상품'], rows: page.rows.map(function (item) { return [item.name]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
+      return shell(state, route, Object.assign(empty, { opens: page.total ? { productId: page.rows[0].id } : {}, cards: page.rows.map(function (item) { return { id: item.id, title: item.name, meta: item.price + '원 · 재고 ' + item.stock }; }), table: { columns: ['상품'], rows: page.rows.map(function (item) { return [item.name]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } }));
     }
     if (route.id === 'SCR-MORROW-04') {
       const product = products.find(function (item) { return item.id === located.params.productId; }) || products[0];
@@ -230,7 +230,7 @@
     }
     const located = router.match(state.app.routes, state.path);
     if (!located || located.route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
-    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, located.params)); }).find(Boolean);
+    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, located.params, view(state).opens)); }).find(Boolean);
     return target ? remember(state, target) : state;
   }
 
