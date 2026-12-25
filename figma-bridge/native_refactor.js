@@ -414,7 +414,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       undo.push(() => { compFrame.resizeWithoutConstraints(width, height); compFrame.x = x; });
       compFrame.resizeWithoutConstraints(right, bottom);
       const box = node => node.absoluteBoundingBox || node, at = box(compFrame), left = at.x + width - right;
-      const covers = page.children.filter(node => node.id !== compFrame.id).map(box).some(other => other.x < at.x + width && other.x + other.width > left && other.y < at.y + bottom && other.y + other.height > at.y);
+      const covers = compFrame.parent.children.filter(node => node.id !== compFrame.id).map(box).some(other => other.x < at.x + width && other.x + other.width > left && other.y < at.y + bottom && other.y + other.height > at.y);
       if (!covers) compFrame.x = x + width - right;
     }
 

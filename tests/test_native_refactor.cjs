@@ -483,6 +483,16 @@ test('native_refactor gives each new component its own place in a section beside
     await moved.run({ extractions: [extract('Row')] });
     assert.deepEqual([place().x, place().width, place().children.map(node => node.absoluteBoundingBox.x)], [1300, 980, [1340, 1340]]);
   }
+  // The user can also put the design and the components into one section.
+  const wrapped = await strictPage(layers);
+  await wrapped.run({ extractions: [extract('Tile')] });
+  const all = wrapped.page.children.slice(), around = wrapped.figma.createSection(), left = Math.min(...all.map(node => node.x)) - 100;
+  around.name = 'Checkout';
+  around.x = left; around.y = -100; around.resizeWithoutConstraints(3000, 1500);
+  for (const node of all) { const { x, y } = node; around.appendChild(node); node.x = x - left; node.y = y + 100; }
+  await wrapped.run({ extractions: [extract('Row')] });
+  const inside = around.children.find(node => node.name === 'Refactored Components').absoluteBoundingBox;
+  assert.ok(inside.x + inside.width < -300);
   assert.deepEqual(await brokenApplies(layers, { extractions: [extract('Tile'), extract('Wide')] }), []);
   // The section can be there already, and then keeps its size when a step fails.
   assert.deepEqual(await brokenApplies([...layers, ['Refactored Components', -500, 0, 100, 100, [['Old', 0, 0, 50, 50]]]], { extractions: [extract('Wide')] }), []);
