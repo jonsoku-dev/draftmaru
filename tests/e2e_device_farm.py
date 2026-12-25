@@ -100,6 +100,8 @@ class WebPageTest(unittest.TestCase):
         with browser() as (port, path):
             for html, expected in ((table % 'overflow-x:auto', set()), (table % 'overflow:auto;max-height:200px', set()), ('<div dir=rtl>' + table % 'overflow-x:auto' + '</div>', set()),
                                    (table % 'overflow-x:auto' + '<script>document.querySelector("div").scrollLeft=9999</script>', set()),
+                                   ('<div style="overflow:auto;height:300px"><p>40 orders</p><div style="height:1500px"><table style="width:900px">' + cells + '</table></div></div>', set()),
+                                   ('<table style="display:block;overflow:auto;max-height:300px">' + cells.replace('<th>', '<th style="min-width:400px">') + '</table>', set()),
                                    (code % 'overflow-x:auto', set()), (code % 'overflow:auto;height:10px', set()), (tabs, set()), (side, set()), (wide, {'wide'}),
                                    ('<div style="position:fixed;left:200px;width:400px">' + side + '</div>', {'wide'}), ('<p id=wide style="width:900px">Terms</p>', {'wide'})):
                 with self.subTest(html[:120]):
