@@ -387,3 +387,13 @@ test('native_refactor refuses a variable of an earlier refactor with another val
   assert.equal(other.toolbar.fills[0].boundVariables, undefined);
   assert.equal(other.variables.length, 1);
 });
+
+test('native_refactor keeps the order of cards that become instances in a frame that gets Auto Layout', async () => {
+  const h = buildHarness();
+  const section = h.card1.parent;
+  section.appendChild(h.makeNode({ id: '3:12', type: 'RECTANGLE', name: 'Last', x: 440, y: 140, width: 180, height: 100 }));
+  const plan = makePlan();
+  plan.refactor.auto_layout_conversions = [{ frame_id: '3:0', before_layout_mode: 'NONE', direction: 'HORIZONTAL', ordered_children: ['3:10', '3:11', '3:12'] }];
+  await h.ctx.nativeRefactorRun(h.figma, plan, 'apply');
+  assert.deepEqual(section.children.filter(node => node.visible).map(node => node.getPluginData('refactorTargetKey') || node.id), ['3:10', '3:11', '3:12']);
+});

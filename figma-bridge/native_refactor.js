@@ -285,6 +285,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       undo.push(() => { try { compFrame.remove(); } catch (_) {} });
     }
     const createdInstances = [];
+    const instanceOf = new Map();
     for (const { ext, template, targets } of resolvedExtractions) {
       const mainComp = figma.createComponent();
       compFrame.appendChild(mainComp);
@@ -416,6 +417,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
           } catch (_) {}
           try { inst.remove(); } catch (_) {}
         });
+        instanceOf.set(tgt.node_id, inst);
         createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null });
       }
     }
@@ -503,7 +505,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         if (Number.isFinite(conv[planKey]) && figmaKey in frame) frame[figmaKey] = conv[planKey];
       }
       for (const cid of conv.ordered_children) {
-        const child = (frame.children || []).find(c => c.id === cid);
+        const child = instanceOf.get(cid) || (frame.children || []).find(c => c.id === cid);
         if (child) frame.appendChild(child);
       }
     }
