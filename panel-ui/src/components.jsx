@@ -33,7 +33,7 @@ export function Shell({ view, title, description, children }) {
   return (
     <>
       {/* Figma's window chrome already shows the product name; keep it for assistive tech only. */}
-      <header className="masthead panel-shell" aria-label={__FLOW_DISPLAY_NAME__}>
+      <header className="masthead panel-shell" aria-label={__PRODUCT_NAME__}>
         <LanguageSelect id="workspace-locale" value={locale} onChange={setLocale} />
       </header>
       <main id="panel-content" className={'workspace view-' + view}>

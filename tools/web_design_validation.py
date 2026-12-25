@@ -55,7 +55,7 @@ def _box(box):
         or box['width'] > _facade().WL['maxDimension']
         or box['height'] > _facade().WL['maxDimension']
     ):
-        raise ValueError('Finite bounded viewport-relative element bounds required')
+        raise ValueError('Finite bounded viewport-relative element bounds required. Wait until the page stops moving, then capture it again')
 
 
 def _validate_web_layout_grids(grids):

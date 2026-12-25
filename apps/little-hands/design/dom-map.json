@@ -2022,7 +2022,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -2126,7 +2126,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -4829,7 +4829,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -4933,7 +4933,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -5944,7 +5944,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -6522,7 +6522,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -7305,7 +7305,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -8218,7 +8218,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -10502,7 +10502,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -10668,7 +10668,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -13385,7 +13385,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -13551,7 +13551,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -14379,7 +14379,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -15076,7 +15076,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -15561,7 +15561,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -16335,7 +16335,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -16802,7 +16802,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -17448,7 +17448,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -17933,7 +17933,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -18637,7 +18637,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -19150,7 +19150,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -19796,7 +19796,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -21017,7 +21017,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -22113,7 +22113,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -23327,7 +23327,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -24385,7 +24385,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -25611,7 +25611,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -26252,7 +26252,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -26753,7 +26753,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -27757,7 +27757,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -28896,7 +28896,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -30046,7 +30046,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -30491,7 +30491,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -31100,7 +31100,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -31664,7 +31664,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -32359,7 +32359,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -33050,7 +33050,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -33654,7 +33654,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -35879,7 +35879,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -39516,7 +39516,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -41039,7 +41039,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -41869,7 +41869,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -43392,7 +43392,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -45051,7 +45051,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -46574,7 +46574,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -48899,7 +48899,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -51151,7 +51151,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -52365,7 +52365,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -53538,7 +53538,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -54226,7 +54226,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -55397,7 +55397,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -56084,7 +56084,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration.json",
-        "sha256": "478d932ee683ad23dff1e12bea69c003ba2d782bb9c45f42d05395bea9aa4022",
+        "sha256": "2b7128f88a8a119997b68744dd979f7b0b7b6430f86219f226694007faf7e5c0",
         "sanitized_getter_sha256": "fe32d419c4f937146f740bda580163986803f3034870ecdd3c4ee4201da03cb6",
         "raw_getter_sha256": "0087d508561b0a0e87a29370dd45436b7334751db94b61a2e9eece76e5d391a5",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -57313,7 +57313,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -58485,7 +58485,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -59716,7 +59716,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -67590,7 +67590,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -77738,7 +77738,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -78364,7 +78364,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -78870,7 +78870,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -79376,7 +79376,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",
@@ -79882,7 +79882,7 @@
       },
       "native_text_calibration": {
         "file": "native-font-calibration-v2.json",
-        "sha256": "72ed8428bac465c7720e4259767adb5f0a61e0e0f1f2685d3359e528a311c992",
+        "sha256": "52c59c8eed6ac3e708c2c88fd6492e0fb7eb7593b672d34658386b8b8f3582e8",
         "sanitized_getter_sha256": "0c8b11f0d16508f3ae276dfd4bb43af12bd0198176992a9bb5e8cadd35c1cb10",
         "raw_getter_sha256": "0727cf51407923a625b95921744041d04c45df6a5199ea5dcb6546539c4878eb",
         "file_key_sha256": "d284a78411b800716c8a7adb210e173708946b8b3a5a67948ed88f17042a9b82",

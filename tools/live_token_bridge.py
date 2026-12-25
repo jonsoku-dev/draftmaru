@@ -88,7 +88,7 @@ def _ident(key: str) -> str:
 
 
 def _css_var(key: str) -> str:
-    return '--ff-' + re.sub(r'[./_]+', '-', key).lower()
+    return '--draftmaru-' + re.sub(r'[./_]+', '-', key).lower()
 
 
 def render_target_payload(patch: dict, target_format: str) -> str:

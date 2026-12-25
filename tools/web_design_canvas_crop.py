@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a new capture using an exact canvas-bounds crop from a supplied screenshot."""
+"""Fill one canvas, or one SVG without a vector form, with its exact area of a supplied screenshot, in a new capture."""
 if __name__ == '__main__' and not __package__:
     import sys
     sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
@@ -80,6 +80,13 @@ def canvas_capture(source, screenshot, canvas_id, extent):
     canvas['previousStatus'] = original_status
     if original_reason:
         canvas['previousReason'] = original_reason
+    coverage = capture.get('coverage')
+    if isinstance(coverage, dict) and coverage.get('omissions'):
+        coverage['omissions'] = [row for row in coverage['omissions'] if row.get('elementId') != canvas_id]
+        if not coverage['omissions']:
+            del coverage['omissions']
+            coverage['reasons'] = [reason for reason in coverage['reasons'] if reason != 'unsupported content omitted']
+            coverage['complete'] = not coverage['reasons']
     return capture
 
 

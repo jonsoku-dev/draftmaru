@@ -1,4 +1,4 @@
-"""Integration tests for ``figma_daemon``, ``ff_rpc``, WS binary blobs, and zero-reopen plan dispatch."""
+"""Integration tests for ``figma_daemon``, ``daemon_rpc``, WS binary blobs, and zero-reopen plan dispatch."""
 import asyncio
 import base64
 import contextlib
@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import blob_store
 import dynamic_plan
-import ff_rpc
+import daemon_rpc
 import figma_control
 import figma_daemon
 import figma_workspace
@@ -196,7 +196,7 @@ class _DaemonRunner:
 
 class FigmaDaemonTests(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix='ff-')
+        self._tmp = tempfile.TemporaryDirectory(prefix='dm-')
         self.base = Path(self._tmp.name).resolve()
         self.workspace = self.base / 'ws'
         assigned = self.base / 'assigned.json'
@@ -308,13 +308,13 @@ class FigmaDaemonTests(unittest.TestCase):
             self.assertEqual(ack['type'], 'session:ack')
             self.assertEqual(ack['session_id'], 'ws-session-1')
 
-            sessions = ff_rpc.rpc_call(self.sock_path, 'sessions.list')
+            sessions = daemon_rpc.rpc_call(self.sock_path, 'sessions.list')
             self.assertEqual(len(sessions['sessions']), 1)
             self.assertEqual(sessions['sessions'][0]['session_id'], 'ws-session-1')
         finally:
             ws.close()
 
-    def test_binary_ffbl_blob_ingest_and_rpc_roundtrip(self):
+    def test_binary_dmbl_blob_ingest_and_rpc_roundtrip(self):
         host = local_endpoint.host_header(self.port)
         code, _hdrs, ws = _ws_raw_handshake(self.port, route=local_endpoint.WS_CONTROL_ROUTE, host=host,
                                             auth_token=self.token)
@@ -329,7 +329,7 @@ class FigmaDaemonTests(unittest.TestCase):
                 'media_type': 'image/png',
                 'sha256': digest,
             }).encode('utf-8')
-            frame = b'FFBL' + struct.pack('>I', len(header)) + header + raw_bytes
+            frame = b'DMBL' + struct.pack('>I', len(header)) + header + raw_bytes
             _ws_send_frame(ws, 0x2, frame)
 
             op, ack_raw, _ = _ws_recv_frame(ws)
@@ -342,7 +342,7 @@ class FigmaDaemonTests(unittest.TestCase):
             self.assertFalse(ack['existed'])
 
             self.assertEqual(blob_store.get_blob(self.workspace, digest), raw_bytes)
-            rpc_blob = ff_rpc.rpc_call(self.sock_path, 'blob.get', {'sha256': digest})
+            rpc_blob = daemon_rpc.rpc_call(self.sock_path, 'blob.get', {'sha256': digest})
             self.assertEqual(base64.b64decode(rpc_blob['data_base64']), raw_bytes)
 
             # Corrupted SHA-256 rejected gracefully with blob:error.
@@ -352,14 +352,14 @@ class FigmaDaemonTests(unittest.TestCase):
                 'media_type': 'image/png',
                 'sha256': '0' * 64,
             }).encode('utf-8')
-            _ws_send_frame(ws, 0x2, b'FFBL' + struct.pack('>I', len(bad_header)) + bad_header + b'abc')
+            _ws_send_frame(ws, 0x2, b'DMBL' + struct.pack('>I', len(bad_header)) + bad_header + b'abc')
             op, err_raw, _ = _ws_recv_frame(ws)
             self.assertEqual(op, 0x1)
             self.assertEqual(json.loads(err_raw.decode('utf-8'))['type'], 'blob:error')
         finally:
             ws.close()
 
-    def test_zero_reopen_dynamic_plan_dispatch_and_ff_rpc_cli(self):
+    def test_zero_reopen_dynamic_plan_dispatch_and_daemon_rpc_cli(self):
         host = local_endpoint.host_header(self.port)
         code, _hdrs, ws = _ws_raw_handshake(self.port, route=local_endpoint.WS_CONTROL_ROUTE, host=host,
                                             auth_token=self.token)
@@ -402,11 +402,11 @@ class FigmaDaemonTests(unittest.TestCase):
             # Wait briefly until session registers.
             deadline = time.monotonic() + 3.0
             while time.monotonic() < deadline:
-                if ff_rpc.rpc_call(self.sock_path, 'sessions.list')['sessions']:
+                if daemon_rpc.rpc_call(self.sock_path, 'sessions.list')['sessions']:
                     break
                 time.sleep(0.01)
 
-            dispatched = ff_rpc.rpc_call(self.sock_path, 'plan.dispatch', {
+            dispatched = daemon_rpc.rpc_call(self.sock_path, 'plan.dispatch', {
                 'kind': 'delta-read',
                 'file_key': 'designfile1',
                 'page_id': '12:1',
@@ -417,7 +417,7 @@ class FigmaDaemonTests(unittest.TestCase):
             self.assertEqual(dispatched['readback']['nodes'], ['12:5', '12:6'])
 
             cli = subprocess.run(
-                [sys.executable, '-B', str(ROOT / 'tools' / 'ff_rpc.py'),
+                [sys.executable, '-B', str(ROOT / 'tools' / 'daemon_rpc.py'),
                  '--workspace', str(self.workspace), '--socket', str(self.sock_path), 'ping'],
                 capture_output=True, text=True, check=True, timeout=10,
             )
@@ -430,9 +430,9 @@ class FigmaDaemonTests(unittest.TestCase):
 
     def test_deep_socket_path_fallback_and_diff_pixels_rpc(self):
         deep_ws = self.base / ('a' * 50) / ('b' * 50) / 'workspace'
-        resolved = ff_rpc.resolve_socket_path(deep_ws)
+        resolved = daemon_rpc.resolve_socket_path(deep_ws)
         self.assertLess(len(os.fspath(resolved).encode('utf-8')), 100)
-        self.assertEqual(resolved, ff_rpc.resolve_socket_path(deep_ws))
+        self.assertEqual(resolved, daemon_rpc.resolve_socket_path(deep_ws))
 
         # Even when TMPDIR itself is long enough to exceed AF_UNIX limits, POSIX falls back to /tmp.
         if os.name == 'posix' and Path('/tmp').is_dir():
@@ -441,7 +441,7 @@ class FigmaDaemonTests(unittest.TestCase):
             old_tempdir = tempfile.tempdir
             try:
                 tempfile.tempdir = str(long_tmp)
-                resolved_long_tmp = ff_rpc.resolve_socket_path(deep_ws)
+                resolved_long_tmp = daemon_rpc.resolve_socket_path(deep_ws)
                 self.assertLess(len(os.fspath(resolved_long_tmp).encode('utf-8')), 100)
             finally:
                 tempfile.tempdir = old_tempdir
@@ -455,7 +455,7 @@ class FigmaDaemonTests(unittest.TestCase):
         restored_png.write_bytes(img_before)
         hidden_png.write_bytes(img_hidden)
 
-        diff = ff_rpc.rpc_call(self.sock_path, 'diff.pixels', {
+        diff = daemon_rpc.rpc_call(self.sock_path, 'diff.pixels', {
             'before_path': str(before_png),
             'hidden_path': str(hidden_png),
             'restored_path': str(restored_png),
@@ -607,8 +607,8 @@ class FigmaDaemonTests(unittest.TestCase):
 
         def frame(header, body=b'data'):
             raw = header if isinstance(header, bytes) else json.dumps(header).encode()
-            return b'FFBL' + struct.pack('>I', len(raw)) + raw + body
-        for data, text in ((b'FFB', 'truncated'), (b'XXXX' + struct.pack('>I', 2) + b'{}', 'Invalid binary frame header'), (frame(b'{'), 'Invalid binary JSON'),
+            return b'DMBL' + struct.pack('>I', len(raw)) + raw + body
+        for data, text in ((b'DMB', 'truncated'), (b'XXXX' + struct.pack('>I', 2) + b'{}', 'Invalid binary frame header'), (frame(b'{'), 'Invalid binary JSON'),
                            (frame({'kind': 'video'}), 'Unsupported binary frame'), (frame({'kind': 'blob', 'media_type': '<b>'}), '')):
             with self.subTest(data=data[:24]):
                 _ws_send_frame(conn, 0x2, data)
@@ -626,7 +626,7 @@ class FigmaDaemonTests(unittest.TestCase):
         for kind in ('selection:changed', 'node:changed'):
             _ws_send_frame(conn, 0x1, json.dumps({'type': kind, 'selection': [{'id': '1:2'}, {'id': '1:3'}]}).encode())
         self.assertEqual(self.ask(conn, {'type': 'ping'})['type'], 'pong')
-        self.assertEqual(ff_rpc.rpc_call(self.sock_path, 'sessions.list')['sessions'][0]['selection_count'], 2)
+        self.assertEqual(daemon_rpc.rpc_call(self.sock_path, 'sessions.list')['sessions'][0]['selection_count'], 2)
         with mock.patch.object(figma_control, 'result', side_effect=[{'state': 'ok'}, ValueError('claim expired')]) as result:
             self.assertEqual(self.ask(conn, {'type': 'operation:result', 'payload': {'id': 'a', 'session_id': 'panel-1'}}),
                              {'type': 'operation:ack', 'id': 'a', 'ok': True, 'result': {'state': 'ok'}})
@@ -643,13 +643,13 @@ class FigmaDaemonTests(unittest.TestCase):
                 self.assertEqual(self.raw_rpc(body)['error']['code'], code)
         self.assertIsNone(self.raw_rpc(b''))
         self.assertIsNone(self.raw_rpc(b'{'))
-        ff_rpc.rpc_call(self.sock_path, 'blob.put', {'data_base64': base64.b64encode(b'x' * 900).decode()})
+        daemon_rpc.rpc_call(self.sock_path, 'blob.put', {'data_base64': base64.b64encode(b'x' * 900).decode()})
         with mock.patch.object(figma_daemon, '_daemon_limits', return_value={**figma_daemon._daemon_limits(), 'maxRpcFrameBytes': 600}):
             reply = self.raw_rpc(json.dumps({**request, 'method': 'blob.get', 'params': {'sha256': hashlib.sha256(b'x' * 900).hexdigest()}}).encode())
         self.assertEqual(reply['error']['code'], 'response-too-large')
 
     def rpc(self, method, **params):
-        return ff_rpc.rpc_call(self.sock_path, method, params)
+        return daemon_rpc.rpc_call(self.sock_path, method, params)
 
     def test_rpc_methods_store_plan_and_judge_in_this_workspace(self):
         digest = hashlib.sha256(b'pixels').hexdigest()
@@ -778,7 +778,7 @@ class FigmaDaemonTests(unittest.TestCase):
         self.addCleanup(process.kill)
         started = json.loads(process.stdout.readline())
         self.assertTrue(started['serving'])
-        self.assertTrue(ff_rpc.rpc_call(started['socket_path'], 'ping')['ok'])
+        self.assertTrue(daemon_rpc.rpc_call(started['socket_path'], 'ping')['ok'])
         process.send_signal(signal.SIGTERM)
         self.assertEqual((process.communicate(timeout=10)[1], process.returncode), ('', 0))
         stderr = io.StringIO()
@@ -791,7 +791,7 @@ class RpcClientTests(unittest.TestCase):
     """The client checks who owns the socket and what comes back before it trusts an answer."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix='ff-')
+        temp = tempfile.TemporaryDirectory(prefix='dm-')
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve()
 
@@ -828,48 +828,48 @@ class RpcClientTests(unittest.TestCase):
         for error, message in ((ConnectionError, 'closed RPC connection'), (ValueError, 'outside permitted bounds'), (ValueError, 'Malformed daemon RPC'),
                                (ValueError, 'Malformed daemon RPC'), (RuntimeError, 'rpc-error: RPC call failed')):
             with self.subTest(message), self.assertRaisesRegex(error, message):
-                ff_rpc.rpc_call(path, 'ping')
-        self.assertEqual(ff_rpc.rpc_call(path, 'ping'), {'n': 1})
+                daemon_rpc.rpc_call(path, 'ping')
+        self.assertEqual(daemon_rpc.rpc_call(path, 'ping'), {'n': 1})
 
     def test_calls_and_sockets_that_are_not_private_are_refused(self):
         path = self.serve()
-        for call, message in ((lambda: ff_rpc.rpc_call(path, ''), 'method name'), (lambda: ff_rpc.rpc_call(path, 'ping', []), 'JSON object'),
-                              (lambda: ff_rpc.rpc_call(self.folder / 'none/d.sock', 'ping'), 'does not exist'), (lambda: ff_rpc.resolve_socket_path('/w', '/' + 'x' * 120), 'AF_UNIX limit')):
+        for call, message in ((lambda: daemon_rpc.rpc_call(path, ''), 'method name'), (lambda: daemon_rpc.rpc_call(path, 'ping', []), 'JSON object'),
+                              (lambda: daemon_rpc.rpc_call(self.folder / 'none/d.sock', 'ping'), 'does not exist'), (lambda: daemon_rpc.resolve_socket_path('/w', '/' + 'x' * 120), 'AF_UNIX limit')):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 call()
-        with mock.patch.object(ff_rpc.runtime_limits, 'LIMITS', {'daemon': {'maxRpcFrameBytes': 10}}), self.assertRaisesRegex(ValueError, 'exceeds frame byte limit'):
-            ff_rpc.rpc_call(path, 'ping')
+        with mock.patch.object(daemon_rpc.runtime_limits, 'LIMITS', {'daemon': {'maxRpcFrameBytes': 10}}), self.assertRaisesRegex(ValueError, 'exceeds frame byte limit'):
+            daemon_rpc.rpc_call(path, 'ping')
         path.chmod(0o644)
         with self.assertRaisesRegex(ValueError, r'owner-only \(0600\)'):
-            ff_rpc.rpc_call(path, 'ping')
+            daemon_rpc.rpc_call(path, 'ping')
         (self.folder / 'plain').write_text('')
         with self.assertRaisesRegex(ValueError, 'not a UNIX domain socket'):
-            ff_rpc.rpc_call(self.folder / 'plain', 'ping')
+            daemon_rpc.rpc_call(self.folder / 'plain', 'ping')
         (self.folder / 'link').symlink_to(path)
         with self.assertRaisesRegex(ValueError, 'symlink daemon socket'):
-            ff_rpc.rpc_call(self.folder / 'link', 'ping')
+            daemon_rpc.rpc_call(self.folder / 'link', 'ping')
         self.folder.chmod(0o755)
         with self.assertRaisesRegex(ValueError, r'owner-only \(0700\)'):
-            ff_rpc.rpc_call(path, 'ping')
+            daemon_rpc.rpc_call(path, 'ping')
         real, link = self.folder / 'real', self.folder / 'alias'
         real.mkdir()
         link.symlink_to(real)
         with self.assertRaisesRegex(ValueError, 'symlink daemon socket directory'):
-            ff_rpc.ensure_socket_parent(link / 'new/d.sock')
+            daemon_rpc.ensure_socket_parent(link / 'new/d.sock')
 
     def test_a_dispatched_design_batch_waits_for_its_own_deadline(self):
         path = self.serve(self.frame(ok=True, result={'status': 'ok'}), self.frame(ok=True, result={'status': 'rolled-back'}))
         with mock.patch.object(socket.socket, 'settimeout', autospec=True) as settimeout:
-            ff_rpc.rpc_call(path, 'plan.dispatch', {'plan_id': 'p1'})
+            daemon_rpc.rpc_call(path, 'plan.dispatch', {'plan_id': 'p1'})
         self.assertEqual(settimeout.call_args.args[-1], dynamic_plan.default_timeout_seconds('design-ops') + local_endpoint.timeout_seconds('longPollSlack'))
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            code = ff_rpc.main(['--workspace', str(self.folder), '--socket', str(path), '--params', '{"plan_id":"p1"}', 'plan.dispatch'])
+            code = daemon_rpc.main(['--workspace', str(self.folder), '--socket', str(path), '--params', '{"plan_id":"p1"}', 'plan.dispatch'])
         self.assertEqual((code, json.loads(stdout.getvalue())), (2, {'status': 'rolled-back'}))
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            self.assertEqual(ff_rpc.main(['--workspace', str(self.folder), '--params', '{', 'ping']), 2)
-        self.assertIn('ff-rpc: Expecting property name', stderr.getvalue())
+            self.assertEqual(daemon_rpc.main(['--workspace', str(self.folder), '--params', '{', 'ping']), 2)
+        self.assertIn('daemon-rpc: Expecting property name', stderr.getvalue())
 
 
 if __name__ == '__main__':

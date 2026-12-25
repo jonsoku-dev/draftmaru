@@ -194,6 +194,7 @@ test('web_design binds TextStyle typography without detaching TEXT nodes & appli
     gridRowSizes: [],
     boundVariables: {},
     children: [textNode],
+    resize(width, height) { this.width = width; this.height = height; },
     findAll(pred) { return [textNode].filter(pred); },
     setBoundVariable(field, v) { this.boundVariables[field] = { type: 'VARIABLE_ALIAS', id: v.id }; },
   };

@@ -1102,9 +1102,9 @@ def _verify_draft_flow_starts(packet,readback,keyed):
         for state in candidate.get('entry_states',[candidate['entry_state']])}
     starts=readback.get('flowStartingPoints')
     if not isinstance(starts,list) or any(not isinstance(item,dict) or not isinstance(item.get('nodeId'),str) for item in starts):
-        raise ValueError('Actual Draftmaru starting point readback required')
+        raise ValueError('Actual prototype flow starting point readback required')
     if None in expected or len(starts)!=len(expected) or {item['nodeId'] for item in starts}!=expected:
-        raise ValueError('Actual Draftmaru starting points must match declared entry states and viewports')
+        raise ValueError('Actual prototype flow starting points must match declared entry states and viewports')
 
 
 def _verify_complete_review(packet, raw, keyed):

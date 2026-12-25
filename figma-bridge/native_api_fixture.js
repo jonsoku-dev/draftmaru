@@ -1,8 +1,6 @@
 const NATIVE_API_LAB_MARKER = 'draftmaruNativeApiLab';
 const NATIVE_API_LAB_VERSION = '0.31-scene-v1';
 const NATIVE_API_LAB_PAGE = 'Draftmaru API Probe Lab';
-// A page that 2.x made keeps its earlier name.
-const NATIVE_API_LAB_PAGES = [NATIVE_API_LAB_PAGE, 'Draftmaru API Probe Lab'];
 
 function markNativeApiLabNode(node, semanticId) {
   node.setPluginData(NATIVE_API_LAB_MARKER, JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId}));
@@ -41,7 +39,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
   const originalSelection = [...originalPage.selection];
   let page = null;
   for (const candidate of figma.root.children) {
-    if (candidate.type !== 'PAGE' || !NATIVE_API_LAB_PAGES.includes(candidate.name)) continue;
+    if (candidate.type !== 'PAGE' || candidate.name !== NATIVE_API_LAB_PAGE) continue;
     await candidate.loadAsync();
     if (candidate.getPluginData(NATIVE_API_LAB_MARKER)
         === JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'})) {
@@ -221,7 +219,7 @@ function showNativeApiLabReceipt(figma, result) {
 }
 
 function nativeApiLabPage(figma) {
-  const pages = figma.root.children.filter(node => node.type === 'PAGE' && NATIVE_API_LAB_PAGES.includes(node.name));
+  const pages = figma.root.children.filter(node => node.type === 'PAGE' && node.name === NATIVE_API_LAB_PAGE);
   return pages.find(page => page.id === figma.currentPage.id) || pages[0];
 }
 

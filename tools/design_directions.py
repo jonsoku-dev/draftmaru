@@ -800,7 +800,7 @@ def _require_app_decision(selected):
         if not _app_review(draft):
             raise SelectionRequired(f'{State.WAIT_SELECTION.name}: design-only scope cannot authorize an app. Review the updated implementation brief.')
         if not selected.get('native_review') or (draft.get('mode') == 'direct' and not selected['human'].get('approval')):
-            raise SelectionRequired('Current reviewed Draftmaru and a later design decision are required')
+            raise SelectionRequired('Current reviewed prototype flow and a later design decision are required')
 
 
 def validate_project_selection(selection_path, product_graph, brief_path):

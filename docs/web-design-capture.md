@@ -51,11 +51,13 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | Text | Editable text per line, with the measured font, size, line height, weight, color, and supported `text-transform`. Placeholders use their `::placeholder` style. |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
-| Simple SVG | Editable vectors. A PNG pattern inside a supported inline SVG stays an image layer. |
+| SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. A PNG pattern inside a supported inline SVG stays an image layer. |
+| Icon fonts | Images at four times the size, because Figma does not have the font. |
+| `::before` and `::after` | Shapes, text and icons at their computed place. |
 | Radial gradient with percentage centers and color stops | An editable fill |
 | Same-origin images | Image layers from your local files |
 
-CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. An effect that cannot be applied has a reason. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
+Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. An effect that cannot be applied has a reason. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
 
 ## Shared buttons across screens
 
@@ -73,7 +75,7 @@ A font can take more space in Figma than in the browser. The import centers each
 2. If 4 px is not enough, it moves the text further, still inside the parent.
 3. If there is no room, it makes the overlap as small as possible.
 
-It never deletes text or reduces the font size. `layout_drifts` lists text whose width differs by more than 1 px, or that has a `reason` or `reflowed`. `layout_adjustments` lists text that moved by more than 0.01 px with a smaller width difference. [Check generated text placement](guide.md#generation-text-layout) explains each `reason` and `inspect-flow --require-text-geometry`.
+It never deletes text or reduces the font size. In the import result, `last_text.status` is `verified`, `partially-visible` (the text crosses the edge), `outside-viewport` or `missing`. A `reason` appears only when the page shows more of the text than Figma. `layout_drifts` lists text whose width differs by more than 1 px, or that has a `reason` or `reflowed`. `layout_adjustments` lists text that moved by more than 0.01 px with a smaller width difference. [Check generated text placement](guide.md#generation-text-layout) explains each `reason` and `inspect-flow --require-text-geometry`.
 
 ## Color filters on SVG images
 
@@ -84,6 +86,8 @@ The original vector stays, with a recorded limit, when the filter uses `opacity(
 ## Canvas pixels
 
 The capture records the size, CSS box, device pixel ratio, and PNG of each `<canvas>`. The graph tool adds the PNG as an image layer with `sourceRole: "canvas"`. Those pixels do not include CSS masks, filters, opacity, or elements that cover the canvas.
+
+The same command fills the place of an SVG that has no vector form. The capture lists it in `coverage.omissions` with its ID.
 
 If the browser refuses to read the canvas, for example because it contains cross-origin images, take a screenshot with the same route, viewport, and scroll position. This command cuts out the canvas area and writes a new capture:
 

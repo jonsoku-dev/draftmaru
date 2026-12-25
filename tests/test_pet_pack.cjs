@@ -80,7 +80,7 @@ test('personalization requires a live scoped request and never writes document s
   await request({...base,operation:'read'})
   assert.equal(packets.at(-1).prefs.names.bronze,'A')
   assert.equal(packets.at(-1).prefs.scene,'moon')
-  assert.deepEqual([...store.keys()],['draftmaru.pet.1'],'pets that users saved with 2.x are under this key')
+  assert.deepEqual([...store.keys()],['draftmaru.pet.1'],'saved pets are under this key')
   assert.equal(store.size,1)
   state.figma.fileKey='changed'
   await request({...base,value:{...base.value,scene:'coast'}})

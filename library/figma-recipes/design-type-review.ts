@@ -4,7 +4,7 @@ type ReviewNode = ReviewGraph['nodes'][number];
 const RECIPE_VERSION = '1.0.0';
 const RECIPE_TITLE = 'Draftmaru typography specimen';
 const EXPECTED_GRAPH_ID = 'draftmaru-designer-developer-typography';
-const EXPECTED_AUDIT_SHA256 = '4e907bc440efbcbe8826927fdb6463222b5e9c86d2a9dd7137d5e4ee25c39db8';
+const EXPECTED_AUDIT_SHA256 = 'd122a63ffd1c297467572bfcd225fe0e89013e66ef79cf41ede428afd7aea4bc';
 const EXPECTED_API_REF = '6ae17129b72a124c5be23eec052b9d655dd7f05a';
 const EXPECTED_API_VERSION = '1.143.0';
 const FRAME_NAME_PREFIX = `${RECIPE_TITLE} · v${RECIPE_VERSION}`;
@@ -300,8 +300,7 @@ async function main(): Promise<void> {
   const identity = `graph:${FLOW_REVIEW_GRAPH_SHA256}|selection:${FLOW_REVIEW_SELECTION_SHA256}|audit:${scope.auditSha256}`;
   const name = `${FRAME_NAME_PREFIX} · ${FLOW_REVIEW_GRAPH_SHA256.slice(0, 8)} · ${FLOW_REVIEW_SELECTION_SHA256.slice(0, 8)}`;
   const page = figma.currentPage;
-  // A specimen that 2.x made keeps its earlier name.
-  const matching = page.children.filter(node => [name, name.replace('Draftmaru', 'Draftmaru')].includes(node.name));
+  const matching = page.children.filter(node => node.name === name);
   if (matching.length > 1) throw new Error('Duplicate typography specimen names exist on the selected page.');
   if (matching.length === 1) {
     const existing = matching[0];

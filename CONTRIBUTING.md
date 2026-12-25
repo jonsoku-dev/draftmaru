@@ -11,7 +11,7 @@ You may fork this repository, copy it or download it as a ZIP. You may rename it
 - [`LICENSE`](LICENSE), the MIT license of this project. Add your own copyright line below the existing one. The panel generator needs this file.
 - the third-party notices: every `LICENSE`, `LICENSES.txt` and `NOTICE` file under `vendor/` and `library/`, the [panel library notices](figma-bridge/assets/LICENSES.txt) and the `OFL.txt` of each font
 
-The [OSS inventory](docs/oss-inventory.md) lists what is included under which license. Every release in this repository can be passed on. Of the earlier Draftmaru releases, pass on only 2.7.0 or later, because older ones contain parts that 2.7.0 replaced.
+The [OSS inventory](docs/oss-inventory.md) lists what is included under which license. Every release in this repository can be passed on.
 
 <a id="names"></a>
 

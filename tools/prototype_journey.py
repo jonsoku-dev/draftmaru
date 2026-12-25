@@ -194,7 +194,7 @@ def compile_journey(
         if first_frames:
             starts = [{'nodeId': first_frames[0], 'name': nodes_by_id[first_frames[0]].get('name', 'Start')}]
     if not starts:
-        raise ValueError('No Figma flowStartingPoints or root frames found')
+        raise ValueError('No flowStartingPoints or root frames found')
 
     chosen = None
     if start_flow_id:

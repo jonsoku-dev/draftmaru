@@ -32,7 +32,7 @@ class LiveTokenBridgeTest(unittest.TestCase):
         compose = live_token_bridge.render_target_payload(patch, 'compose')
         flutter = live_token_bridge.render_target_payload(patch, 'flutter')
         rn = live_token_bridge.render_target_payload(patch, 'react-native')
-        self.assertIn('--ff-color-brand-primary: #1D4ED8;', css)
+        self.assertIn('--draftmaru-color-brand-primary: #1D4ED8;', css)
         self.assertIn('public static let radiusCard: Double = 12', swiftui)
         self.assertIn('const val radiusCard: Int = 12', compose)
         self.assertIn('static const num radiusCard = 12;', flutter)
@@ -65,7 +65,7 @@ class LiveTokenBridgeTest(unittest.TestCase):
             self.assertEqual(list(result['skipped']), ['swiftui', 'compose', 'flutter'])
             self.assertIn("swiftui: Design tokens 'color/on-primary' and 'color/onPrimary' produce the same generated name", stderr)
             css = (root / 'out/tokens.css').read_text()
-            for line in ('--ff-space-1-5: 6;', '--ff-space-15: 60;', '--ff-color-onprimary: #fff;', '--ff-color-on-primary: #eee;'):
+            for line in ('--draftmaru-space-1-5: 6;', '--draftmaru-space-15: 60;', '--draftmaru-color-onprimary: #fff;', '--draftmaru-color-on-primary: #eee;'):
                 self.assertIn(line, css)
             self.assertEqual(json.loads((root / 'out/tokens.rn.json').read_text())['tokens'], tokens)
             self.assertFalse((root / 'out/DraftmaruTokens.swift').exists())
@@ -101,7 +101,7 @@ class LiveTokenBridgeTest(unittest.TestCase):
             self.assertEqual((code, json.loads(stdout)['changed']), (0, {'space.md': {'before': 16, 'after': 20}}))
             code, stdout, _ = self.command('emit', '--workspace', root, '--tokens', after, '--out-dir', root / 'out')
             self.assertEqual(code, 0)
-            self.assertEqual((root / 'out/tokens.css').read_text(), ':root {\n  --ff-space-md: 20;\n}\n')
+            self.assertEqual((root / 'out/tokens.css').read_text(), ':root {\n  --draftmaru-space-md: 20;\n}\n')
             self.assertEqual(json.loads(stdout)['artifacts']['css']['path'], str(root / 'out/tokens.css'))
             (root / 'link').symlink_to(root / 'out')
             code, _, stderr = self.command('emit', '--workspace', root, '--tokens', after, '--out-dir', root / 'link')

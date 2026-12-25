@@ -1,0 +1,62 @@
+<!doctype html><meta charset=utf-8><title>Icons</title>
+<style>
+body{margin:0;font:14px Arial;color:#222} .row{position:relative;height:60px;border-bottom:1px solid #eee}
+.btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;background:#eef;border-radius:8px}
+.bar{display:flex;align-items:center;justify-content:space-between;width:300px;height:48px;background:#fee;padding:0 12px;box-sizing:border-box}
+.bgi{width:200px;height:32px;background:#efe url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") no-repeat 8px center/16px 16px;padding-left:32px;line-height:32px}
+.mask{width:24px;height:24px;background:#c00;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") center/contain no-repeat}
+.ps::before{content:"";display:inline-block;width:16px;height:16px;background:#06c;border-radius:50%;margin-right:6px}
+.abs{position:relative;display:block;width:200px;height:32px;background:#ffe}
+.abs::after{content:"";position:absolute;right:8px;top:8px;width:16px;height:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") center/contain no-repeat}
+.glyph::before{content:"\2605";font:20px/1 Arial;color:#c60}
+.chev{position:relative;display:block;width:160px;height:32px;background:#eef}
+.chev::after{content:"";position:absolute;right:12px;top:10px;width:8px;height:8px;border:solid #c00;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.pua::before{content:"\e001";font:20px/1 Arial;color:#06c;display:inline-block}
+.auto{width:200px;height:32px;background:#f7f7f7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") right 8px center/16px no-repeat}
+.sheet{display:block;width:24px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E") -24px 0/48px 24px no-repeat}
+.up{display:inline-block;border-top:6px solid #c00;border-left:6px solid transparent;border-right:6px solid transparent;transform:rotate(180deg)}
+.nosize{position:absolute}.nosize::before{content:"";position:absolute;width:12px;height:12px;background:#00c}
+.caret::after{content:"";display:inline-block;margin-left:4px;border-top:6px solid #c00;border-left:6px solid transparent;border-right:6px solid transparent}
+.floated{width:200px}.floated::after{content:"";float:right;width:10px;height:10px;background:#00c}
+.reversed{display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:8px}.reversed::before{content:"";width:16px;height:16px;background:#00c}
+.hover{border:0;background:#06c;color:#fff}.hover::after{content:"";display:block;width:0;height:2px;background:#c00}
+</style>
+<svg style="display:none"><symbol id="plus" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18" stroke="currentColor" stroke-width="2"/></symbol></svg>
+<div class=row data-c="flex-center"><div class=btn><svg width=20 height=20 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M4 12h16M14 6l6 6-6 6"/></svg></div></div>
+<div class=row data-c="space-between"><div class=bar><span>Title</span><svg width=16 height=16 viewBox="0 0 24 24"><circle cx=12 cy=12 r=10 /></svg></div></div>
+<div class=row data-c="css-sized"><svg style="width:16px;height:16px" width=24 height=24 viewBox="0 0 24 24"><rect x=2 y=2 width=20 height=20 /></svg></div>
+<div class=row data-c="viewbox-only"><svg style="width:16px;height:16px" viewBox="0 0 512 512"><path d="M0 0h512v512H0z"/></svg></div>
+<div class=row data-c="wide-box"><svg style="width:80px;height:20px" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg></div>
+<div class=row data-c="padded"><svg style="width:40px;height:40px;padding:10px;box-sizing:border-box" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg></div>
+<div class=row data-c="sprite-use"><svg width=24 height=24><use href="#plus"/></svg></div>
+<div class=row data-c="rotated"><svg width=24 height=24 viewBox="0 0 24 24" style="transform:rotate(45deg);margin:10px"><path d="M4 11h16v2H4z"/></svg></div>
+<div class=row data-c="css-hidden-part"><svg width=24 height=24 viewBox="0 0 24 24"><path style="display:none" d="M0 0h24v24H0z"/><path opacity=.5 d="M4 11h16v2H4z"/></svg></div>
+<div class=row data-c="gradient"><svg width=24 height=24 viewBox="0 0 24 24"><defs><linearGradient id=g1><stop offset=0 stop-color="#f00"/><stop offset=1 stop-color="#00f"/></linearGradient></defs><path fill="url(#g1)" d="M0 0h24v24H0z"/></svg></div>
+<div class=row data-c="clip"><svg width=24 height=24 viewBox="0 0 24 24"><defs><clipPath id=c1><path d="M0 0h24v24H0z"/></clipPath></defs><g clip-path="url(#c1)"><path d="M4 11h40v2H4z"/></g></svg></div>
+<div class=row data-c="img-svg"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 12h18M12 3v18'/%3E%3C/svg%3E" width=20 height=20></div>
+<div class=row data-c="data-img"><img width=20 height=20 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M0 0h24v24H0z'/%3E%3C/svg%3E"></div>
+<div class=row data-c="bg-icon"><div class=bgi>Search</div></div>
+<div class=row data-c="mask-icon"><div class=mask></div></div>
+<div class=row data-c="pseudo-dot"><span class=ps>Online</span></div>
+<div class=row data-c="pseudo-abs"><span class=abs>Menu</span></div>
+<div class=row data-c="pseudo-glyph"><i class=glyph></i></div>
+<div class=row data-c="shadow-dom"><x-icon></x-icon></div>
+<div class=row data-c="button-icon-label"><button><i class=glyph></i> Save</button></div>
+<div class=row data-c="chevron"><span class=chev>More</span></div>
+<div class=row data-c="icon-font"><i class=pua></i></div>
+<div class=row data-c="auto-size"><div class=auto></div></div>
+<div class=row data-c="sprite-sheet"><i class=sheet></i></div>
+<div class=row data-c="white-mask"><svg width=24 height=24 viewBox="0 0 24 24"><mask id=wm maskUnits=userSpaceOnUse x=0 y=0 width=24 height=24><path d="M0 0h12v24H0z" fill=white /></mask><g mask="url(#wm)"><path d="M0 0h24v24H0z"/></g></svg></div>
+<div class=row data-c="caret"><span class=caret>Menu</span></div>
+<div class=row data-c="turned-caret"><i class=up></i></div>
+<div class=row data-c="no-size"><i class=nosize></i></div>
+<div class=row data-c="floated"><div class=floated>Item</div></div>
+<div class=row data-c="reversed"><div class=reversed><span>label</span></div></div>
+<div class=row data-c="flat-hover"><button class=hover>Buy</button></div>
+<div class=row data-c="inline-symbol"><p style="margin:0;width:200px">Press the &#xe001; key and then keep reading this text.</p></div>
+<div class=row data-c="wide-color"><div style="width:40px;height:20px;background:color(display-p3 1 0 0)"></div></div>
+<div class=row data-c="divider"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0h10v10z'/%3E%3C/svg%3E" style="width:200px;height:20px;display:block"></div>
+<div class=row data-c="many-shapes"><svg id=many width=40 height=40 viewBox="0 0 40 40"></svg></div>
+<div class=row data-c="external-sprite"><svg width=24 height=24><use href="/sprite.svg#plus"/></svg></div>
+<script>many.innerHTML='<path transform="scale(.5)" d="M0 0h9v9z"/>'.repeat(1050);
+customElements.define('x-icon',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<svg width=24 height=24 viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'}})</script>

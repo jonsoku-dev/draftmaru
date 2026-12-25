@@ -42,6 +42,19 @@ async function webResolveLayoutGrids(figma, root, screen, graph, styleCache, cre
   await nativeApplyLocalGridStyle(figma, root, grids, styleName, styleCache, createdAssets);
 }
 
+// Auto layout is a convenience for later edits. The measured position wins when the two disagree.
+function webKeepMeasuredLayout(node, items, width, height) {
+  const off = (a, b) => Math.abs(a - b) > 1;
+  if (!off(node.width, width) && !off(node.height, height) && !items.some(item => off(item.node.x, item.x) || off(item.node.y, item.y)
+      || off(item.node.width, item.width) || off(item.node.height, item.height))) return;
+  node.layoutMode = 'NONE';
+  node.resize(width, height);
+  for (const item of items) {
+    if (off(item.node.width, item.width) || off(item.node.height, item.height)) item.node.resize(item.width, item.height);
+    item.node.x = item.x; item.node.y = item.y;
+  }
+}
+
 function webApplyAutoLayoutHints(root, screen, framesMap) {
   const hinted = (screen.elements || []).filter(el => el && el.kind === 'frame' && el.layoutHints && !el.mask && !el.paint?.alphaMask && !el.paint?.alphaMasks);
   if (!hinted.length) return;
@@ -106,7 +119,10 @@ function webApplyAutoLayoutHints(root, screen, framesMap) {
       if (sorted.some((c, i) => items[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c.node);
     }
     const pad = Array.isArray(hints.padding) && hints.padding.length === 4 ? hints.padding : [0, 0, 0, 0];
+    const { width, height } = node;
     node.layoutMode = mode;
+    // A new auto layout frame hugs its content. An explicit size makes it fixed again.
+    node.resize(width, height);
     node.paddingTop = pad[0];
     node.paddingRight = pad[1];
     node.paddingBottom = pad[2];
@@ -149,6 +165,7 @@ function webApplyAutoLayoutHints(root, screen, framesMap) {
     if (typeof hints.layoutSizingHorizontal === 'string' && 'layoutSizingHorizontal' in node) node.layoutSizingHorizontal = hints.layoutSizingHorizontal;
     if (typeof hints.layoutSizingVertical === 'string' && 'layoutSizingVertical' in node) node.layoutSizingVertical = hints.layoutSizingVertical;
     for (let i = 0; i < items.length; i++) items[i].node.layoutPositioning = 'AUTO';
+    if (![hints.layoutSizingHorizontal, hints.layoutSizingVertical].some(sizing => sizing === 'HUG' || sizing === 'FILL')) webKeepMeasuredLayout(node, items, width, height);
   }
 }
 
@@ -1304,8 +1321,10 @@ function webResolveFontMap(available, screens) {
       || available.find(font => fontKey(font.style) === 'regular');
     if (!fallback) throw Error('No regular native font is available');
     const exactWeight = [100, 200, 300, 400, 500, 600, 700, 800, 900].includes(Number(request.requestedWeight));
+    const sameFamily = [family, resolvedFamily].includes(fontKey(fallback.family));
     resolved.set(request.key, { font: fallback, fallback: exact && exactWeight ? null : {
       requested: { family: request.family, weight: request.requestedWeight }, used: fallback,
+      reason: !sameFamily ? 'family-not-installed' : exact ? 'weight-without-named-style' : alias ? 'family-alias' : 'weight-not-installed',
     } });
   }
   return resolved;
@@ -1584,7 +1603,11 @@ function webCreateElement(figma, element, fallbackReport, assets, videos, imageM
     if (video.mode === 'fallback') fallbackReport.push({ element_id: element.id, type: 'video', status: 'poster-fallback', reason: video.reason });
     return node;
   }
-  if (element.kind === 'vector') return figma.createNodeFromSvg(element.svg);
+  if (element.kind === 'vector') {
+    const node = figma.createNodeFromSvg(element.svg);
+    node.clipsContent = true; // A browser clips an SVG at its box.
+    return node;
+  }
   return figma.createRectangle();
 }
 
@@ -2534,11 +2557,16 @@ function webCoverage(frame, screen) {
     const node = frame.findAll(item => item.getPluginData(WEB_ELEMENT_ID) === last.elementId)[0];
     let y = 0, cursor = node;
     while (cursor && cursor !== frame) { y += cursor.y; cursor = cursor.parent; }
-    status = node && cursor === frame && node.visible !== false && y + node.height <= frame.height + 1 ? 'verified' : 'missing';
+    if (!node || cursor !== frame || node.visible === false) status = 'missing';
+    else if (y >= frame.height || y + node.height <= 0) status = 'outside-viewport';
+    else status = y + node.height <= frame.height + 1 ? 'verified' : 'partially-visible';
   }
-  const reasons = status === 'missing' ? [...coverage.reasons, 'last captured text is not inside the Figma frame'] : coverage.reasons;
+  // A text that crosses the edge of the captured area is cut on the page too, so nothing is lost.
+  const lost = { missing: 'last captured text is not inside the Figma frame', 'outside-viewport': 'last captured text is outside the Figma frame',
+    'partially-visible': last?.bottom > coverage.height ? null : 'last captured text is cut by the Figma frame' }[status];
+  const reasons = lost ? [...coverage.reasons, lost] : coverage.reasons;
   return { requested_extent: coverage.requestedExtent, extent: coverage.extent, height: frame.height,
-    complete: coverage.complete && status !== 'missing', reasons, last_text: last ? { element_id: last.elementId, status } : null };
+    complete: coverage.complete && !lost, reasons, last_text: last ? { element_id: last.elementId, status } : null };
 }
 
 function webRollback(created, baselines, synchronousFailure) {

@@ -49,7 +49,7 @@ class PlanHarness(unittest.TestCase):
     """The control server functions in process, with this test as the plugin."""
 
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix='ff-design-ops-')
+        temporary = tempfile.TemporaryDirectory(prefix='dm-design-ops-')
         self.addCleanup(temporary.cleanup)
         self.root = make_workspace(temporary.name, free_port())
         self.runtime = workspace.current(self.root)['runtime']
@@ -171,7 +171,7 @@ class ReproducedBugTests(PlanHarness):
 
 class ServerProcessTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix='ff-serve-')
+        temporary = tempfile.TemporaryDirectory(prefix='dm-serve-')
         self.addCleanup(temporary.cleanup)
         self.port = free_port()
         self.root = make_workspace(temporary.name, self.port)
@@ -1055,7 +1055,7 @@ class DaemonPathTests(PlanHarness):
 
     def test_daemon_and_rpc_client_send_design_plans_through_control(self):
         import asyncio
-        import ff_rpc
+        import daemon_rpc
         import figma_daemon
         daemon = figma_daemon.DraftmaruDaemon(self.root)
         reply = {'state': 'ok', 'session_id': SESSION, 'result': {'status': 'applied'}}
@@ -1072,17 +1072,17 @@ class DaemonPathTests(PlanHarness):
             self.assertEqual(asyncio.run(daemon._dispatch_dynamic_plan(params))['status'], 'rolled-back')
             with self.assertRaisesRegex(RuntimeError, 'omit session_id'):
                 asyncio.run(daemon._dispatch_dynamic_plan({**params, 'session_id': SESSION}))
-        with (mock.patch.object(ff_rpc, '_check_socket_owner'), mock.patch.object(ff_rpc.socket, 'socket') as opened):
+        with (mock.patch.object(daemon_rpc, '_check_socket_owner'), mock.patch.object(daemon_rpc.socket, 'socket') as opened):
             opened.return_value.__enter__.return_value.connect.side_effect = OSError('stop')
             with self.assertRaises(OSError):
-                ff_rpc.rpc_call(self.root / 'x.sock', 'plan.dispatch', params)
+                daemon_rpc.rpc_call(self.root / 'x.sock', 'plan.dispatch', params)
             self.assertGreater(opened.return_value.__enter__.return_value.settimeout.call_args.args[0], wait)
             with self.assertRaises(OSError):
-                ff_rpc.rpc_call(self.root / 'x.sock', 'plan.dispatch', {'plan_id': 'a' * 32})
+                daemon_rpc.rpc_call(self.root / 'x.sock', 'plan.dispatch', {'plan_id': 'a' * 32})
             self.assertGreater(opened.return_value.__enter__.return_value.settimeout.call_args.args[0], wait, 'the stored plan can be a batch')
         for status, code in (('ok', 0), ('rolled-back', 2)):
-            with mock.patch.object(ff_rpc, 'rpc_call', return_value={'status': status}), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(ff_rpc.main(['--workspace', str(self.root), 'plan.dispatch']), code)
+            with mock.patch.object(daemon_rpc, 'rpc_call', return_value={'status': status}), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(daemon_rpc.main(['--workspace', str(self.root), 'plan.dispatch']), code)
 
 
 if __name__ == '__main__':

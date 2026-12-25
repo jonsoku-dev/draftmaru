@@ -15,22 +15,32 @@ FETCH_TIMEOUT_SEC = MEDIA_LIMITS['fetchTimeoutMs'] / 1000
 CAPTURE_INDEX_SCHEMA = schema_ids.ID['pinnedMedia']
 MAX_MEDIA_BYTES = 8_000_000
 MAX_VIDEO_BYTES = 100_000_000
+# The values that end a line, join two lines or fade a paint. Each pattern is the whole accepted value.
+SVG_LOOK = {
+    'fill-opacity': r'[\d.]+%?', 'stroke-opacity': r'[\d.]+%?', 'stroke-linecap': 'butt|round|square',
+    'stroke-linejoin': 'miter|round|bevel', 'stroke-miterlimit': r'[\d.]+', 'stroke-dasharray': r'none|[\d.,\s]+',
+    'stroke-dashoffset': r'-?[\d.]+(?:px)?',
+}
+_PAINT = {'fill', 'stroke', 'stroke-width', 'opacity', 'fill-rule', 'clip-rule', *SVG_LOOK}
+_SHAPE = {*_PAINT, 'transform'}
 SVG_ATTRS = {
-    'svg': {'viewBox', 'width', 'height', 'xmlns', 'fill', 'stroke'},
-    'g': {'fill', 'stroke', 'stroke-width', 'opacity', 'transform', 'fill-rule', 'clip-rule', 'clip-path'},
-    'path': {'d', 'fill', 'stroke', 'stroke-width', 'fill-rule', 'clip-rule', 'opacity', 'transform'},
-    'rect': {'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'opacity'},
-    'circle': {'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'opacity'},
-    'ellipse': {'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'opacity'},
-    'line': {'x1', 'y1', 'x2', 'y2', 'fill', 'stroke', 'stroke-width', 'opacity'},
-    'polyline': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
-    'polygon': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
+    'svg': {'viewBox', 'width', 'height', 'xmlns', *_PAINT},
+    'g': {*_SHAPE, 'clip-path'},
+    'path': {'d', *_SHAPE},
+    'rect': {'x', 'y', 'width', 'height', 'rx', 'ry', *_SHAPE},
+    'circle': {'cx', 'cy', 'r', *_SHAPE},
+    'ellipse': {'cx', 'cy', 'rx', 'ry', *_SHAPE},
+    'line': {'x1', 'y1', 'x2', 'y2', *_SHAPE},
+    'polyline': {'points', *_SHAPE},
+    'polygon': {'points', *_SHAPE},
     'defs': set(),
     'clipPath': {'id'},
-    'linearGradient': {'id', 'x1', 'y1', 'x2', 'y2', 'gradientUnits'},
-    'radialGradient': {'id', 'cx', 'cy', 'r', 'fx', 'fy', 'gradientUnits'},
+    'linearGradient': {'id', 'x1', 'y1', 'x2', 'y2', 'gradientUnits', 'gradientTransform'},
+    'radialGradient': {'id', 'cx', 'cy', 'r', 'fx', 'fy', 'gradientUnits', 'gradientTransform'},
     'stop': {'offset', 'stop-color', 'stop-opacity'},
 }
+# Attributes that name, describe or label a shape. They change no pixel, so an icon that carries them stays usable.
+SVG_LABELS = re.compile(r'(?:data|aria)-[\w.-]+|version|baseProfile|role|focusable|tabindex|space|enable-background|overflow|p-id|t|font-[\w-]+|text-[\w-]+|shape-rendering|color-interpolation-filters')
 SVG_COLOR = re.compile(r'#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\Z')
 
 
@@ -102,10 +112,29 @@ def normalize_svg(data):
             raw = ''.join(c * 2 for c in raw)
         return '#' + raw
 
+    # Drawing tools export paint as style="fill:#fff" or as one class rule per shape. Both mean the same as attributes.
+    rules = {}
+    for sheet in [node for node in root.iter() if node.tag.split('}')[-1] == 'style']:
+        for names, body in re.findall(r'([^{}]+)\{([^{}]*)\}', re.sub(r'/\*[\s\S]*?\*/', '', sheet.text or '')):
+            for name in names.split(','):
+                if not re.fullmatch(r'\s*\.[\w-]+\s*', name):
+                    raise ValueError('SVG style sheets may only name classes')
+                rules.setdefault(name.strip()[1:], []).append(body)
+
+    def styled(node):
+        attrs = dict(node.attrib)
+        style = attrs.pop('style', '')
+        for body in [text for name in rules if name in attrs.get('class', '').split() for text in rules[name]] + [style]:
+            for part in body.split(';'):
+                name, colon, value = part.partition(':')
+                if colon and not name.strip().startswith('-'):
+                    attrs[name.strip()] = value.strip()
+        return attrs
+
     def clean(node, parent_tag=None):
         nonlocal count
         tag = node.tag.split('}')[-1]
-        if tag in ('title', 'desc', 'metadata'):
+        if tag in ('title', 'desc', 'metadata', 'style'):
             return None
         count += 1
         if tag not in SVG_ATTRS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
@@ -127,14 +156,14 @@ def normalize_svg(data):
             units = node.get('gradientUnits', 'objectBoundingBox')
             if units not in {'objectBoundingBox', 'userSpaceOnUse'}:
                 raise ValueError('Unsupported SVG gradient coordinate system')
-        for key, value in node.attrib.items():
+        for key, value in styled(node).items():
             name = key.split('}')[-1]
             name = {'stopColor': 'stop-color', 'stopOpacity': 'stop-opacity'}.get(name, name)
             if name in ('id', 'class'):
                 if name == 'id' and tag in {'clipPath', 'linearGradient', 'radialGradient'}:
                     attrs[name] = value
                 continue
-            if tag == 'svg' and name == 'preserveAspectRatio':
+            if tag == 'svg' and name in ('preserveAspectRatio', 'x', 'y') or SVG_LABELS.fullmatch(name):
                 continue
             if name == 'clip-path':
                 match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
@@ -154,6 +183,11 @@ def normalize_svg(data):
                 r'url\s*\(|javascript:|data:|https?:|file:', value, re.I
             ):
                 raise ValueError('SVG contains an unsupported or external attribute')
+            faded = re.fullmatch(r'rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(\d*\.?\d+))?\s*\)', value) if name in ('fill', 'stroke') else None
+            if faded:
+                value = '#' + ''.join(f'{min(255, int(part)):02x}' for part in faded.groups()[:3])
+                if faded.group(4) and float(faded.group(4)) < 1:
+                    attrs[name + '-opacity'] = f'{float(faded.group(4)):g}'
             if name in ('fill', 'stroke') and value not in ('none', 'currentColor'):
                 if value.lower() not in ('black', 'white') and not SVG_COLOR.fullmatch(value):
                     raise ValueError('SVG paint must be literal hex colors')
@@ -200,6 +234,61 @@ def normalize_svg(data):
     if len(normalized) > WEB_LIMITS['maxSvgChars']:
         raise ValueError('Normalized SVG exceeds 200 KB')
     return normalized
+
+
+def place_css_svg(svg, area, placement):
+    """Finish a CSS background whose automatic size depends on the file: the browser only told the box and the rules."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(svg)
+    size = [re.fullmatch(r'\s*([\d.]+)(?:px)?\s*', root.get(key, '')) for key in ('width', 'height')]
+    view = [float(part) for part in re.findall(r'-?[\d.]+(?:e-?\d+)?', root.get('viewBox', ''))]
+    natural = [float(match.group(1)) for match in size] if all(size) else view[2:]
+    if len(natural) != 2 or min(natural) <= 0:
+        return None
+    width, height = placement['width'], placement['height']
+    if width is None and height is None:
+        # Without a size of its own, an SVG fills the box as far as its proportions allow.
+        fill = max if placement.get('fit') == 'cover' else min
+        scale = 1 if all(size) and not placement.get('fit') else fill(area['width'] / natural[0], area['height'] / natural[1])
+        width, height = natural[0] * scale, natural[1] * scale
+    elif width is None:
+        width = height * natural[0] / natural[1]
+    else:
+        height = width * natural[1] / natural[0]
+
+    def along(rule, room):
+        return sum((-1 if sign == '-' else 1) * float(amount) * (room / 100 if unit == '%' else 1)
+                   for sign, amount, unit in re.findall(r'([-+]?)\s*(-?[\d.]+)(%|px)', rule))
+    return {'x': round(area['x'] + along(placement['position'][0], area['width'] - width), 2),
+            'y': round(area['y'] + along(placement['position'][1], area['height'] - height), 2),
+            'width': round(width, 2), 'height': round(height, 2)}
+
+
+def fit_svg(svg, box, mode='contain'):
+    """Give the SVG the measured size, so that Figma scales its line widths too. Resizing the imported frame would not."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(svg)
+    size = [re.fullmatch(r'\s*([\d.]+)(?:px)?\s*', root.get(key, '')) for key in ('width', 'height')]
+    view = [float(part) for part in re.findall(r'-?[\d.]+(?:e-?\d+)?', root.get('viewBox', ''))]
+    if len(view) != 4 and all(size):
+        view = [0, 0, *(float(match.group(1)) for match in size)]
+    width, height = box['width'], box['height']
+    if len(view) == 4 and view[2] > 0 and view[3] > 0:
+        if mode == 'stretch':
+            group = ET.Element('{http://www.w3.org/2000/svg}g' if root.tag.startswith('{') else 'g', {
+                'transform': f'scale({width / view[2]:.6g} {height / view[3]:.6g}) translate({-view[0]:g} {-view[1]:g})'})
+            shapes = [node for node in root if node.tag.split('}')[-1] != 'defs']
+            for node in shapes:
+                root.remove(node)
+                group.append(node)
+            root.append(group)
+            view = [0, 0, width, height]
+        scale = (max if mode == 'cover' else min)(width / view[2], height / view[3])
+        x, y = view[0] - (width / scale - view[2]) / 2, view[1] - (height / scale - view[3]) / 2
+        root.set('viewBox', ' '.join(f'{round(value, 4) + 0:g}' for value in (x, y, width / scale, height / scale)))
+    root.set('width', f'{width:g}')
+    root.set('height', f'{height:g}')
+    return ET.tostring(root, encoding='unicode', short_empty_elements=True)
 
 
 def apply_svg_silhouette(svg, color):
@@ -495,7 +584,7 @@ def collect(surveys, directory, index_path, captures=()):
     for path in captures:
         capture = json.loads(Path(path).read_bytes())
         for media in capture.get('images', []):
-            if media.get('requestTarget'):
+            if media.get('requestTarget') and not media['requestTarget'].startswith('data:'):
                 target = (capture['origin'], media['requestTarget'])
                 (video_targets if media.get('mediaKind') == 'video' else targets).add(target)
             if media.get('fallbackRequestTarget'):

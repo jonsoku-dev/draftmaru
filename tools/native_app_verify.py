@@ -21,6 +21,7 @@ import shlex
 import subprocess
 import tempfile
 import time
+import zlib
 
 from graph_document import read_json
 import local_endpoint
@@ -37,6 +38,7 @@ REPORT_SCHEMA = schema_ids.ID['nativeAppReport']
 MAX_SPEC_BYTES = 256 * 1024
 MAX_STEPS = 24
 MAX_WAIT_SEC = 15.0
+BLANK_WAIT_SEC = 8.0  # iOS reports a launch before the app has drawn its first screen.
 MAX_URL_CHARS = 512
 MAX_TEXT_INPUT_CHARS = 256
 MAX_LAUNCH_ITEMS = 32
@@ -534,6 +536,19 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
             _adb('shell', 'settings', 'put', 'system', 'font_scale', prev_font_scale, readiness=readiness)
 
 
+def _screen_status(png: bytes) -> str:
+    """``blank`` when the middle of the screen has one color. A real design can look like this, so it is never a failure."""
+    import device_diff_imaging
+    try:
+        width, height, pixels = device_diff_imaging.decode_png_rgba(png)
+    except (ValueError, OSError, SyntaxError, zlib.error):
+        return 'unknown'
+    left, right = width // 10 * 4, (width - width // 10) * 4
+    rows = [y * width * 4 for y in range(height // 10, height - height // 10)]
+    line = pixels[rows[0] + left:rows[0] + left + 4] * ((right - left) // 4)
+    return 'blank' if all(pixels[row + left:row + right] == line for row in rows) else 'content'
+
+
 def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
     app = spec['app']
     udid = readiness['device']
@@ -626,9 +641,14 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
                     raise ValueError('Failed to open deep link URL in iOS Simulator')
             if step['wait_sec'] > 0:
                 time.sleep(step['wait_sec'])
-            shot = platform_setup.command('xcrun', 'simctl', 'io', udid, 'screenshot', '--type=png', '-', binary=True)
-            if shot.returncode:
-                raise ValueError('Failed to capture iOS Simulator screenshot')
+            deadline = time.monotonic() + BLANK_WAIT_SEC
+            while True:
+                shot = platform_setup.command('xcrun', 'simctl', 'io', udid, 'screenshot', '--type=png', '-', binary=True)
+                if shot.returncode:
+                    raise ValueError('Failed to capture iOS Simulator screenshot')
+                if action not in ('launch', 'open_url') or time.monotonic() >= deadline or _screen_status(shot.stdout) != 'blank':
+                    break
+                time.sleep(.5)
             capture(index, None, shot.stdout, {'mode': 'direct', 'action': action})
     finally:
         if large:
@@ -692,12 +712,14 @@ def render_report(
     sections: list[str] = []
     for row in record['steps']:
         step_status = 'failed' if row['failures'] else 'passed'
-        step_label = '실패' if row['failures'] else '통과'
+        step_label = '실패' if row['failures'] else '캡처 완료, 화면 내용은 판정 안 함' if row['tree_status'] == 'unobserved' else '통과'
         tree_badge = (
             '<span class="badge warn">트리 미관찰(direct mode)</span>'
             if row['tree_status'] == 'unobserved'
             else f'<span class="badge ok">트리 관찰({row["node_count"]}개 노드)</span>'
         )
+        if row.get('screen_status') == 'blank':
+            tree_badge += ' <span class="badge warn">빈 화면일 수 있음</span>'
         failures_html = ', '.join(escape(item, quote=True) for item in row['failures']) or '없음'
         issues_html = ''.join(
             f'<li><code>{escape(str(issue.get("code", "")), quote=True)}</code>'
@@ -810,6 +832,7 @@ def run_spec(
             'sha256': sha(png),
             'screen': [width, height],
             'tree_status': evaluation['tree_status'],
+            'screen_status': _screen_status(png),
             'node_count': evaluation['node_count'],
             'nodes': nodes,
             'issues': evaluation['issues'],
@@ -841,6 +864,9 @@ def run_spec(
     return (0 if report['status'] == 'passed' else 1), {
         'status': report['status'],
         'steps': len(report['steps']),
+        # Without a view tree, a passed run proves only that the app started and the screenshots were saved.
+        'judged': 'screenshots-only' if any(row['tree_status'] == 'unobserved' for row in report['steps']) else 'view-tree',
+        'blank_screens': [row['name'] for row in report['steps'] if row['screen_status'] == 'blank'],
         'failures': [
             {'step': row['name'], 'failures': row['failures']}
             for row in report['steps'] if row['failures']
@@ -907,6 +933,8 @@ def verify_report(
         width, height = native_app_tree.validate_png(png)
         if row.get('screen') != [width, height]:
             raise ValueError('Screen dimension mismatch: ' + row['screenshot'])
+        if row.get('screen_status') != _screen_status(png):
+            raise ValueError('Screen status mismatch: ' + row['screenshot'])
         if png_out is not None:
             png_out[row['screenshot']] = png
         nodes = row.get('nodes')

@@ -13,7 +13,6 @@ import sys
 import tarfile
 
 import host_versions
-import former_name
 import other_host_install
 
 
@@ -213,10 +212,10 @@ class HostAdapter:
             f'Codex did not report a marketplace folder whose catalog lists {self.name}. Repair the broken marketplaces '
             'so `codex plugin marketplace list --json` succeeds, then rerun check.'})
 
-    def loaded_copies(self, home, config, plugin=None):
+    def loaded_copies(self, home, config):
         """Marketplaces whose copy Codex 0.177.4 loads: an enabled config entry and a cache folder.
         Codex keeps loading such a copy after its marketplace is removed, when no plugin list reports it."""
-        copies, plugin = set(), plugin or self.name
+        copies, plugin = set(), self.name
         for key, entry in config.get('plugins', {}).items():
             market = key.removeprefix(plugin + '@')
             if (market != key and not (isinstance(entry, dict) and entry.get('enabled') is False)
@@ -229,12 +228,6 @@ class HostAdapter:
         config = self.codex_config(home)
         if (other := other_host_install.find(self, home, config)) is not None:
             return other
-        former = former_name.plugin_of(self.name)
-        if former and (copies := sorted(self.loaded_copies(home, config, former))):
-            raise self._facade().ExceptionStatus('ambiguous-installed-package', {
-                'stage': 'codex-plugin-config', 'kind': 'earlier-name', 'marketplaces': copies,
-                'action': f'Codex also loads {former}, the earlier name of this plugin. Remove it with '
-                          f'`codex plugin remove {former}@{copies[0]}`, then rerun check. Workspaces and Figma files stay.'})
         try:
             listings = self.command(['codex', 'plugin', 'list', '--json'], stage='codex-plugin-list', timeout=15)
             markets = self.command(['codex', 'plugin', 'marketplace', 'list', '--json'], stage='codex-marketplace-list', timeout=15)

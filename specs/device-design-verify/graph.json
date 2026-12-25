@@ -119,7 +119,7 @@
       "type": "code",
       "title": "경량 Unix 도메인 소켓 JSON-RPC 클라이언트",
       "status": "unverified",
-      "source": "../../tools/ff_rpc.py"
+      "source": "../../tools/daemon_rpc.py"
     },
     {
       "id": "CODE-V2-FASTREAD",

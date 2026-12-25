@@ -29,7 +29,6 @@ import tomllib
 import webbrowser
 
 import figma_control
-import former_name
 import local_endpoint
 import plugin_startup
 
@@ -284,17 +283,6 @@ def require_codex():
                         'If you use another host, install the plugin there and add --skip-install here.')
 
 
-def remove_former():
-    """The same product under its earlier name would answer the same requests with older code."""
-    former = former_name.plugin_of(NAME)
-    for market, _ in installed_copies(former) if former else ():
-        result = run(['codex', 'plugin', 'remove', f'{former}@{market}'])
-        if result.returncode:
-            raise SetupStop('two-copies', f'{former} is the earlier name of this plugin and is still installed. Remove it with: '
-                            f'codex plugin remove {former}@{market}\n{(result.stderr or result.stdout).strip()[-800:]}')
-        say(f'Removed the plugin under its earlier name: {former}@{market}. Your workspace and your Figma files stay.')
-
-
 def install_plugin(source, ref):
     name = NAME
     copies = installed_copies(name)
@@ -302,13 +290,11 @@ def install_plugin(source, ref):
         raise SetupStop('two-copies', f'Codex has {len(copies)} enabled copies of {name}: ' + ', '.join(f'{name}@{row[0]}' for row in copies) +
                         '\nKeep one. Remove each other one with: codex plugin remove PLUGIN@MARKETPLACE')
     if copies:
-        remove_former()
         return copies[0][1], 'already installed'
     require_codex()
     market = reply(['codex', 'plugin', 'marketplace', 'add', source, *(['--ref', ref] if ref else []), '--json'],
                    'Codex could not add the marketplace.', 'install-failed')['marketplaceName']
     added = reply(['codex', 'plugin', 'add', f'{name}@{market}', '--json'], 'Codex could not install the plugin.', 'install-failed')
-    remove_former()
     return Path(added['installedPath']), 'installed'
 
 
@@ -420,10 +406,7 @@ class Setup:
 
     def init_workspace(self, status):
         if not self.workspace:
-            # A workspace of 2.x at its default place may not be registered. A second one would need another entry in Figma.
-            earlier = DEFAULT_WORKSPACE.with_name(former_name.WORKSPACE)
-            reuse = (earlier / 'identity.json').is_file() and not DEFAULT_WORKSPACE.exists()
-            self.workspace = earlier if reuse else DEFAULT_WORKSPACE
+            self.workspace = DEFAULT_WORKSPACE
         if in_wsl() and str(self.workspace.resolve()).startswith('/mnt/'):
             raise SetupStop('failed', f'{self.workspace} is on a Windows drive, where Linux cannot keep files private. Choose a folder in your Linux home folder with --workspace.')
         identity = ['--id-from', self.options.id_from] if self.options.id_from else ['--new-id']

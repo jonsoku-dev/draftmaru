@@ -1,6 +1,6 @@
 /* graph-sha256: ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c */
 :root {
-  --ff-token-16-636f6c6f722e626f6f6b696e67437461: #8e3e28;
-  --ff-token-20-636f6c6f722e616374696f6e2e7072696d617279: var(--ff-token-16-636f6c6f722e626f6f6b696e67437461);
+  --draftmaru-token-16-636f6c6f722e626f6f6b696e67437461: #8e3e28;
+  --draftmaru-token-20-636f6c6f722e616374696f6e2e7072696d617279: var(--draftmaru-token-16-636f6c6f722e626f6f6b696e67437461);
 }
-.booking-cta { background-color: var(--ff-token-20-636f6c6f722e616374696f6e2e7072696d617279); }
+.booking-cta { background-color: var(--draftmaru-token-20-636f6c6f722e616374696f6e2e7072696d617279); }

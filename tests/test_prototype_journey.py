@@ -216,7 +216,7 @@ class PrototypeShapes(unittest.TestCase):
                 self.assertEqual(prototype_journey.compile_journey(document)['flow_id'], 'b')
         named = {'flowStartingPoints': [{'nodeId': 'a', 'name': 'First'}, *start], 'roots': [a, b]}
         self.assertEqual(prototype_journey.compile_journey(named, start_flow_id='Second')['flow_id'], 'b')
-        for document, options, message in ((named, {'start_flow_id': 'Third'}, 'flow start not found: Third'), ({}, {}, 'No Figma flowStartingPoints'),
+        for document, options, message in ((named, {'start_flow_id': 'Third'}, 'flow start not found: Third'), ({}, {}, 'No flowStartingPoints'),
                                            ([], {}, 'must be an object')):
             with self.assertRaisesRegex(ValueError, message):
                 prototype_journey.compile_journey(document, **options)
@@ -256,7 +256,7 @@ class PrototypeCommands(unittest.TestCase):
 
         del matrix['targets'][0]['device']
         for document, manifest, issue in ((compiled, matrix, 'Target manifest missing platform or device'), (compiled, {}, 'Invalid target manifest'),
-                                          ({'roots': [_screen('a', _link('gone'))]}, None, 'baseline frame IDs are missing'), ({}, None, 'No Figma flowStartingPoints')):
+                                          ({'roots': [_screen('a', _link('gone'))]}, None, 'baseline frame IDs are missing'), ({}, None, 'No flowStartingPoints')):
             with self.subTest(issue):
                 options = ('--manifest', self.put('matrix', manifest)) if manifest is not None else ()
                 code, answer, _ = self.main('preflight', '--input', self.put('input', document), *options)

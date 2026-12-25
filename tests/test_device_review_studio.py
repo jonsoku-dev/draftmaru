@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import blob_store
 import design_device_diff
 import device_review_studio
-import ff_rpc
+import daemon_rpc
 import figma_control
 import figma_daemon
 import figma_feature
@@ -217,7 +217,7 @@ class DeviceReviewStudioTest(unittest.TestCase):
             try:
                 # Wait briefly for WS plugin hello handshake
                 for _ in range(40):
-                    sessions = ff_rpc.rpc_call(sock_path, 'sessions.list', {})['sessions']
+                    sessions = daemon_rpc.rpc_call(sock_path, 'sessions.list', {})['sessions']
                     if sessions:
                         break
                     threading.Event().wait(0.05)
@@ -311,11 +311,11 @@ class DeviceReviewStudioTest(unittest.TestCase):
                     conn.request('POST', '/api/signoff', json.dumps({'notes': 'Signed in studio'}).encode('utf-8'), headers)
                     receipt = json.loads(conn.getresponse().read().decode('utf-8'))
                     conn.close()
-                    verified = ff_rpc.rpc_call(sock_path, 'diff.verify_signoff', {'receipt': receipt})
+                    verified = daemon_rpc.rpc_call(sock_path, 'diff.verify_signoff', {'receipt': receipt})
                     self.assertTrue(verified['verified'])
 
                     # Exercise remaining v2 daemon RPC handlers on live UDS socket
-                    fplan = ff_rpc.rpc_call(sock_path, 'farm.plan', {
+                    fplan = daemon_rpc.rpc_call(sock_path, 'farm.plan', {
                         'manifest': {
                             'schema': schema_ids.ID['deviceMatrix'],
                             'targets': [{'id': 'ios-1', 'platform': 'ios', 'device': 'SIM-1'}],
@@ -323,11 +323,11 @@ class DeviceReviewStudioTest(unittest.TestCase):
                         }
                     })
                     self.assertEqual(fplan['run_count'], 1)
-                    jres = ff_rpc.rpc_call(sock_path, 'journey.compile', {
+                    jres = daemon_rpc.rpc_call(sock_path, 'journey.compile', {
                         'figma_doc': {'roots': [{'id': '10:20', 'type': 'FRAME', 'name': 'Home', 'children': []}]}
                     })
                     self.assertEqual(jres['schema'], schema_ids.ID['prototypeJourney'])
-                    tprev = ff_rpc.rpc_call(sock_path, 'tokens.preview', {
+                    tprev = daemon_rpc.rpc_call(sock_path, 'tokens.preview', {
                         'patch': {'tokens': {'color.primary': '#2563EB'}, 'changed_count': 1},
                         'formats': ['css'],
                     })
@@ -611,10 +611,10 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
                 httpd.shutdown()
                 httpd.server_close()
 
-    def test_ff_rpc_rejects_oversized_socket_path_and_studio_serve_cli_and_feature_export(self):
+    def test_daemon_rpc_rejects_oversized_socket_path_and_studio_serve_cli_and_feature_export(self):
         long_sock = Path('/tmp') / ('a' * 105) / 'daemon.sock'
         with self.assertRaisesRegex(ValueError, r'100'):
-            ff_rpc.resolve_socket_path('/tmp/ws', socket_path=long_sock)
+            daemon_rpc.resolve_socket_path('/tmp/ws', socket_path=long_sock)
 
         diff_route = figma_feature.route('design device diff')
         cmds = '\n'.join(diff_route['routes'][0]['next_steps'])
@@ -724,8 +724,8 @@ class StudioRequestTests(unittest.TestCase):
     def test_overlay_falls_back_and_explains_a_plan_that_did_not_run(self):
         self.serve({'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
         plan = {'state': 'expired'}
-        with patch.object(ff_rpc, 'resolve_socket_path', return_value=self.base), \
-                patch.object(ff_rpc, 'rpc_call', side_effect=ConnectionError('stopped')) as daemon, \
+        with patch.object(daemon_rpc, 'resolve_socket_path', return_value=self.base), \
+                patch.object(daemon_rpc, 'rpc_call', side_effect=ConnectionError('stopped')) as daemon, \
                 patch.object(figma_control, 'run_dynamic_plan', return_value=plan) as control:
             status, raw = self.ask('POST', '/api/jump', b'{"node_id":"10:1"}')
         self.assertEqual((status, json.loads(raw)), (400, {'error': 'Dynamic plan expired'}))

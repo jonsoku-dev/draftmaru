@@ -10,17 +10,142 @@ import binascii
 from collections import Counter
 import hashlib
 import json
+import math
 from pathlib import Path
-from urllib.parse import urlsplit
+import re
+from urllib.parse import unquote_to_bytes, urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
-from web_design_media import apply_svg_silhouette, normalize_svg, video_signature
+from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, video_signature
 import private_io
 import runtime_limits
 
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def write_asset(output, name, content):
+    rel = Path('assets') / name
+    asset_dir = private_io.resolve_within(output.parent, rel.parent, message='Canvas asset directory must stay inside the graph directory')
+    asset_dir.mkdir(parents=True, exist_ok=True)
+    file = private_io.resolve_within(output.parent, rel, message='Canvas asset must stay inside the graph directory')
+    if file.exists():
+        if not file.is_file() or sha(file.read_bytes()) != sha(content):
+            raise ValueError('Canvas asset path already contains different bytes')
+    else:
+        with file.open('xb') as asset_file:
+            asset_file.write(content)
+    return rel.as_posix()
+
+
+INLINE_TYPES = {'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
+
+
+def inline_asset(url, output):
+    """Bind a picture that the page carries in its own data: URL. There is nothing to fetch."""
+    header, comma, payload = url.partition(',')
+    mime = header[5:].split(';')[0].strip().lower()
+    if not comma or mime not in INLINE_TYPES or len(payload) > 4 * runtime_limits.WEB_DESIGN['maxPreviewBytes']:
+        return {'status': 'unavailable', 'reason': 'unsupported data URL'}
+    content = unquote_to_bytes(payload)
+    if header.lower().endswith(';base64'):
+        try:
+            content = base64.b64decode(b''.join(content.split()) + b'=' * (-len(b''.join(content.split())) % 4), validate=True)
+        except binascii.Error:
+            return {'status': 'unavailable', 'reason': 'unsupported data URL'}
+    if len(content) > runtime_limits.WEB_DESIGN['maxPreviewBytes']:
+        return {'status': 'unavailable', 'reason': 'unsupported data URL'}
+    digest = sha(content)
+    return {'path': write_asset(output, f'inline-{digest}.{INLINE_TYPES[mime]}', content), 'sha256': digest, 'mimeType': mime}
+
+
+def fit_figma_limits(capture):
+    """Cut frames that reach past the Figma limits far outside the screen, and leave out other layers that do.
+
+    A page can hold a decoration that is a million pixels wide while an animation runs. The screen clips it, so the cut
+    does not show. Returns the cut frames and the layers left out, each with its ID and measurements.
+    """
+    screen, limits = capture['screen'], runtime_limits.WEB_DESIGN
+    size, far = limits['maxDimension'], limits['maxAbsPosition']
+    cut, left_out, dropped = [], [], set()
+
+    def excess(box):
+        values = [box.get(key) for key in ('x', 'y', 'width', 'height')] if isinstance(box, dict) else [None]
+        if any(type(value) not in (int, float) or not math.isfinite(value) for value in values):
+            return False  # The validation refuses it.
+        return max(abs(values[0]), abs(values[1])) > far or max(values[2:]) > size
+
+    def note(rows, item):
+        box = item['box']
+        rows.append({'elementId': item['id'], 'reason':
+                     f"larger than Figma allows: {box['width']:.0f}x{box['height']:.0f} px at {box['x']:.0f}, {box['y']:.0f}; "
+                     f"the limit is {size} px and position {far}"[:160]})
+
+    for item in screen['elements']:
+        if not excess(item.get('box')):
+            continue
+        if item.get('kind') != 'frame':
+            note(left_out, item)
+            dropped.add(item['id'])
+            continue
+        note(cut, item)
+        box = item['box'] = dict(item['box'])
+        for start, length, extent in (('x', 'width', screen['layout']['width']), ('y', 'height', screen['layout']['height'])):
+            if abs(box[start]) <= far and box[length] <= size:
+                continue
+            # Edges, borders and corners near the screen stay where they are.
+            margin = max(0, min(4096, (size - extent) / 2))
+            low, high = (min(max(edge, -margin), extent + margin) for edge in (box[start], box[start] + box[length]))
+            box[start], box[length] = low, max(1, high - low)
+    before = [0]
+    for item in screen['elements']:
+        before.append(before[-1] + (item['id'] in dropped))
+    screen['elements'] = [item for item in screen['elements'] if item['id'] not in dropped]
+    for kind in ('images', 'canvases'):
+        kept = []
+        for item in capture.get(kind, []):
+            if excess(item.get('box')):
+                note(left_out, item)
+                continue
+            if type(item.get('position')) is int and 0 <= item['position'] < len(before):
+                item['position'] -= before[item['position']]
+            kept.append(item)
+        if kind in capture:
+            capture[kind] = kept
+    leave_out(capture, left_out)
+    return cut, left_out
+
+
+def leave_out(capture, rows):
+    """Record layers that the graph does not hold, so the import names them."""
+    coverage = capture.get('coverage')
+    if not rows or not isinstance(coverage, dict):
+        return
+    coverage['omissions'] = [*coverage.get('omissions', []), *rows][:64]
+    coverage['reasons'] = sorted({*coverage['reasons'], 'unsupported content omitted'})
+    coverage['complete'] = False
+    if (coverage.get('lastText') or {}).get('elementId') in {row['elementId'] for row in rows}:
+        coverage['lastText'] = None
+
+
+def drop_refused_vectors(capture):
+    """One SVG that the graph rules refuse must not stop the whole page."""
+    rows = []
+    for item in capture['screen']['elements']:
+        if item.get('kind') == 'vector':
+            try:
+                validate_svg(item.get('svg'))
+            except (ValueError, TypeError) as error:
+                rows.append({'elementId': item['id'], 'reason': f'SVG refused: {error}'[:160]})
+    refused = {row['elementId'] for row in rows}
+    elements = capture['screen']['elements']
+    for item in [*capture['images'], *capture.get('canvases', [])]:
+        if type(item.get('position')) is int:
+            item['position'] -= sum(element['id'] in refused for element in elements[:max(0, item['position'])])
+    capture['screen']['elements'] = [item for item in elements if item['id'] not in refused]
+    leave_out(capture, rows)
+    return rows
 
 
 def bind_screens(captures, graph_id, title, output, asset_index=None, *, responsive=False, auto_layout_grids=False, component_library_section=False):
@@ -47,7 +172,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if asset.get('fetchUrl') != asset['requestTarget'] or asset.get('fetchStatus') != 200:
                     raise ValueError('External media must pin the exact successful request URL without redirects')
             bindings[uri] = asset
-    nodes, edges, merged_tokens = [], [], {}
+    nodes, edges, merged_tokens, changed = [], [], {}, []
     for path in captures:
         raw = Path(path).read_bytes()
         capture = json.loads(raw)
@@ -66,11 +191,16 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             raise ValueError('Capture did not retain ancestor paths; remeasure this screen.')
         if any(node['id'] == screen_id for node in nodes):
             raise ValueError('Duplicate captured screen ID')
+        cut, left_out = fit_figma_limits(capture)
+        left_out += drop_refused_vectors(capture)
+        canvases = capture.get('canvases', [])
+        changed += [{'screen': screen_id, 'action': action, **row} for action, rows in (('cut', cut), ('left out', left_out)) for row in rows]
         # The paint list keeps DOM order, including images at the same index.
         omissions = Counter()
         bound_media = []
         canvas_observations = []
         limitations = list(capture.get('limitations', []))
+        limitations += [f"{row['elementId']} cut outside the screen: {row['reason']}" for row in cut]
         # Insert from the back. An insert at a shared index lands before the earlier one, so ties go last-painted first.
         media_candidates = [item for _, item in sorted(
             enumerate([*capture['images'], *canvases]),
@@ -80,7 +210,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 canvas = item.get('canvas')
                 if not isinstance(canvas, dict) or canvas.get('status') != 'captured':
                     reason = canvas.get('reason', 'canvas pixels unavailable') if isinstance(canvas, dict) else 'canvas pixels unavailable'
-                    omissions['canvas pixels unavailable: ' + reason] += 1
+                    omissions[('SVG has no vector form: ' if item.get('sourceRole') == 'svg' else 'canvas pixels unavailable: ') + reason] += 1
                     canvas_observations.append({'id': item.get('id'), 'status': 'unavailable', 'reason': reason})
                     continue
                 data_url = canvas.get('dataUrl')
@@ -96,21 +226,12 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if len(content) > runtime_limits.WEB_DESIGN['maxPreviewBytes'] or not image_signature(content, 'image/png'):
                     raise ValueError('Captured canvas PNG is invalid or exceeds 8 MB')
                 digest = sha(content)
-                rel = Path('assets') / f'canvas-{digest}.png'
-                asset_dir = private_io.resolve_within(output.parent, rel.parent, message='Canvas asset directory must stay inside the graph directory')
-                asset_dir.mkdir(parents=True, exist_ok=True)
-                file = private_io.resolve_within(output.parent, rel, message='Canvas asset must stay inside the graph directory')
-                if file.exists():
-                    if not file.is_file() or sha(file.read_bytes()) != digest:
-                        raise ValueError('Canvas asset path already contains different bytes')
-                else:
-                    with file.open('xb') as asset_file:
-                        asset_file.write(content)
+                rel = write_asset(output, f'canvas-{digest}.png', content)
                 layer = {k: item[k] for k in ('id', 'box', 'paint', 'path')}
                 layer.update(kind='image', objectFit=item.get('objectFit', 'contain'), sourceRole=item.get('sourceRole', 'canvas'),
                              sourceDimensions={'width': canvas.get('width'), 'height': canvas.get('height')},
                              sourcePixelRatio={'x': canvas.get('pixelRatioX'), 'y': canvas.get('pixelRatioY')},
-                             asset={'path': rel.as_posix(), 'sha256': digest, 'mimeType': 'image/png'})
+                             asset={'path': rel, 'sha256': digest, 'mimeType': 'image/png'})
                 if canvas.get('originalDimensions'):
                     layer['originalCanvasDimensions'] = canvas['originalDimensions']
                 screen['elements'].insert(item['position'], layer)
@@ -132,7 +253,8 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     omissions['media request unavailable'] += 1
                 continue
             key = capture['origin'], request_target
-            asset = bindings.get(key)
+            inline = request_target.startswith('data:')
+            asset = inline_asset(request_target, output) if inline else bindings.get(key)
             if asset is None:
                 target = urlsplit(request_target)
                 origin = urlsplit(capture['origin'])
@@ -148,7 +270,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             origin = urlsplit(capture['origin'])
             external = bool(target.scheme or target.netloc) and (target.scheme, target.netloc) != (origin.scheme, origin.netloc)
             # The index check above has refused every external request that is not a plain HTTP(S) URL.
-            if target.fragment or not external and not target.path.startswith('/'):
+            if not inline and (target.fragment or not external and not target.path.startswith('/')):
                 raise ValueError('Expected a root-relative or exact external media request without a fragment')
             file = private_io.resolve_within(output.parent, asset['path'], message='Image binding must stay inside the graph asset directory')
             content = file.read_bytes()
@@ -198,6 +320,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             elif asset['mimeType'] == 'image/svg+xml':
                 try:
                     svg = normalize_svg(content)
+                    if item.get('mediaKind') == 'mask':
+                        # Only the shape of a mask counts, so its own color becomes the page's color.
+                        svg = svg.replace('"currentColor"', '"#000000"')
                     silhouette = layer['paint'].get('svgSilhouetteColor')
                     if layer['paint'].get('cssFilter') and silhouette:
                         filtered = apply_svg_silhouette(svg, silhouette)
@@ -211,11 +336,18 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     elif layer['paint'].get('cssFilter'):
                         if 'unsupported CSS filter chain' not in limitations:
                             limitations.append('unsupported CSS filter chain')
-                    validate_svg(svg)
+                    if item.get('cssPlacement'):
+                        layer['box'] = place_css_svg(svg, item['box'], item['cssPlacement']) or item['box']
+                    # preserveAspectRatio="none" stretches, as wave dividers do.
+                    stretch = re.search(rb'<svg\b[^>]*\spreserveAspectRatio\s*=\s*["\']\s*none', content)
+                    svg = validate_svg(fit_svg(svg, layer['box'], 'stretch' if stretch else item.get('svgFit', 'contain')))
                 except (UnicodeDecodeError, ValueError):
                     omissions['unsupported SVG media'] += 1
                     continue
                 layer.update(kind='vector', svg=svg)
+            elif item.get('mediaKind') == 'mask':
+                omissions['CSS mask picture is not an SVG'] += 1
+                continue
             elif asset['mimeType'] in ('image/png', 'image/jpeg', 'image/webp') and image_signature(content, asset['mimeType']):
                 if layer['paint'].get('cssFilter'):
                     layer['paint'].pop('svgSilhouetteColor', None)
@@ -227,7 +359,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             else:
                 omissions['unsupported media type or signature'] += 1
                 continue
-            if target.scheme or target.netloc:
+            if not inline and (target.scheme or target.netloc):
                 pin = {'requestTarget': item['requestTarget'], 'path': asset['path'],
                        'sha256': asset['sha256'], 'mimeType': asset['mimeType'],
                        'responseMimeType': asset.get('responseMimeType', asset['mimeType'])}
@@ -280,7 +412,8 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
     with output.open('x', encoding='utf-8') as store:
         json.dump(graph, store, ensure_ascii=False, indent=2, allow_nan=False)
         store.write('\n')
-    return {'graph': str(output), 'sha256': sha(output.read_bytes()), 'screens': len(captures)}
+    return {'graph': str(output), 'sha256': sha(output.read_bytes()), 'screens': len(captures),
+            **({'changed_layers': changed} if changed else {})}
 
 
 def main():

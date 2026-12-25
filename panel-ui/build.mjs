@@ -119,7 +119,7 @@ const [, , licenses] = await Promise.all([
     }, resolvePanelTokens],
     define: {
       'process.env.NODE_ENV': '"production"',
-      __FLOW_DISPLAY_NAME__: JSON.stringify(displayName),
+      __PRODUCT_NAME__: JSON.stringify(displayName),
       __FLOW_LOCALES__: JSON.stringify(localeCodes),
       __FLOW_MAX_NODES__: String(readLimits.maxNodes),
     },

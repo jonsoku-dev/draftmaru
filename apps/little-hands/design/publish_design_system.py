@@ -27,7 +27,7 @@ MODULE = Path(__file__).resolve().parents[1] / 'static' / 'littlehands' / 'desig
 
 def css_variable(name):
     encoded = name.encode('utf-8').hex()
-    return f'--ff-token-{len(name.encode("utf-8"))}-{encoded}'
+    return f'--draftmaru-token-{len(name.encode("utf-8"))}-{encoded}'
 
 
 def _css_value(token, value):

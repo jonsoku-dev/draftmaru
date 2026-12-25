@@ -425,7 +425,7 @@ SETUP_STEPS = (
     {'action': 'restart-serve', 'blocked_by': 'server_current',
      'command': 'python3 -B tools/quick_setup.py --skip-install --no-wait --workspace {workspace}',
      'guidance': 'The running control server is from another version of Draftmaru. The command stops it when no task runs, and starts the '
-                 'current one. A server of Draftmaru 2.5.0 or earlier must be stopped with Ctrl+C in its terminal first. The plugin in Figma reconnects by itself.'},
+                 'current one. The plugin in Figma reconnects by itself.'},
     {'action': 'resolve-port-conflict', 'blocked_by': 'port_available',
      'command': 'python3 -B tools/figma_control.py setup-status --workspace {workspace}',
      'guidance': 'Another process or workspace already listens on this control port; stop the conflicting listener or assign a unique port before starting serve.'},

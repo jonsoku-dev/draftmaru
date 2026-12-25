@@ -219,6 +219,80 @@ test('default capture keeps the whole document and the five reported visual deta
   }
 });
 
+test('icons keep their shape, color, size and place however the page draws them', async t => {
+  const server = await serve();
+  try {
+    const observed = await capturePage(t, `http://127.0.0.1:${server.address().port}/icons.html`, { screenId: 'WEB-icons' });
+    if (!observed) return;
+    const { capture } = observed;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-icons-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const elements = preparePlan(dir, capture).web_design.screens[0].elements;
+    // Rows are 61 px apart: 60 px and a line.
+    const names = fs.readFileSync(path.join(FIXTURE, 'icons.html'), 'utf8').match(/(?<=data-c=")[^"]+/g);
+    const row = name => elements.filter(element => Math.floor((element.box.y + element.box.height / 2) / 61) === names.indexOf(name) && element.box.width < 600);
+    const icon = (name, kind = 'vector') => {
+      const found = row(name).filter(element => element.kind === kind);
+      assert.equal(found.length, 1, name + ': ' + JSON.stringify(row(name)));
+      return { ...found[0], at: [found[0].box.x, Math.round((found[0].box.y - names.indexOf(name) * 61) * 100) / 100, found[0].box.width, found[0].box.height] };
+    };
+    const has = (name, ...parts) => { const { svg } = icon(name); for (const part of parts) assert.ok(svg.includes(part), name + ' needs ' + part + ': ' + svg); };
+
+    // The SVG carries its measured size, so the import never has to resize it.
+    for (const element of elements.filter(item => item.kind === 'vector'))
+      assert.ok(element.svg.includes(`width="${element.box.width}"`) && element.svg.includes(`height="${element.box.height}"`), element.svg);
+    has('css-sized', 'viewBox="0 0 24 24"');
+    has('viewbox-only', 'viewBox="0 0 512 512"');
+    has('wide-box', 'viewBox="-36 0 96 24"');
+    has('padded', 'viewBox="-12 -12 48 48"');
+    has('flex-center', 'stroke-linecap="round"', 'stroke-linejoin="round"', 'stroke="#222222"');
+    has('sprite-use', 'stroke="#222222"', 'M3 12h18M12 3v18');
+    has('rotated', 'matrix(0.7071 0.7071 -0.7071 0.7071 16.97');
+    has('gradient', '<linearGradient id="g0">', 'fill="url(#g0)"');
+    has('clip', '<clipPath id="c0">', 'clip-path="url(#c0)"');
+    has('white-mask', '<path d="M0 0h12v24H0z"/></clipPath>');
+    has('shadow-dom', 'M0 0h24v24H0z');
+    assert.equal(icon('css-hidden-part').svg.match(/<path/g).length, 1);
+    has('css-hidden-part', 'opacity="0.5"');
+
+    // Pictures from files, backgrounds, masks and generated content.
+    assert.deepEqual(['img-svg', 'data-img', 'bg-icon', 'mask-icon', 'pseudo-abs', 'auto-size', 'sprite-sheet'].map(name => icon(name).at),
+      [[0, 0, 20, 20], [0, 0, 20, 20], [8, 8, 16, 16], [0, 0, 24, 24], [176, 8, 16, 16], [176, 8, 16, 16], [-24, 0, 48, 24]]);
+    has('img-svg', 'stroke-linecap="round"');
+    has('mask-icon', 'stroke="#cc0000"');
+    assert.ok(!row('mask-icon').some(element => element.kind === 'frame'), 'a mask icon is no solid square');
+    assert.equal(row('sprite-sheet').find(element => element.kind === 'frame').clipsContent, true);
+    // A background belongs inside its own frame, below the text.
+    const [frame, back, text] = ['frame', 'vector', 'text'].map(kind => row('bg-icon').find(element => element.kind === kind));
+    assert.deepEqual([back.path.at(-1), text.path.at(-1)], [frame.id, frame.id]);
+    assert.ok(elements.indexOf(back) < elements.indexOf(text));
+    assert.deepEqual(icon('pseudo-dot', 'frame').at.filter((_, index) => index !== 1), [0, 16, 16]);
+    has('chevron', 'fill="#cc0000"', 'matrix(0.7071 0.7071 -0.7071 0.7071');
+    assert.equal(icon('chevron').at[0], 135.93);
+    assert.equal(icon('icon-font', 'image').sourceRole, 'icon-font');
+    assert.deepEqual(row('button-icon-label').filter(element => element.kind === 'text').map(element => element.text.characters.trim()), ['★', 'Save']);
+
+    // Generated boxes in any layout, measured by the browser itself.
+    has('caret', '<polygon points="0,0 12,0 6,6 6,6" fill="#cc0000"/>');
+    has('turned-caret', 'matrix(-1 0 0 -1 12 6)');
+    assert.deepEqual(icon('no-size', 'frame').paint, { background: '#0000cc' });
+    assert.deepEqual(icon('floated', 'frame').at.slice(0, 1), [190]);
+    const [mark, label] = ['frame', 'text'].map(kind => row('reversed').filter(element => element.kind === kind).at(-1));
+    assert.equal(mark.box.x, Math.round((label.box.x + label.box.width + 8) * 100) / 100);
+    assert.equal(icon('flat-hover', 'component').text.characters, 'Buy');
+    assert.ok(row('inline-symbol').every(element => element.kind === 'text'), 'a symbol inside a sentence stays text');
+    assert.equal(icon('wide-color', 'frame').paint.background, '#ff0000');
+    has('divider', 'scale(20 2)');
+    assert.equal(icon('many-shapes').svg.match(/<path/g).length, 1050);
+    assert.ok(!observed.capture.limitations.includes('unsupported CSS color space'));
+
+    // What the page cannot read stays visible as a named gap, and the page itself is unchanged.
+    assert.deepEqual(capture.coverage.omissions.map(item => item.reason), ['external SVG sprite']);
+  } finally {
+    server.close();
+  }
+});
+
 test('SVG patterns without one-to-one PNG geometry are omitted with reasons instead of approximated', async t => {
   const server = await serve();
   try {
@@ -227,7 +301,7 @@ test('SVG patterns without one-to-one PNG geometry are omitted with reasons inst
     const { capture } = observed;
     // No stretched texture, no stroke-less ring, no image above a later shape, no dropped clip: each SVG is omitted whole.
     // Only the exact user-space tile survives, as one 80 × 80 circular image.
-    assert.deepEqual(plain(capture.canvases.map(item => [item.canvas.captureMode, item.box.width, item.box.height, item.paint.borderRadius])),
+    assert.deepEqual(plain(capture.canvases.filter(item => item.canvas.status === 'captured').map(item => [item.canvas.captureMode, item.box.width, item.box.height, item.paint.borderRadius])),
       [['svg-pattern-image', 80, 80, 40]]);
     assert.deepEqual(capture.screen.elements.filter(element => element.kind === 'vector'), []);
     assert.deepEqual(capture.coverage.omissions.map(row => row.reason), [

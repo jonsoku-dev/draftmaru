@@ -189,7 +189,7 @@ async function workspaceSelectCarousel(request) {
       || frame.getPluginData('draftmaru-web-design-sha256') !== summary.graph_sha256)
     throw Error('The recorded initial frame changed or is unavailable. Run native read again.');
   if (!(page.flowStartingPoints || []).some(start => start.nodeId === frame.id))
-    throw Error('The recorded frame is no longer a Draftmaru start. Run native read again.');
+    throw Error('The recorded frame is no longer a prototype flow start. Run native read again.');
   figma.currentPage.selection = [frame];
   figma.viewport.scrollAndZoomIntoView([frame]);
   const url = request.action === 'present' ? workspaceCarouselPresentationUrl(summary) : null;
@@ -661,7 +661,6 @@ function workspacePetRequest(message) {
     requestId && requestId === workspaceRelayRequestId && workspaceScope.session === workspaceSession &&
     fileKey === workspaceScope.fileKey && fileKey === (figma.fileKey || null);
   if (!matches() || !['read','preferences','import','remove','background','skin','clear-skin','clear-background'].includes(operation)) return;
-  // Saved by 2.x under the earlier product name.
   const key = 'draftmaru.pet.1';
   const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,48}$/.test(id);
   const reply = data => {

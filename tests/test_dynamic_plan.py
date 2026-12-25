@@ -20,7 +20,7 @@ import figma_workspace
 
 class DynamicPlanTests(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix='ff-plan-')
+        self._tmp = tempfile.TemporaryDirectory(prefix='dm-plan-')
         self.base = Path(self._tmp.name).resolve()
         self.workspace = self.base / 'workspace'
         assigned = self.base / 'assigned.json'

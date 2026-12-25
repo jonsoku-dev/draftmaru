@@ -1237,7 +1237,7 @@ python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json
 The first `run` prints the spec, the SHA-256 of the app and the device. Check them, then pass the approval hash with `--approve`. `--large` tests large text and restores the old setting at the end.
 
 - **Android.** The steps are `launch`, `open_url`, `tap` (selector or coordinates), `input_text`, `back` and `wait`. Each step saves the view tree and a PNG. It checks expected text, resource IDs and forbidden text, and finds `offscreen`, `zero-area`, `clipped` and `overlap`.
-- **iOS, `direct` mode (default).** The steps are `launch`, `open_url` and `wait`. It saves screenshots and records `tree_status: "unobserved"`. A check of the view tree fails in this mode.
+- **iOS, `direct` mode (default).** The steps are `launch`, `open_url` and `wait`. It saves screenshots and records `tree_status: "unobserved"`. After a launch, it waits up to 8 seconds while the screen has only one color. `passed` then means that the app started and the screenshots were saved, which the result shows as `judged: "screenshots-only"`. Look at the pictures yourself, first at those in `blank_screens`. A check of the view tree fails in this mode.
 - **iOS, `xctest` mode.** To check the view tree, name an XCUITest target in `app.xctest`. The test attaches `app-<step>-screen` and `app-<step>-tree`.
 
 [Specification](../specs/native-app-verify/spec.md)
@@ -1386,7 +1386,7 @@ The panel has pixel cats. Click the paw menu to choose one. A pet also tells you
 
 1. Ask Codex for `$draftmaru-pet` with a photo or a description. Or open the [pet studio](../skills/draftmaru-pet/assets/studio.html) with three transparent PNG sheets, in the [order that it needs](../skills/draftmaru-pet/SKILL.md): expressions, running and activities. The studio works offline. Keep its folder structure, or ask Codex for a single HTML file.
 2. Choose the files and click "동작 만들기" (make motions). Look at each pose and play the 12 motions. Check the feet and tail in the greeting, the jump and the magnifier. Type a name, or click "이름 다시 뽑기" (new name).
-3. Click "펫 파일 저장" (save pet file). "펫 열기" (open pet) reads this ZIP and older `.flowpet.json` files.
+3. Click "펫 파일 저장" (save pet file). "펫 열기" (open pet) reads this ZIP again.
 4. In the paw menu of the panel, click **Import** and choose the ZIP. The panel keeps one pet of your own. Keep the ZIP, because you need it to restore or replace the pet.
 
 The ZIP contains the artwork. If it comes from a photo, think about who may see it before you share it.

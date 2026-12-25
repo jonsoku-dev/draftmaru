@@ -326,18 +326,6 @@ class MarketplaceFactTests(MarketplaceScopeTests):
                 self.assertEqual(raised.exception.diagnostic['marketplaces'], ['removed-local'])
                 self.assertIn('codex plugin remove draftmaru@removed-local', raised.exception.diagnostic['action'])
 
-    def test_the_plugin_under_its_earlier_name_blocks_until_it_is_removed_or_disabled(self):
-        installed = self.host.add('company-local')
-        healthy = self.inventory(installed)
-        (self.home / 'plugins/cache/old-local/draftmaru/2.7.0').mkdir(parents=True)
-        self.host.write_config('[plugins."draftmaru@old-local"]\nenabled = true\n')
-        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$') as raised:
-            self.inventory(installed)
-        self.assertEqual(raised.exception.diagnostic['kind'], 'earlier-name')
-        self.assertIn('codex plugin remove draftmaru@old-local', raised.exception.diagnostic['action'])
-        self.host.write_config('[plugins."draftmaru@old-local"]\nenabled = false\n')
-        self.assertEqual(self.inventory(installed), healthy)
-
     def test_leftover_that_codex_does_not_load_passes(self):
         """A disabled entry, or an entry or cache folder alone, is a copy Codex 0.177.4 neither lists nor loads."""
         installed = self.host.add('company-local')

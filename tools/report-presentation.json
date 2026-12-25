@@ -452,12 +452,12 @@
       "stylesheet": "content-skin.css",
       "palette": {},
       "rules": [
-        "/* Generated bitmap perimeter; real label determines both dimensions. */\n.ff-content-skin {\n  --ff-skin-padding: 4px;\n  display: inline-grid;\n  grid-template-areas: \"label\";\n  inline-size: fit-content;\n  block-size: fit-content;\n  min-inline-size: 0;\n  min-block-size: 0;\n  max-inline-size: 100%;\n  box-sizing: border-box;\n  border: var(--ff-skin-cap) solid transparent;\n  border-image-source: var(--ff-skin-image);\n  border-image-slice: var(--ff-skin-slice) fill;\n  border-image-width: var(--ff-skin-cap);\n  border-image-repeat: stretch;\n  padding: var(--ff-skin-padding);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: inherit;\n}",
-        "\nbutton.ff-content-skin { min-inline-size: 44px; min-block-size: 44px; }",
-        "\n.ff-content-skin > [data-skin-label] {\n  grid-area: label;\n  min-inline-size: 0;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}",
-        "\n.ff-titled-section {\n  display: grid;\n  grid-template-rows: auto auto;\n  gap: var(--ff-section-gap, 1rem);\n  min-inline-size: 0;\n}",
-        "\n.ff-titled-section > [data-title-for] { margin: 0; }",
-        "\n.ff-titled-section > [data-section-content] { min-inline-size: 0; }",
+        "/* Generated bitmap perimeter; real label determines both dimensions. */\n.draftmaru-content-skin {\n  --draftmaru-skin-padding: 4px;\n  display: inline-grid;\n  grid-template-areas: \"label\";\n  inline-size: fit-content;\n  block-size: fit-content;\n  min-inline-size: 0;\n  min-block-size: 0;\n  max-inline-size: 100%;\n  box-sizing: border-box;\n  border: var(--draftmaru-skin-cap) solid transparent;\n  border-image-source: var(--draftmaru-skin-image);\n  border-image-slice: var(--draftmaru-skin-slice) fill;\n  border-image-width: var(--draftmaru-skin-cap);\n  border-image-repeat: stretch;\n  padding: var(--draftmaru-skin-padding);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: inherit;\n}",
+        "\nbutton.draftmaru-content-skin { min-inline-size: 44px; min-block-size: 44px; }",
+        "\n.draftmaru-content-skin > [data-skin-label] {\n  grid-area: label;\n  min-inline-size: 0;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}",
+        "\n.draftmaru-titled-section {\n  display: grid;\n  grid-template-rows: auto auto;\n  gap: var(--draftmaru-section-gap, 1rem);\n  min-inline-size: 0;\n}",
+        "\n.draftmaru-titled-section > [data-title-for] { margin: 0; }",
+        "\n.draftmaru-titled-section > [data-section-content] { min-inline-size: 0; }",
         "\n"
       ]
     }

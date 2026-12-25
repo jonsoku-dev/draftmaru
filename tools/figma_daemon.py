@@ -30,7 +30,7 @@ import blob_store
 import design_device_diff
 import device_farm
 import dynamic_plan
-import ff_rpc
+import daemon_rpc
 import figma_control
 import figma_workspace
 import live_token_bridge
@@ -42,7 +42,7 @@ import schema_ids
 
 _WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 _WS_SUBPROTOCOL = 'draftmaru-v2'
-_BINARY_MAGIC = b'FFBL'
+_BINARY_MAGIC = b'DMBL'
 _U16 = struct.Struct('>H')
 _U32 = struct.Struct('>I')
 _U64 = struct.Struct('>Q')
@@ -207,9 +207,9 @@ class DraftmaruDaemon:
         if self._requested_port != 0:
             figma_workspace.checked_port(self._requested_port)
 
-        sock_path = ff_rpc.resolve_socket_path(self.workspace_root, self._requested_socket_path)
+        sock_path = daemon_rpc.resolve_socket_path(self.workspace_root, self._requested_socket_path)
         _prepare_socket_path(sock_path)
-        ff_rpc.ensure_socket_parent(sock_path)
+        daemon_rpc.ensure_socket_parent(sock_path)
 
         max_ws = _daemon_limits()['maxWsFrameBytes']
         self._ws_server = await asyncio.start_server(

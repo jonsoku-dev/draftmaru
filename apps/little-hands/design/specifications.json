@@ -135,7 +135,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "cfad99fbb22099a71627a52d3d8f23251072f0d56841986f5503c4c1fd8886ef"
+      "meaning_sha256": "2e4f652632d6be8a928e4488920b7436fd6d90d977b9fbce420efc5b05d351ac"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -278,7 +278,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "00b382aa5e99785e27cff05cb70becb445eb4bd43390d961416b2e70501291ea"
+      "meaning_sha256": "75b2df8d5531126d3989b3f44ff6caa0941fb00855637a5073ad428bc8c255b4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -421,7 +421,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2e7e050d90d0dfff5e6a0f70fa860f4b2a87e5dd7063763d8697fa9eb369e286"
+      "meaning_sha256": "1ecb04e0ea5572c9c98096832c7356243d42e9759f01dbba68dc874d76dbb478"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -565,7 +565,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "20e44abe793ca0d9af43b5c7fea3fe6c1fcf00cc8d1ef4c4b7c889c9409d27f3"
+      "meaning_sha256": "d09dd6ace288d40c8c3f922b4708c48b1a031e277611fa03307bbd3a9bd797bc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -708,7 +708,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0e25d597c6e26741e9f0812b0b3d2062297da5d7a59df1de930bee94612ef138"
+      "meaning_sha256": "e594b0e50a98055a886c32425fd475fd9a26556f25361b7f2144ba7d3aea30da"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -851,7 +851,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c03bf2e12fbd795db2aa467bde4424ff1dfc39e5c99071243a4800a002c49d84"
+      "meaning_sha256": "3b5d4ea68412b4d58965d1567791e9669e2ec9623db88439f737c9bfcd760922"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -994,7 +994,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "fe5d6e3eb7dfd03e1ed4a2180e8176b6816406cfb6bfbf4a961ca7a352f44720"
+      "meaning_sha256": "8b50168f056a562dc9da3d52d6b49e1075e2e07f645273000cba0f3ccc9ec41a"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1137,7 +1137,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "21690d8d8a948004f6370bbe2341c2fb8e605191f9a82775206309a564d4a131"
+      "meaning_sha256": "9bd6215c9f35aa9c9d211466eb40611f59a4b57ae1faa94474210da336bc3f4d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1280,7 +1280,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1beb3509101c8388e80c2692450405312b9dd2d18ba045ad9bbc9ea781dedd57"
+      "meaning_sha256": "482cdf418c795116af93a3bcc3cd45ff3303d5f54c31f18b6c3578aaffffeaeb"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1423,7 +1423,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f68ad1446548a0877f674c3e492a07bd375b3225c1db5c14cfb85f9161bd86a3"
+      "meaning_sha256": "a886a78c797798dd094bda16b4897e348fb14b073ae3e4caa80f3becdf5aa1b6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1566,7 +1566,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2228deec9fce77f048f21e578bb4c0a3e1bc9d8148fb9a96b756287d481b4df2"
+      "meaning_sha256": "a5afd966b0efb7890c6a3fe66b988304febc14510f6bb7e1539fd1a6c2874aec"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1709,7 +1709,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "081aa160f90a2f36322101e49e379aa73088e7d1c2a15430eb2ee67bea76344c"
+      "meaning_sha256": "e36f5ffe40abae79519d8326cc4e3b58a9a33f1519c1aff3dea894efbeb0288d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1852,7 +1852,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "13a9c373e547472fc3e2013975934da1d707999587610ddc132fc4b4b0ebac41"
+      "meaning_sha256": "ee51c41c73477ad09e006b15142201d87fb32b6d82ebc337079fbb55702cf9d2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -1995,7 +1995,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0b530ff9d44cc6abd52d54b03762edf7471d0b1dc7ff312ee5068a872c6e99b1"
+      "meaning_sha256": "3231f7ef7020edd4ffe46d9d3eaadb987cbc74c532cd8dedc1a6f989965523d3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2138,7 +2138,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f4b856de95f480ef4eb81398b4a27a57287dff8123c1e038ed4be878041d62d1"
+      "meaning_sha256": "925abce4fa1cd4858e60ac8a1394ff142a6634cc2be98dd95ccf72c9de2a1be5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2281,7 +2281,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "df29d1c71f193a00375fee68f792f8a6afa417680718c0d30bfcc7d230399340"
+      "meaning_sha256": "e8223eb3f92f1330528e38f3e2455fcb0e315114174122f87acbc2adb8a72e9d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2424,7 +2424,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "07ad3e443466c191441f1f89271f6684b9061201fa16383aaad4b871256162c2"
+      "meaning_sha256": "116af3a7124522bb1e76b0091371ecbc828c47048d700a9597abedb41b1486db"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2568,7 +2568,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "90dd2efb6f4c6789b535d8b24a816fc9d89b5b13105dc84d9aa9040171f0964c"
+      "meaning_sha256": "8f5652b0b8fa9f1bb8f9169d79cce449be8ccebe1a836cbcee7513ab33d1d3ef"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2712,7 +2712,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "300230bdcf19d3debd9a67b2a0e232ab099a2992d60e586f05d88855727339d2"
+      "meaning_sha256": "20784d6178c3379521f3aae2f0e715e4b0ea19c956917338041579e6cb6fe2ce"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2844,7 +2844,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8c6cf9dea8ea5936b9b2e13835131ac41e81a76ea3c339118124bf795a813464"
+      "meaning_sha256": "bf05ee103db0a4cc758a7a0d6ac3d2bc12a443540c698a169097eecbb360a3d7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -2988,7 +2988,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d7af1267dc6ce3d21db63d9ac1b489fa0828dcd017d7224f05c6487a459c7b1b"
+      "meaning_sha256": "283d0a4cbd820f03acf14c53eb10b60f633f85e56926a3655e5c8b3029539a31"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3132,7 +3132,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c166508d89257f5c54c1d69cf4bd79a3ad4d591bea2e52f8f79ba26fd0e7a5ba"
+      "meaning_sha256": "e3f6c764cc4980b72018b7d9377cc14f691092281a17f895089f886dff1778ed"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3275,7 +3275,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ef57b70e540e7ec1a90886c0734c79f75be93afbdd546c64372195926e74b649"
+      "meaning_sha256": "4bdd8bf4b56e53d93ca638c53a13594199dbb981114b5fd1cfa4532cfbd3a7cc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3419,7 +3419,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4d6b10f2962357880b65154981de5488796a0dd5c73a1c25ea51140732718fc5"
+      "meaning_sha256": "911227328184cf2090d669b645cbcf9ec86b8747f3182878d9bec99ad7e97422"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3563,7 +3563,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "25919acfa26e6c6d52ff1459aaa6ce8f6f8cac0ea2a82ff45fad362d3c4621c4"
+      "meaning_sha256": "3571c2a1c1b061ad3e07bee9ef76240ffdc79f28dc5d2b6ead99c971f44866d7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3695,7 +3695,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "77f9e0204eb33564674ed50fcdf70a0a093e24432fdcf4c6c1e2897b87872d36"
+      "meaning_sha256": "8565aa4132cffd7883f43092e5af71a0ab5d8918b8db4daf3b49f6152177c1af"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3839,7 +3839,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "db82cf9850250af3ef505aa01a600a6de0e20df47c61cd9e9a62a2ccfc1e1786"
+      "meaning_sha256": "a66e8385589e31cdb1f322b4f95a53201318fd45b24081cf0b1b88c01a3214c8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -3983,7 +3983,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e22a80fdd1785b94194c5ff4db0d4531c4128e7dd3c54048d0a337edbd5fb135"
+      "meaning_sha256": "78de14dda54f5f0484a7635936432e736ab29f5b48b003bc5615dff43f4e9756"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4127,7 +4127,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "19be017ea2581eac89cb0718a788a67f8cd7cd00fa3eea9bb2670ef9a3ca079c"
+      "meaning_sha256": "8b30b0c8c5989e5ef679c798833f9109892b3093f2e2079eb13c73fbf92d6511"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4271,7 +4271,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ee733d46e4de207a3abd24a825f21c64c7b166242abad1a7e3b1ce004d5c2566"
+      "meaning_sha256": "a8e751a4fc7dc8b67699182d7588a6e76215ae25b411fa07c08d514571da2939"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4415,7 +4415,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d5b6b7fbf0524433aac68f3dd3daed20d86ed407dd542f6334fd1b786f614e1b"
+      "meaning_sha256": "3de998f5355f76e2f3eb036425d66cc9a0d3970f42cb5e345aa4bdb8dbed7734"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4583,7 +4583,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8f8fd3678c03e6167b4bef2193215838744f37a8c2720e605d5bd83d083feac5"
+      "meaning_sha256": "7766f9fa8aa47601e09fad07aa9564931550fd1b3b77e82b9161e31beb8a26fa"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4762,7 +4762,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8f0bb6da4e5c360e1a80272ef1d4c82da23e9ed007f85d10754a1a6077e68a69"
+      "meaning_sha256": "8323a1fe24dfcdb3686e7ad44ebff2fcdd91e6b640a8956ebfa94e8df17d83c6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -4941,7 +4941,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "29be982df27c8384566b8beaadc20b1749d6043de4a31d5b66062a248fba6a1f"
+      "meaning_sha256": "b923b37d0713fa03ba8b04685371f3e71e2e95d0f641c5e2e474b1663f9f4419"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -5121,7 +5121,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "6ebd916523add4e45511106797b90bd53c7d145f6b453b310e56d97b4c9bf2ed"
+      "meaning_sha256": "4f8dab0ad1d7a9ef6b434184fa9257c01e98281ddbe112c2f75a59520444d2d1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -5301,7 +5301,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "7d7f983d4dd581421568a23ebeb20c3fa4e42924f7e0799a9b2724d67ce4df99"
+      "meaning_sha256": "eb0f972cbdf83e16ce29e717ff1650cedfef2afb4eb036ecf08ca489025d4904"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -5481,7 +5481,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "40ba23cc65e1af0f05935e6e6b71800bd33d881c58c889602a6c207a742f8e30"
+      "meaning_sha256": "85b9f14814aad4f4527cf34472a569fb6613598cd3b8b904bda1a07087970bb8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -5660,7 +5660,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b53a04b35a07c8b92352044ce8d61e15a2c650b600cc2aca906e6df11c3e8f7a"
+      "meaning_sha256": "84ee8e2de8a590431fb4ba0b8506727b43156e6efb344e5b9bb3ebe032c0ef9d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -5839,7 +5839,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "adf14b24fde52008017346be77460b0d648f028124d9d9ad316249ef568f60d9"
+      "meaning_sha256": "60270fb65759d7b145d441b856e226a3506c740061eb7825d22ea31e7c98ec52"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6018,7 +6018,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "213ee0cf72840f8cc7b8a4da2c73216ba1fa6a45ab23c0483746829177dd24c8"
+      "meaning_sha256": "1e85da9bb919f1a24b7116f1d52d574b30e8187f0c04d1a258f27d433711dc5a"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6197,7 +6197,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "12318fd29eef76a73caf2d8ce53114a6ca716dd9360e636c1b94c52ecfbfc91d"
+      "meaning_sha256": "9119098a13d8dee20fdfe988b65043061210e0dc0b00056d44b4a80c0eea78a8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6376,7 +6376,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c1684b2726a7b33dbf575688b02e088e8f03dfddeea085e622c192bc4a8a9fd3"
+      "meaning_sha256": "a9d689b12e11eec998377e3b486b1a8d50fb861a19da53a851698f99569208b4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6555,7 +6555,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1b8caa1c22154ae11eec476c7af420ccd41702bd63be86a028019f2fb08c2aa4"
+      "meaning_sha256": "bc5d069f3766c57b644be6d9124d2742d70f6e0e8f9f21aeea7279ceb45f296b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6734,7 +6734,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9f9dfff144206e83da8ed86c335ae80cdc7e8aef8d159a07e4da533775ffb3d3"
+      "meaning_sha256": "79fde37436e350b42cc311a7b1cf59a32632ccae8cff87c16473d0417b149a3d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -6913,7 +6913,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f0ee2029c7964abf55cf2c84f222c7bf03cfcb7bff8d390b7538ed1114e25593"
+      "meaning_sha256": "6857c45b9ab660495d6debb5dcfd5077c67f8caf0faff963e16726b442fe2399"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7092,7 +7092,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9a20946d2d9a1e94a09650b86090b18ad227b0fab71709b20cc1fd4323558374"
+      "meaning_sha256": "f95aedd9225187a0d91604442b3f1be6db15db8c1140f3777aa725f9574f9323"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7271,7 +7271,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "36f77dc9da9c4a93dc16852f7dac90e061742d3b5af50aee373f85b5b9af4a13"
+      "meaning_sha256": "0a7209a1517bea2e67e3eda55e9491ccecacd5314bfe80faaa108db97db5fcb1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7450,7 +7450,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a45ade69e135208b9c02702fc17cf1f34b73f042e5a238409d313d428f4adb5c"
+      "meaning_sha256": "34e1518d044183252596dbf4c17eb9e975d4c8b120351db72a0408250e55ebe1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7629,7 +7629,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "70a662d73c244df826d99d81b79d069b73ea05c1cb1a8b4badfccb4aa15197b8"
+      "meaning_sha256": "777cb826a8bb340cbe990beb82fc4a3ec0ab16e0c806e28cbed0097801d57fd6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7808,7 +7808,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "01d8a09886e8682152c0fd93b263c28958d867291d3564c085a631c77e56a801"
+      "meaning_sha256": "459a144d8d69acbca17a70c8176271b014ba112d91dff6c5621527ca36b7a7de"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -7988,7 +7988,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "959b67e4fd52317b4fa6a1c5124c90b3ab93d66bce1880ee2f0921dee1bf1026"
+      "meaning_sha256": "42b73fe1303ea11c84e45d45e633e8e09d6794494088a17a3130b8715f442b90"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -8168,7 +8168,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "71dcfd5a893c9ef9855b55c39e84066a33795d1b847dd1f6c11654b200f5edfe"
+      "meaning_sha256": "a7ee9f877e4787da28c9d3ca125bfbead60c74104e71ecb24d15eec3ae2444f1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -8408,7 +8408,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1ca83f9a6eef28e4ad3a15ae29eea4ef13a777714b1181cc420705cf80316e3a"
+      "meaning_sha256": "451700d3ac788e5b25b96fad8c79e86b0d3aec1945f1991638ff7aaa64e3e2bc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -8660,7 +8660,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "59173f7212ed33f57d0129922384d5982275850366ce4073b9e9351680cdc716"
+      "meaning_sha256": "519b0c63c4bbdb3e8fa3908cd2981eb956463fafae23400c7b90464f8bc46fbd"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -8912,7 +8912,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "aeb08bcb14b5110cd88132b18699bebd949afc04b6dd31732b9ecb364e382812"
+      "meaning_sha256": "52ea17a8e9caf2098185235d3aa064fd7a9f4a22b56e2d376b6656e10186f2a4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -9164,7 +9164,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ed1e0513d95a468b6e8cea9ecfdc425a384a6b6de139a31da40795429a8cbcd0"
+      "meaning_sha256": "0defc83946c9265180bf58e321ea1c8dd5fe7ed9b5021f84498090a25c1ff6f3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -9416,7 +9416,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "20524de41b05e839ced151421e5946a385c7b9eed0a88e2776265ee2da90c688"
+      "meaning_sha256": "f0cff89ec928f614f967225efe0962b53d7673529a919ae66b9814c256100c10"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -9668,7 +9668,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9c25c48b02ec51c05b08de2ef44c4649bf17c09ffb8fe437eced8ca519f5dd1d"
+      "meaning_sha256": "1c135b113447f3b3f4402f17d77741b26215acaa8adc39e6572e93d71a5a94d4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -9920,7 +9920,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "98865667f0e826a5dd83621ef809e531530494bfa22bfd75a456be81005eea51"
+      "meaning_sha256": "86d3b7bdba4b2686f15d9af17d9a99f68fa7dc521af5193fc42df5340a7d7b14"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -10172,7 +10172,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "013f34c124ee068b0369979e88a35932772187094cfd9285dcc0aff456e6fb4c"
+      "meaning_sha256": "3ff394c2166e36ea38dbf953d14515910bdd3d3f79d635f3dcbcc3920a14d951"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -10376,7 +10376,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "97dfdc236a8d74bd3cbc75f8cc84d8839b891cc741d4ea1a3a9be9b5be76eb50"
+      "meaning_sha256": "7fffcde959726113b429557066b8ce3fb7f60fa9c73929695026a9268bf5b04c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -10592,7 +10592,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1198791a52e80fd309cbcfdab2e4491a73a941e66603d3f70e72f81bafde28aa"
+      "meaning_sha256": "25a8bd0a42df51cd680956bbb7598adb111575dfe0cf5563441ff703e5c24fe9"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -10808,7 +10808,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9171925f6d7dbd1e95cd3d907be9da1c4c8ffdbea174d84c56cbdaf45bedd5ac"
+      "meaning_sha256": "a8929b50dc7bf1652ae4e783bb5ff3369edc1253b0c15058f571b5df84dd56c4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -11024,7 +11024,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1c5e04bbaad121ddeb671bc7dd62940e8524f6487b878bb424cca59e95fc9cb5"
+      "meaning_sha256": "c01c4448376679c5c0b1b64cbb37b6491e1286694e18380e38f9eaabde8b5fb7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -11240,7 +11240,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3d6afe6d9eca1777f462947fdba5e61d8337056682b7eed7724a66d4f5365527"
+      "meaning_sha256": "d046cf1725b0c92a54d0f3735941e8a3e8fb191199e8c4dfe14a43a411fa1999"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -11456,7 +11456,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5781320a00de259fbc5a03304212bbc1a657de870a3d5d0c68ba3a46d741838d"
+      "meaning_sha256": "5ab6a00fc8f61fead68b0dce78e12addc64405be546207aeada31ce3598370c1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -11672,7 +11672,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b384d59e6edd114962514cad01865687dc8190e7dc13f06cfd5fb050e9f47973"
+      "meaning_sha256": "7017cfe0d317c9d8a0ddd380c93f1de5bf3d7963b607d3d78da93df75f7e1028"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -11888,7 +11888,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "eb2a4d6c459e960216f8d787ea683f880befb4cb023f3e7bd412c13339212ecd"
+      "meaning_sha256": "8abe7260bfe0d8f00e9f0cdf9b08d3fcab4d3cd22e53658b857eced536b1d833"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -12104,7 +12104,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d748542d9331428a8f847d40aba5cc218bcc6bd613aafa53d06645411fcaacea"
+      "meaning_sha256": "284fb5adf70d7d33957d4aef3dc0b22d9f9ef611d9a933a6e1e7a5d6b0bdf08c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -12356,7 +12356,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "50a8e61cccc09baf40b360478878aa0522ed1b5c85064073cc1a3d48c0356df4"
+      "meaning_sha256": "ad93d500eb2ed4e9af9904e3c9bdb4b8b848a5c1b26add01cfa7fb309d7897ca"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -12620,7 +12620,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "fb9db5cd0f3e07c934155695a7e0424d8b97655d64aefcfd0638f529224049dd"
+      "meaning_sha256": "a145676ff12ba7be555354a8bea5b2032807ac20bcc8d3dd35d301f7fdc8bc9e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -12884,7 +12884,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "30f9fcc9dfc659d43ca033e238623bd27d210c201afd855489cda15b8d1e1f05"
+      "meaning_sha256": "c25a92148c5f5371392087c2a1d6739af496fa6b423e37477c425d5b070acd95"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -13148,7 +13148,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a51f024adeb7750dccd6963dce7fbba8da3657b4950222fd2eb268b7a0572d02"
+      "meaning_sha256": "3c24dce4fa009c9cf39325d0859e2836feb412e7f4117a884937257f7048e0b1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -13412,7 +13412,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0e7cbfa4090704f9cef7c7304bb8d1b0db71a5ab2a249b91cfe0932270f5aac0"
+      "meaning_sha256": "7593e93011f3a002770eef8308ed283303c285786f547b0bf0394eca983a0291"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -13676,7 +13676,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c00616eafec2cbfb98fa5a71e23cb34e8af2eb339a03e265c424f2cb0ac7e3a6"
+      "meaning_sha256": "7afb5820fd00464c163efc1e3486f7b4345002a970b30bac1c79a03b845f1247"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -13940,7 +13940,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "54d0d6b8ef514d660bdaa5609244f74f5796365295b0cfb73bc8622071d7892f"
+      "meaning_sha256": "526e7933a1143af9ba66d149a10d904a5820f99dd85ec00dc320f5a1db08620f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -14204,7 +14204,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "42e38eba7306012f4115ade78d22ec91b79581985d9340a41b2e45b67e6bbdea"
+      "meaning_sha256": "121b674b24a5f96fd4a5e396866ca525bb9bb3b7ec13ef94b241ec2dbb5bb1dc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -14468,7 +14468,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "7062b5b3540ac500f5b5b4394d18d26a419f8f9b66cdf381713892df51321272"
+      "meaning_sha256": "3dd7eb72a09272a0605e2c6f39b564980d41b67257f230ac503a518120388a7c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -14684,7 +14684,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0eeabb172126ef36ee649c598c50fbda236a5ab94760749ece254d54ebe75f0f"
+      "meaning_sha256": "9a6d0e8b38fb9bdeb3286696cf626ec4ed20907e907192615310c3bfe7641a98"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -14912,7 +14912,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "555573eed0e3630edc8729e1959bdb34dec295403d3efab420a49040c41da9c6"
+      "meaning_sha256": "269988201de8d6cab05d891b73fea3ba835e4b253011bac608c38a1d7c9f3234"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -15140,7 +15140,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "fec7d76feea676a57876dcfe213fcbca414ae3cc79514a60c7b1b7c7c4886ece"
+      "meaning_sha256": "86ffd01bd82900b2944af2b1a973db04ff60c6116a35872de5d6e67475b84666"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -15368,7 +15368,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4524cab6486885213ca8ff48f78ad188562b559c3abf983c6050c361c69c5c88"
+      "meaning_sha256": "85560f81b3e6ce312b4ace2b828d8d48d7932be09bc1ab20112b944fb6ee7121"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -15596,7 +15596,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3d88ee777f805373db1a929b674049b0afd2d30d7b9cdd58916227d4256acf47"
+      "meaning_sha256": "22748e938919353fa8edc0f14d87deae8f0d831d471467bd22226440bfd0b9b6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -15824,7 +15824,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "93366762120969d1c91bdabc7809a46fc300a87ca9a8130887d3e14609c83d97"
+      "meaning_sha256": "ca710256f22d8a95ee72718fb106c972ec5ef75c83e987a163a9a299cc289122"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -16052,7 +16052,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3656c296d2275dfc02cd22c04084c6b30213183935db0fb4f540e1decb5f477d"
+      "meaning_sha256": "2d7126267aa3b44a3be2b8957c4f0c96678230a5cff04e71580603a01cd6ba87"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -16280,7 +16280,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c51c8ff5aaca8dff14e0f0ca9d986f805378e6b822d768469ed5a6fb2710bc3c"
+      "meaning_sha256": "f859fb73a3724db1d8dfa26fc74f834eff28af7625992faf2a3ed52bb51cea36"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -16507,7 +16507,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8caa6be27d57ccab580f4a0ad35c4d6ba3e1807c4d38c4ebeb5645b75fede6a2"
+      "meaning_sha256": "56cd28cf03c68c235bb5a608d3dfac948e0b70340f4c09714ce2612196df59af"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -16734,7 +16734,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9249234a6775340514f01894b4eb45c160eed0fcea0756ece1e86961172eb615"
+      "meaning_sha256": "b7bf5e6bd7241baa4fb8e36f1352ecc8467250131dd3d8fca26b51c05c7a9be2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -16902,7 +16902,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "028aad88da55f58a90eea12472b2f6b9e9f5562153edfdc48f4cc46e777377e1"
+      "meaning_sha256": "7fd9a867d6fdfb9e03808e934d49ee961cdb4fe38ed6d2cedd53bf5876ef9b0b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17082,7 +17082,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3b6a55e6acf22476730dd7c89c8b777c96969d6ada37742f37e564b72fe4a231"
+      "meaning_sha256": "58053f813622c2561cb998632502e8a14a7e3954aa6ce956bea480ec6b47822e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17262,7 +17262,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ef986176eeafa7172bcf3d46caae7575801065858f579963e90606fce1476bef"
+      "meaning_sha256": "d198100d3ada1a28fa41a5c9a627e8c21d2e80f587ab68c2874ee9f7eff23be1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17441,7 +17441,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5769207a083e3ac03e96dc94335975f8b0d51f1f1f718bc8fb4ae020985c5a0f"
+      "meaning_sha256": "6bafbf695c890ab1205b295ec1168dccd2432b73110550c3a6ece81caa3cc407"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17621,7 +17621,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e560463dbe4b4d8ed2996cc5512808a5bf87d45f127eb9e40d86bc718a823262"
+      "meaning_sha256": "64739918d2bfff257e452d7a7a8dc75eb686ace323c943c3ab1a74be55d5c651"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17801,7 +17801,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2690d3c6ab4db76b51786bd7f053cfeda0876e963bf0a3c7942e32cb5d4032fa"
+      "meaning_sha256": "22bf1a0a84c58160225a3925b7ff061c8c797166c28dc6d2a05e95a486d34551"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -17981,7 +17981,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "152a2e1ba6b0b2b80f1a5eb266c24c7b10d74152a5efcd7a141f87c51f6ab160"
+      "meaning_sha256": "45654535ed8b09f5719c9996848f0793f621068f4d0e7de6028373ebf5619f4d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -18160,7 +18160,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b3572a7a4f9c5ca872831c03bf7659bd31407afb1922c4b1d9a316a504e19aab"
+      "meaning_sha256": "4bc97390b869e042fac3d0a7875fb7be997fa08d8b26d1fb9281f90603b1df27"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -18339,7 +18339,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "267653b23d2b385cdb9db8f9be3237b79a183434575bf5a9e08dd8e1e29070de"
+      "meaning_sha256": "c8f87d12c35c89bc3c956b68d83c4a323ec8c603c6e7218a4e2ba1a65440b8ae"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -18518,7 +18518,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "89d99163c37c966cee56306ce7a7a1e1bb3e1f273df6df41675498091d09e514"
+      "meaning_sha256": "5e435aeda3f25463b4c924406ca75cb6c7d64f8db49b941285aa11d561dde6ff"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -18697,7 +18697,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "6978a16e0419ed9365e0055c2a35948666a8145790ecf17c1707a04c3d7ccafe"
+      "meaning_sha256": "8e747660993cc6717dbd3839f35cb4151c74f58b7e701510f8f3e59792554952"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -18876,7 +18876,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e1015fbbe47a8bfd161c29436828e0f97374d384a0968900a9f8cc2ba8fed571"
+      "meaning_sha256": "45ae04de8c6cc88dc6a2c7b3aec4f0290899cac66ed2b214aa14c745a98f18bb"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19055,7 +19055,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "eaa749198470ea6f5975c7e46f282fd42e243a3d37714b3f5e62e3bc1e094eff"
+      "meaning_sha256": "2db3387380a0fb01b951c444554bf0b0cf5a869f20d735d1c0d255e7296187ef"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19234,7 +19234,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "00d2d9062915aa36dd20f8b0d18384d5d32d14b6c72741920aea789e06376544"
+      "meaning_sha256": "1359f6a9682b192757b53d89a35f383f13f47aacc57719c576a30337c1575518"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19413,7 +19413,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "61fca246e801b85546949e7955b3c3369d7c93ab12e4d463dc250c832b037955"
+      "meaning_sha256": "7eee33c37cfdea980a827f0b4f23a0f86b19036ee45fd78fd7357dc82b9440c0"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19593,7 +19593,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "897b1796a6a20b3547c03fae62f4c4d3dae14b4faa27694b56e4d438950e8f32"
+      "meaning_sha256": "b3d1a580c6f4ddb44a33ddda264367dd1b5fb0ad4a87b3927b916a94de79b123"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19785,7 +19785,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b534b7e404b50f82ba7be45d8d44379d29eacf68ee713b3abdc2d326e1be3a31"
+      "meaning_sha256": "55a7df3ecc20a8a1bfe59105fa002af6782f7eaa8c34fada5b3a27c0f10cb9dd"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -19977,7 +19977,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a689acbdb663341d602507d2cdc66bf6aaa6a7e4902ffca942c6dc4966c6b07d"
+      "meaning_sha256": "7083c9914a83f35587ce279d96f1858da6e4363840107783a9530821cb0f96c0"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -20169,7 +20169,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "07e7018096477ca36ca1eff0fbeb04b2920f02cba550038e41af0c4efd6a1b5b"
+      "meaning_sha256": "f9714fd1191226fe2cf311ea1b22e09e900874f97b2adaf14e288e7e0a698af4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -20361,7 +20361,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "713e34c1f37897927de2dc00ed5a4e1729bac123f07efc4cd556940fd381ecd1"
+      "meaning_sha256": "2bbc7d7205b84cfbd0ca22dce1a045198ec5c406414213b2b8de2624a2127e14"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -20553,7 +20553,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "30cf65f7edffb0ef6eccac177bcf4a7a7c148b6ef100658f367a0f9868addaab"
+      "meaning_sha256": "0916e59f9209ce22d0666caa61660dc7638c15d1eb0cfd8c3d2b3972297c1927"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -20745,7 +20745,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "52b1255f92f6cc4c514b1a932256310a707888b45a3d766ee6613a0e93bc54e4"
+      "meaning_sha256": "e7ee357f4c36d60d4fd8aac39af5c8b415cb220b0d96161b159dbac8d9f1b386"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -20937,7 +20937,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "22227e29200aad6d00e21dfe457955809166affb1ff8e2a91417fbc2a9ec813b"
+      "meaning_sha256": "970b9a66060fcd039322217cb4f373b73fcafefcda04d78cda44f431a9c18561"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -21129,7 +21129,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0ba2383f5c9267131e75aa84e886d8aeeedeb30882bffc349f65c1e1a854b4ed"
+      "meaning_sha256": "1d7f40ffdd3780a3e8d0ac023d99550e556b662264ab4421a546394d60b03138"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -21309,7 +21309,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "396678c50b14ac05458818354e0ac7184b30a38cd23bfe05135eba0638814026"
+      "meaning_sha256": "bfe7a781457420d6dd5459bd5990b085f29600f7578b989096a78624c2e9b596"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -21501,7 +21501,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "7226cc805a2edd43584de8fb1aa285fd757fdd0e8a2cf1d963af8c40d4f84192"
+      "meaning_sha256": "53dd9fb9b8ad0b7fa7d411b8eadd8db6c48bd0fad1f18daec487326677f60498"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -21693,7 +21693,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8761362bd42610ee2b1a07a8d8155765e0b596c8eb6ddd3a24578679705cdc76"
+      "meaning_sha256": "3d8465f0bf34a8e0c15cfa1580e9ab31400effea1cc0bdf07a8ac28eb0cd691e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -21885,7 +21885,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "6b8b4ac983eed8f38f35ccc961abe8b3bddd25fdb13ee02f9add1faa7e1d589b"
+      "meaning_sha256": "0dbaec434be314d576f131c5fbe14419349aea360a87e71084a2879e7583a661"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22077,7 +22077,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "298f35842321ce2af0bbdd526435a3787989044b6b6b9ef08a94426c319351d0"
+      "meaning_sha256": "2f9eead347101c3a6e9af08378d995956dde9d08058c67ce0a574c9a8aa35ea6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22269,7 +22269,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "81c654f480364ee58546e7d1298335e10e43a93a639dfc90977fbca0a7d4177f"
+      "meaning_sha256": "a4c8cac784096c928ca73847a213e5b06f7ac413cca84399b70d92720c61aed5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22461,7 +22461,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e52b740be429f2901dd2f7fe10a27ed46cf3a4e8830f8187ac49d28887c30e8e"
+      "meaning_sha256": "10d81b45f5a67ba62ecb023a71eac18a10f226f35ef73e5ac2eb57e4e533b5ae"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22629,7 +22629,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ff8e7ac3df51fb1da748f7cc89f8d17d291e2ea5cd6b6ae4e2985c6203612361"
+      "meaning_sha256": "ff44b54eafb54c5ed03eb2c42dd54d3ff8aa12c85fb372fba2c39bc323c58276"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22809,7 +22809,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1923f8e8707727e767920f4ccd491eb6db003aa9179d68e380869262c5b1456f"
+      "meaning_sha256": "e7cd516fc0dedbb90080dfbeafa342866aae44b3d8c24ca4f71e7d905dfb71ce"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -22989,7 +22989,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5c785a525caa23a184441f5111c134a6c27c096cc03c710a03d3ece762ba38aa"
+      "meaning_sha256": "e497b90dc6d92b0012d796a6eef99fb5dd26a2e2b0cfdbf05348f1f9fcabd92c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -23169,7 +23169,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0c1e54498d3e19e756b8f43356814271856ca913a2cc320a90e4a00754729ebe"
+      "meaning_sha256": "742e4a1a7246dd76a3b407341430eb58b3de21d233f81e81f61d5298b36b0083"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -23349,7 +23349,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "058e1e7887fe3798f0bb6f830231e3935585f5d9d143c27dc06e706bcd59e82e"
+      "meaning_sha256": "051a6f72546edfed9acf815a17df7689d65385630fb8bde20eedd82352982bfc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -23529,7 +23529,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a6ceb2155a67138993e5ef9e3c07904201edb947fcf93c9d7d397fc85d9b782a"
+      "meaning_sha256": "9133a900673c81b52a3c0a2e3868d74559ec5a57bc8e8d5cb01be152f8c330f5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -23709,7 +23709,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1ab8e46b2354030448dbbd7dc04e719b40fe2e975d351793905d28a6cec07aba"
+      "meaning_sha256": "584a794dbbcd70d488c57745f668110599e55229499ec0311f48b4cba487434e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -23888,7 +23888,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "7f67d148cc90a11b9f433c31a76b9e5af645005a01a6a555946758d0128add1c"
+      "meaning_sha256": "d93d4b2e650a1b2626c7d72579b03e80c9ceab978724bb158778088f49ea9100"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24068,7 +24068,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "50c535c492acb86fd06a00423d7a816090cc0d8907dbd43a9fd62739db4ffbfe"
+      "meaning_sha256": "4fe6684f1db75ae7ce5717a3f308ea43c79cb0e2a3e2219dd38965f25cbcdc57"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24236,7 +24236,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "495e911a77ff27ecd401062018c77c9a87eef197b89d40547f7b1527120f253f"
+      "meaning_sha256": "c982df0a47143ecdc13551b173522f6b2d40cde7411fab2df5f1c2224fe36523"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24416,7 +24416,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "54d532c5e08c73a997feed5a627adb5064d90b7e33606f2f2cf7326438c0c0a8"
+      "meaning_sha256": "c75ca540b4a88aa5cf31b393e94550682546b0012f9cf333015e5fe05b809ea8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24596,7 +24596,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b55d3f76c01b94554e28723177f27884fe55868610aadb01faddc71fd7b0bb01"
+      "meaning_sha256": "9505a3a70da965a3bd396c3810518d101dced9da9507ecc625241236ed72041d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24776,7 +24776,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ba98d22ca32b6c1626c097c6bd9511f8f348e36acb78e0d64d0b1500fb4c56c7"
+      "meaning_sha256": "d38da2eb214a859b1f720031fc0d3dfc2083b63e48bc4c236e63fcfa06e19dac"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -24956,7 +24956,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5bb9a7bfa8d1f6285e65aef4054ab86922e56fbfc8a3596e5f866a6e8ed08f7b"
+      "meaning_sha256": "481cbf4eb335f7a2df8e464decbc663227d22258100ff67b5b5d2c9a2dff1180"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -25136,7 +25136,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ef7581d5c95ee8749c596e74682f35cdb971a798e5bab4caecb49002bc86b8ec"
+      "meaning_sha256": "3a177cbbd39227eda4cb01312fb9964ff86f97caf8f13eae6d49c2ee818d6a89"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -25315,7 +25315,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "74d8271e58902b173f475db73486854237063b434e6caf87febe5d26a345d773"
+      "meaning_sha256": "2017703aaf275f06bbf7d715564c0b2cb6291b15027234fb598b7380b7f90395"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -25495,7 +25495,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "60ab032c8f777ce5de73c9578ed8696f5296592bf49c320c76287e1ff2c6864f"
+      "meaning_sha256": "30099ba5617b913148e4a46fee34e0e17a14bd8d617985cc27d4c166e06e3a0b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -25663,7 +25663,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f67ef50d9507d802bb38bec809cfadd4a1e84ef5a30c3126b10808b4cbd2043b"
+      "meaning_sha256": "af9a7543619ce6eda54b8a852ac1383aac4eab48433d4736a1495ab2fd34e919"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -25843,7 +25843,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d1bc0f580e87cf83088129546b4a05c7b926fd05e8b6b4dafb6b5ad0745c3712"
+      "meaning_sha256": "fe17f62a450f4936bac57b8c42eb61eae25a713d94e7fc9d2e490fa88ec0477f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26023,7 +26023,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "77db5c4c16fea22af422a5f5f7f09f1df65d8777baa3e75e71d5ef8aaa21dc88"
+      "meaning_sha256": "cd91a559784abe50b310bcca33e1537960ce84f20cfdf4486c8f2eff4a6a7ba5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26203,7 +26203,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "fd36ca10723532dbca31f04e0cde0307d4ce82eeafe49b4ba3ec0e1a5ac00008"
+      "meaning_sha256": "a07349c24c74364094e8257a9b8e24625fe286ebc7db84c6aa1d1ad8b8139037"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26382,7 +26382,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1e3f61f926f2ad8711f12398818976e67ea780d56fe807d65aa540cb2fb6a7bb"
+      "meaning_sha256": "85170f3e38a7e1300d024dae087a9316164885724eff2369dc6224bffd4995c2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26562,7 +26562,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f1bf30a72c29172f0e62345fd9134a09fbe06a11071f0fc7854895cb5f02683f"
+      "meaning_sha256": "dd3ece0ecb0447570a62650bea949c078f89502634e6f2aea568656957a1cc49"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26741,7 +26741,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "356982e7210c88739bfab055f2fe85a4dd4b4af4c6d2362de38535adb80d9022"
+      "meaning_sha256": "c95ff3d40069ef4926a3764100f6c73722921afaa912ea05559e08bac6323a96"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -26920,7 +26920,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ba13ef3c9f12255ab9925f8fa532a93016a57363a37945233134774c7e8fc5b5"
+      "meaning_sha256": "f27dcd7357ef77f870da6b03ca1885e4fee16acc617575fb5ab2f2f7a5d69749"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27099,7 +27099,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "970dc8f4b6d7e17ea7c69c62b0677046b1ec302ad18473248e2cbe96ab1104b5"
+      "meaning_sha256": "fe241ec72adf64c6b4be032dea9f52489706193ef764a46269d0c71476c04a42"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27278,7 +27278,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "468e81c93335e8f7968567c40eb5e90b34796917f8186134ddd0fe16d69998c5"
+      "meaning_sha256": "2d6b326bb9c560fba5487b092a3fbc5a33b73e2e84a667b342d19789623492e7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27457,7 +27457,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b6b2752656b8718829229a76831ab596b32b99df81e6c36d742c410b56f1da0f"
+      "meaning_sha256": "bcb9c42dd96e38a16eff48ff36312da728ac133b4db7abb7f2bcf6d1a4d84061"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27636,7 +27636,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "777a8164f2c67ec7e761fafb9611fff6ebeae74a35a0dd0aad5841151f980619"
+      "meaning_sha256": "4ff0491a52842065ff1cd72c1885e86c527f3eb8a7bba13bf929c0da3dc57983"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27815,7 +27815,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "682fdf90e2b846974a14120d23f52c30c1e908fc58d7e55086e4e4b92e3bf1de"
+      "meaning_sha256": "f64fff3cb575fcaef26d55c2ba2f9c6538f4b503c85ea2246683801e3e1f4958"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -27994,7 +27994,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e2e9f92855c042a11d0f1dc29690f702678494326b1abf493363787a52a59d0d"
+      "meaning_sha256": "a960591761252e6dbf914395c88f0c8bd4b0710664ae6c1a08bc0d211987b230"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -28173,7 +28173,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f001c47b142e5a3bb3ce4115bd55a52e6d9503bd3445d6db1a3ef952f67a3499"
+      "meaning_sha256": "eaa1b0f6e2ae0fc89f13954efbddeb84260e57c3278c80668db6f3332a6893b8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -28352,7 +28352,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "87bc147c6663c838057a03f5359033cc2e65296095687800bb49ddb179e6c73f"
+      "meaning_sha256": "22da922964b4955ac771bb842db14ca9d6ee038b03ed7c9b5b270f787c56b4d0"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -28531,7 +28531,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1b9acfa165fbd3c1522608385ced072f7ffb2ca7265039c3915a318df00c6a3b"
+      "meaning_sha256": "15e10f483b1a1e4b187c51bdb691061bc975b1540b75015fd68e2554ce860ad5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -28710,7 +28710,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "181e83115dc3df5c3bfe837fc24592aa9048c68c6ebe43df7e22fb3830025dd5"
+      "meaning_sha256": "127bfe4f0dc921f0d311618016d8c80257059f7e64f4542b5cd7a7e7d017716f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -28889,7 +28889,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4ca968617244adcca6a44dbbddcbb2c31d06334236311a23f5bed48861b26aa8"
+      "meaning_sha256": "5e695233d6080503046ac993a99deb51359a886f1a4511060ca9a609f2c3c2eb"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29068,7 +29068,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c6aeb20df6d88232dbafdb39ba0513e301573823de578e6e31b0ff06bd015c58"
+      "meaning_sha256": "76a2f7b0b3895b0e9c4fe4b557f108c98083ca1a69a87946fc5a4e95c43ac6e6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29247,7 +29247,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ee609ad6638497c28b5bdcbd05248504a4a5f0ad3ccf4cce347e86ec1c75a373"
+      "meaning_sha256": "ab3e221c1c0ddc3076d3835267f459f3a717a378e78bcf9304432639b171223e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29426,7 +29426,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "eab6821a914022f0b4ab3ea811a8738feaa2b09bd81071f528f5d8afc1fb72ae"
+      "meaning_sha256": "c2000988205ea9ec55bc16d3d3cf6f1e5a315c2ce5592803b906be4991996143"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29605,7 +29605,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e7285cc1daeb9b6f8040e9ee24d807f9a280b97e55cf9b9c04197f09e9d970fe"
+      "meaning_sha256": "aa9d2fbc19f1a81f8269a186c79cdefbcd8de37456682205dc2c76c3d587ef9f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29784,7 +29784,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0a6e6a146faacc26f6c212ed43f409df798b44d61075c44cd6c216d63f236ac9"
+      "meaning_sha256": "d41bb9176e0c3100c16e0bb9e219bd87802ff14983f50c2ec498e21140d93609"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -29963,7 +29963,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "318268abd85d188245d9db180ace11a8a2b31ea1e1d1f630f91e7aedb51a0c9f"
+      "meaning_sha256": "0104fab7c315e6c23e082786e9ff3cba40d793f1579edc756a93c9a703cd42c2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -30142,7 +30142,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c0eb95be90614d0b5c1bedaa91a7fa66a41ec050abe37cd9dff25997fe9b7c09"
+      "meaning_sha256": "25f3ef373a7c4457da3bc4fba1edb00fa658b92e0b43f0dcb672a44f0f4daef8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -30321,7 +30321,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "bab58805660b957bb837622cc3938e89cec290413e08b44b78f8e47d7739b94e"
+      "meaning_sha256": "0428f1b56081cf3422a4f8196ce37ec78f617825e1d4b973ca9142314447afc1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -30500,7 +30500,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5149eb62f135faa23ac09bd61cdd02cd807f9f2054eab1b92d852ce744b2930a"
+      "meaning_sha256": "bf69bf8e9edb2a49293e850b1922d957a448393879a0a3c3f5696d7cf3b76388"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -30679,7 +30679,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "6f19a3291178495d5009bfa79c47296e8484262bececfc5cafa6d863754e0b94"
+      "meaning_sha256": "1fdfc1db21c3f2e44dd1130845af4dc1e536b6c7718120a4be2f99c8fa7084c8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -30858,7 +30858,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "422594d0ee9e666418ba9537147cac76dec9d391c96431ae85938d94563e7292"
+      "meaning_sha256": "fa6bdd2da8e26d20423236de9aba8abb8ef0e2f937f9f0a32a50932ae30dbbd7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31037,7 +31037,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "fee4ca4dbb3e7910a38d3baba218205eb41b7b8b2852d26be3331706ef213ba3"
+      "meaning_sha256": "7fa121f96263f1922064fa6bfcf60c75fe4d44b57976e6bf0147932be8bfee07"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31216,7 +31216,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b49e4d9594a7753ddc3c53faad2498fc81a5ff7739d857c6da3bf6e39cfe8958"
+      "meaning_sha256": "86c6e1c99158655f394f18189711d22b919fd39c29bbe878a11f7581ac385001"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31384,7 +31384,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "aeb2effd086610599ae52d47d9d1e47b16d440b724f2611606d37e1fc62ac3e6"
+      "meaning_sha256": "400c0160b1036136908f1ecb854c51f6a54345205100e35dff80cc27585a0f82"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31564,7 +31564,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "bac6b2894bac36bc2327d217644dee182daf9f7d50b96a67a1d925923a1f0d3e"
+      "meaning_sha256": "f9556d1986e4ec49a6ab303a16aa2e99306f5ef318cfa549719d4ccde6f32c1f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31744,7 +31744,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "61503423686011bfab3c2d3fef1191949bd6bb60399e5457340f14e649d7002f"
+      "meaning_sha256": "2f40a8253c7673ae731b933f7f1ab7daaec5c17336bed722f5402e294f89f88e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -31924,7 +31924,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "651ef6685752ec5a0a385c2de6feb5a43146da260f9df4ba9e4c6a16ba31d42e"
+      "meaning_sha256": "85c98999aecf9b2d3ca1036ec3474904598eb073db8baddb1366f33f616592f4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -32104,7 +32104,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b1bd92766e69c2b8ac2c9e5403afb7f279d97428a71ffe15e53e2e1454737683"
+      "meaning_sha256": "a51c3afad7d33f4aef5e5c5878e0f1c558d59e4d793446080388a9f29e5f18b3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -32283,7 +32283,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "aa248b74d9d4b24c1518ede6c16d7ddf35c791e6ef3c7e98ca07995d7bd8daab"
+      "meaning_sha256": "2b2a5a52509b881e9290fcc127972fd55c4eb7485e35f5de7a5aa65b377c601f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -32463,7 +32463,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "30fa6b3537a347574418b4fc518826992ca4bafb6137b1d841a0e5fd7fb0268a"
+      "meaning_sha256": "9729f82f37b741f5d8a62e2892e8ac9eabaa7237cc3640623ae45c21946cd967"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -32642,7 +32642,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "557a19a32b76de5404cf7df7281d2ce2f9fde637c68d6a8a31d2eb7a275556f7"
+      "meaning_sha256": "d9f7fbb8c66c73bda653b6ad6d528e7774ca0aa74f0b5b30b9af1cf09e4d8ac6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -32822,7 +32822,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d0c29c2d81e832bd1fce063df2585caf39f0e1b1e9019084e9d85ad4c959ff71"
+      "meaning_sha256": "3673b2d1ad6831c8c15557ef94359c52e28295a590dc0977adf478b1bb1d44aa"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33002,7 +33002,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0ac23ddee24bc92f9930af662857d8db9b8571cb392843b2d0e352590c83cc03"
+      "meaning_sha256": "6694214082913a6da0d7c8af77af8506e61ff01950dcfb4cd017cde9be86077e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33182,7 +33182,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "87dccd6b370c0df5ec7e996224fecb59b7d262cab66b49053135e9246bf586fe"
+      "meaning_sha256": "1d1d5545f0db9cd48f5b907b15c349826b16c4326f331a1b711e9f9232caa314"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33362,7 +33362,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "0cbd9142ae1ad9ea796540eb33f407580f30d8cd578d2143eca41f54075e6e26"
+      "meaning_sha256": "0e5aed75d8361536cdce7138b6143089f0f0af46084e755876f72afbf1081ed3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33542,7 +33542,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ecf634a308d963877009675d93e761733a6af940d45650c9456658f90a273195"
+      "meaning_sha256": "61b56b24bda3e433aca780a0368deb0b0de29c61bc8931d0bff6520be4051d37"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33721,7 +33721,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c5477b740c9949e5fbc5350d073f6b72cff45115b240925eeba6fbbc740159de"
+      "meaning_sha256": "cb09665851ad9d24cd22f2faaed4fd0b3e65290c698c067860191b2e54c1fc1c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -33900,7 +33900,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "7f892ec4943a4563394eebe8b2ce2456efc700cb1a0d372b9a1c9cff38b1489d"
+      "meaning_sha256": "b27ac3daaed38c323d6187ee194a4a27b3f9e2dd4abe56215a0b73819690ee1c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34079,7 +34079,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5d1f8e1aa6df74f45a8fdb49d4d52c8a6397e14390b86287f664c536a4d2c09e"
+      "meaning_sha256": "657f76935529fbe6e0c22831b99ecf1ce9578cb2f1d764c59b8fc940f926f4dd"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34258,7 +34258,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f7b5bbfb582a18b0d58a6b18498a7403b2dfebca96af4ccdb017047eeef01de6"
+      "meaning_sha256": "04d7964ee1bb9cf6a8d2196dd0c5e11507be37af70e8b49f7a1553040d03ebbf"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34437,7 +34437,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a29338088594a396dcfc5d40763aa3efeed92ae6fab19c16fa0386da96c0fa4d"
+      "meaning_sha256": "2ad152434a423c868eb3333ef800daf4bfc0d32532a5845e5f6348eef84fb7e6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34616,7 +34616,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "daa89f8612a367392c5dc57a60d895f85a396abc0b4987f075320047748914f8"
+      "meaning_sha256": "03823aa4fe10c58371f985b605596e8a83fbbf88f357208e5912b9430e709b4d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34784,7 +34784,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "dcaae169338dca5db62391e04123a65344224c70108e18ddcb0795bf95eeca46"
+      "meaning_sha256": "46d03fde1f6298aaabdc0673b1d44f45d46dc8f4a72d3a0102666cae0332984c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -34964,7 +34964,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c84bf36a9b79608b3101a5acdd960cfecf648ad2f0f76e1fba3559073332b0cb"
+      "meaning_sha256": "f24d81c6d79ce5286beb738fea5df2dcfc82cef743a7aae156fbe16beea7fd6d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -35144,7 +35144,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a286b3a5742dc6b5c0629350ed276ea31f2786807a2ce9bea46592c16533b3f2"
+      "meaning_sha256": "b505e0bec520799bf0c57e3da0076adf9dddbf4a0dbbb0c22429f04c31800c4a"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -35324,7 +35324,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "faac09ad2068bf68ddcaec27511d555b1d8becca08821ee13a638c76e5831484"
+      "meaning_sha256": "bb43be9db7f2b169089ebca2c75c0bb6aff16ad1ba076df4724f16fb4adf7b5c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -35504,7 +35504,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2d43fc78236d739d50fe04b97f8a64206028eb9c4374c5d83da1cfd6639900fa"
+      "meaning_sha256": "8d16324f3c4cb601a04dd881db973483b71fd8e55167942cba321d5be952d103"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -35684,7 +35684,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1b1aa0c91f455f2b291b0678d09cdc038089769e4637fc912850216d2caaffab"
+      "meaning_sha256": "c8ab430084af905ef89a2a1980dfd09033103751d70bc3bce749167810282271"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -35864,7 +35864,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "88c74fdf1aaf8b10a7a29e4dc6c6fef77348c51023aac584fa30ee0975a98f13"
+      "meaning_sha256": "a73e44095074d2f619496b95a45a2827afa3495c20dd26f52e5ebfd393cdc9e7"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36044,7 +36044,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ce0fdc7ecc375914bfedeea34c63ab86c53f41dcfa264b45f212cbb8c6ac6f38"
+      "meaning_sha256": "845bee5859c2bcebaf7b01434fa84bfc90db25030d647671010d913abd77f4c0"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36223,7 +36223,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4b9f56ab6fa667ba613c4e6c1fd2bf669137f409a47f7f7425fe43d7094f0fb2"
+      "meaning_sha256": "ff2dfcadbfa7ad3d64b33463e7c73d9267bc5c7c0d961ccdca7dbfa990ff9924"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36403,7 +36403,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "90f049c8b27d633b2d9be446656bd719807ea1f02ef8cd88661d4ce9b7aebe55"
+      "meaning_sha256": "ff3a60694953122f475a639697ed9b71361b1d379d5f8b6657ec33a5eecf7830"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36583,7 +36583,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4141e6a5b73397aa75305e5daf381c04970f2418a63b3e12cdea1ed5b5b803a0"
+      "meaning_sha256": "f74244c1b1a457189d2da051b813afabc66beae180540bb85c4aea290d23dcb1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36762,7 +36762,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9a0a625c271dc5a1da240be8fa9d9b2c8a4e76cb719a9b94766856c7db4016bd"
+      "meaning_sha256": "1958e0caea4599adbbaf4183d0570cb543cd8f49f5b6b58f3bb0d7d7c2c5b7ba"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -36941,7 +36941,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8e79366e49d25ceb2522066f9b5b067f4c1fd6b332a7bfce4fe862161c856517"
+      "meaning_sha256": "423a9ad98cbb652af42f00b8b2650ded2ac8b79e9a2c5507422806ea4ed495e4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -37120,7 +37120,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a3756a42c85176d02285a16ba122e96cc4a8814121baeba46e572931ff8a993b"
+      "meaning_sha256": "0ed33971b07c0c8cb364925831fffd0376555e5e799ebb2ad5a0ef03e21a6df1"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -37299,7 +37299,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "02a90001bc2821f27b09143483a2135c89624a5063c13da6ea99ab23fd05b0b3"
+      "meaning_sha256": "0aaa1d1ecf91e4bdb4aff2a8596ddc3a410a647b17781f6c789ec68b17bb44c8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -37478,7 +37478,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1f817f523b4d3fe401533be4932eb28d0f3a677a7b4c8052b67d5ea9a7b4caff"
+      "meaning_sha256": "f5514a1b4596449ca237ec80e060bb630626f36b6aad45409579c87b4aa4ff0e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -37657,7 +37657,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "05f6a69c9ecb2b88452213fc7f3189d12c2f22ca3ef6395ba63a2ae482e61068"
+      "meaning_sha256": "864616215fce2c0ff3b7ff6fb5c07a16096c52e2fe757e47d206e4bcf824722f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -37837,7 +37837,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "523f022a9a86bf8d1dea39082c76e3ccc219271c90f130f90b319b12a49514cd"
+      "meaning_sha256": "332171f433a468a3cc446c042497e8cbaa897a0405941439396656f7cfaea6c3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -38041,7 +38041,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ff104603caa38914df11d7762e5b2df2b206f7282a672738cd00ad4ddf14fcd9"
+      "meaning_sha256": "466a01bdd20f0015ba9be8b551860b3d78bb566c6a143c225a2bad8512306b9b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -38257,7 +38257,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "4149980f2ac0374a738f50f93a9106e1b38c3c7d94a49713b5690724a5e4a7ee"
+      "meaning_sha256": "ee2e1272eda8a2072b62ab0619e54fb7c7d5e74649285266914f15f59a26b3aa"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -38473,7 +38473,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a9043cfd647b8c2f1c55824cfb04083a7a955cd1eb146a4029c8312ef48828f1"
+      "meaning_sha256": "958b150ba4285226f4e419e48b778a67328e5fa095f00154c3a15233b84ca7bd"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -38689,7 +38689,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "337f10b444bccb75a19644ab730e76be28d17363fcc8cea4220b85f68889afba"
+      "meaning_sha256": "b0e0814b1972350e76a3ab9a0993b21a7fdaf7947d056f78974b175ef9a941fb"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -38905,7 +38905,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "68a314b96090e3c3cd01be268d3ad04f6df9bee5bd322a701bf038274ad195ac"
+      "meaning_sha256": "2badd31d00c6c2ad9316d9b0882ea6f1387e1d15f77f9e21a979356a8343d194"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -39121,7 +39121,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "edea84a1a47d2bdedc2e68708b8e96cb18a6697cb5e07da9627d9047206595b3"
+      "meaning_sha256": "9a3d04c9db004e378f371f00d1a5ea51440d506a61e41cdc2b9b3a04da57a199"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -39337,7 +39337,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d1a2962a720c15bbd8ff75261621cf9dfa4c76837d757f3274ed624150c4e602"
+      "meaning_sha256": "37b4aa477c1b06dcf2edaaad3adfc06bd33e7f8cf4cb22b1e9cc2e053c6f79f9"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -39553,7 +39553,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c9774cf914e608145a9329849edbe6d14e9e17da28f51522154387e678eab993"
+      "meaning_sha256": "314337761c7889d555ddf5a3eca4cec0762d27088c42ab33e6d967db6ad156a8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -39769,7 +39769,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "767abbecc9b5384a3d9b273b9e128613e1cad25da62e83ff70acde8286dd13a4"
+      "meaning_sha256": "dc197e3e2c901201a3dbda4b748454ba490ba8c412545173390797e033692ba8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -39985,7 +39985,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f71f71c4fa71a2663838bea1c98b398a444ad6cd056c93977e604e25558acd5d"
+      "meaning_sha256": "6d18681dd62970470a1edc5d155f997ee56a5d598f0e9ea510f9f85bb4f71aa0"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -40201,7 +40201,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2ec925a0d9d7510635ddb5d16e246f22cd527495b8938d97863a2df1a398918a"
+      "meaning_sha256": "9d4c31bf1098ffb72a86a50a9a36455434fc7de2b6695237757dfaa03cc9ee2d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -40416,7 +40416,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "805d8f5fd6beeba6af87df070d3d695d73e540ee0055a79de36ebcaa618ab7a2"
+      "meaning_sha256": "35668028125eed21cfc7e0bb2965e36a80e33f78f9346e6f8f4ad2852a11fa12"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -40632,7 +40632,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "284b362c3eea86fc5b8bb63004e17ac6663319d495f77568b1fa9ae0c1e97057"
+      "meaning_sha256": "f63c11c971f56c035061458eef462d09d6da774565da67d75a74a59dd59e8bb3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -40836,7 +40836,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "51fdc4a92e8bd03062815cbddd7367330121fca31fb835d8f3192286dfc8903c"
+      "meaning_sha256": "b9fb8a5955f9de24b6e81d4fc57e014e2ad7ee30e84a32b84d31e31b3bd0af43"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -41052,7 +41052,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "524a2275888615d47ce93812e823ac5d97b46d811d663b6398f2737c00e2ddff"
+      "meaning_sha256": "356173a94155796281e00c25a622a3bbe2eb0df7159b6260bbf9fe31a5409855"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -41268,7 +41268,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "33614e52d49c1c4fdbb10b9c71d0effc5ec15fbcac77b87f8370d472113c8afe"
+      "meaning_sha256": "7cdcbdf86303614e3a69b684753da3dc2c33b7ab41151c9f39f45e9024547d0d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -41484,7 +41484,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "da328cf65cfa9be9405dbbd599a5eacb1405c386d4f7b6e2b638e522b70fce36"
+      "meaning_sha256": "2f40cdf074009d0afdd94747a29c66d6152e1fbd74913ee8b26dcd165396e676"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -41700,7 +41700,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e6d28f5234c126a663a5c04c185d825e9f532b77694a7cc6051847e736bdbb1c"
+      "meaning_sha256": "111405c9466ef099c22fb4a61fdaa8033a6d0e2b564ebc575244c368a316dd13"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -41916,7 +41916,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "766378e83f207d60cc080f85fa45c9d6d5af16476b99ad929367fc9c988eedd6"
+      "meaning_sha256": "eb79f4dcf2092628203e94e3815fbf91d69f3222e27b2f98969b2c77a629b9bc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -42132,7 +42132,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "b56a2ee2ee87295e74229065993b43070856115b8b1753c00767254838506a6f"
+      "meaning_sha256": "6fc0887e0ab9031dcf522faf906452057968f8d48232465938958439aac1a68b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -42348,7 +42348,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1ef2ea5bb6ef7793477c8f93df347634651ed9e44d664c69032ea3f1cf55322f"
+      "meaning_sha256": "7133103baa108d6b341c2102fed4ab149f13d029d2ee075699764b85cc4991de"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -42564,7 +42564,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2f74dbf35d129991efc57ffe651fef58691a74985a92aacca5258a0b33713c6b"
+      "meaning_sha256": "23f4f47c945f3609b828a5adb0bc2a6d5286788df367c23c38dc3d70ad3c7de8"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -42780,7 +42780,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "66b07215c2df4086eccf140e8b73f6b858e0925e4ab66906b023cc21fce21498"
+      "meaning_sha256": "05b227c08056582223d9edaab5c67cd0cb374a697bffba5c99762da4c22c8fe6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -42996,7 +42996,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3c35c2741e8e4ad1b012f75af3f930060aaf5da97f2dde39a47b49b855b4e108"
+      "meaning_sha256": "430a2fa0d6e0aaf169a5c4f0e49fadbf13603b0a41ca1015398c1e283957b1f5"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -43212,7 +43212,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "da022553aecb35ecd3450d0db644a0c0b556b748b5a117fa42130f8e3be55c08"
+      "meaning_sha256": "e56fbd98bb8f445a157f31c5a7ff2695a38e50e6c20b9649f47309eaa2202b8f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -43427,7 +43427,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "3ef96991513e24caaca32d6b1557a56ff6f22e329b009d57b07fe6cf1af97100"
+      "meaning_sha256": "dbf59f4375dc7e232100e1a79791b4f3db6325187aa1589ebdd30edc5a0d019d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -43631,7 +43631,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "cda93d0828fd3b0eaa7c88bb3ca9c9e108323fe369facef9cf0fb88787880d4d"
+      "meaning_sha256": "85d1208a3fe9bfeb001137971b9c89e55cb3009cb8b3ad3050d812805eb8145f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -43847,7 +43847,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d0ecf15e3de2ba26e81a03556b70b8982fd449b850928e106464e7995d8a054e"
+      "meaning_sha256": "439815e9941cd06f48e125fb2e02d6d85f0a7cb119cc812d006788b63809a26a"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -44063,7 +44063,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "9a33e8eeae6aa7920961fcc58a25ea0091587bc0c4bfe3bf77e75a7728b3784f"
+      "meaning_sha256": "4b88ed51e29a7b1369e991b912d65a352b8f636624b65f05b1203d15517fb836"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -44279,7 +44279,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f3913a8b632b95cc1bbabf302892500435ce1c140c91a8f66cc93be26c18037b"
+      "meaning_sha256": "abf4b2ff03bf21f9e3d27f618767084e00e384b0fb91ea9edd20611ba9d60994"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -44495,7 +44495,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ba5a92dcdee7effcab790faaab2aab1e3d2e3cd628f6da453fc86be6907c7ec0"
+      "meaning_sha256": "31d4e8af66c7eee02db69b4ccad514fd0f459a34618cb8f7a699e2c914a5766d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -44711,7 +44711,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a99ea0b0ec469dbe69bb3f276d15acbf1de7cef1305eaab0355968b251d08fe7"
+      "meaning_sha256": "6fe39c1cc5f8f3170f778599c9781414e1d4c9de4f747b660357a21506542370"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -44927,7 +44927,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "119ca21f9702bf606d135a85517893f03b8e9d242d89d7ae41ba9408a2c367c5"
+      "meaning_sha256": "f26e073d1e7d80517891ebc38ee2f0cfc3bd7781be1ebe7759b35545a739e15d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -45143,7 +45143,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ba1274c839ddfdd60b1e2a786b7211f705108469562d4dc203ce7b22db0636f9"
+      "meaning_sha256": "8f9e672be4b78039ff2ebc9261d44f1d64208367604def1b760a64f5ca047604"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -45359,7 +45359,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f893d78006fd08c52d5e1ec8baaf75643e714e92403b206591de6d1190b30f49"
+      "meaning_sha256": "6a2e8b459369f7d2249bd26418a3a0288e4172106d3987b018de8ae799e6a170"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -45575,7 +45575,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e3ac9cc9c56e617535990975b9f4ec8fd63b8f94d6e35078c9fb0df13cbf2bf3"
+      "meaning_sha256": "3678e3bfcc7a4b19a7a6b119cc008f49675055761e800f9e5503ee95d6e1f304"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -45791,7 +45791,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "418f2d02565c779973f437463ba9bbc390268f41f92405de9438d1f6b8dedcb3"
+      "meaning_sha256": "e5929928adda169fafaeef536df431a5cc06104074736ffa93f15922dde4ed2c"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46006,7 +46006,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ba0d5442722912be98df297497e014cd6486808fbc5f919b0a6af38eb7c05137"
+      "meaning_sha256": "788fe3e5adc1159fa7fae730df2c2a8355a2c9e4ba2137e6e24d11b6bf68c424"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46222,7 +46222,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f428f1912ceec8d789c709c0c22832352d833bb986f85a7fe1ad6e7c8ebd8bfa"
+      "meaning_sha256": "ffa0a9c26f7b002be8477c66f218060e7606d03fabe8dae1c15a4bedf89eabc4"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46390,7 +46390,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "2748d074aa1a4d123a0c70140dab3a51c4839c86cb255d603d695abc0e912435"
+      "meaning_sha256": "6bcab3b118502f65f53ea3376508c9e73e9d90b4f661c18e4e1db4a292db7fe6"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46570,7 +46570,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "dafffd06d407a5fb58aa5d92e0856a3a98f91488712eff9becc09ff5c5259c17"
+      "meaning_sha256": "42147d854690768a912fa4d6d9e6cfb5c1016b5d38e8e7248e33460023ce0b07"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46750,7 +46750,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "eedbe9bec26bc3f047e958ad678666ab58d56662cf5d200ebee51e6189f91df1"
+      "meaning_sha256": "051954e6f4d09899ea7a46a0d352b5a67d53342563028f519f6625750f49acc3"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -46930,7 +46930,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ce2479b031c41a4aa38bc89759c99c69f3ae3c00ec4b908b24c77c0722888edc"
+      "meaning_sha256": "632517c6fe9f33dcc62cfe8a3e2f06ab3844af558711c29baf79bb302bc3de2b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -47110,7 +47110,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ae7cb73f30d4ed6ed82f8a160ae79e571b27be1d5ae78d1d0ae713350619dfc7"
+      "meaning_sha256": "aad1b42c0845710534895f05ad02edb726562bdaa0442c1a8e283fcd30cf6a9f"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -47290,7 +47290,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f75bf98ce605213b58a6c956655e73cadbd3c9c30d7d678b6a21de57e261f7da"
+      "meaning_sha256": "b0844b1facb436ec8c1d23daff326a44499f367784a2ee53cccd3fcab4988bca"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -47470,7 +47470,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "1b4a0dbcff2bc10b6c54096d8c19a7a49a91e253fe4b1bf430456206d77476aa"
+      "meaning_sha256": "1489e822d09fb0e41326ba2382df27fcb22acb2637a3cb6dd17c0a0db2d150dc"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -47650,7 +47650,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "5954610307dba4f946eeac41568b562bdf2f84216ff927ca261f27e46b9fe789"
+      "meaning_sha256": "7eaa43028b76fe9da99852bd4077f56a545772bd65ddd1abaf027da263080ba9"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -47830,7 +47830,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "e6b86075af0168607afbe2aa60023a02106aabd2554c0db0f464c5ae1feade0a"
+      "meaning_sha256": "4b3eea2e86727fd064c65fc0b8f83386418e60f4f1de867fc89c4b32c095176d"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48009,7 +48009,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "cce652305612743ee12e3b7e97a764d2d1146762946f5e572c2faadb3f6151a4"
+      "meaning_sha256": "0feac7fc103fc5f9bab904b9ebed1e119779a30be7356ac672412bc08f4cc980"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48141,7 +48141,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8b5579017a5f5c6fa8faadef0ec5720d403dfa5eed499344e0df7a7403c1c8a3"
+      "meaning_sha256": "13811439f2b00a8f168fe7c156a2a3d871d3f72b602ca0b65245ca26b2fdf60b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48285,7 +48285,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ea50d8da599828967119dd3e3dac1013c92cedb52b001d6fb88b5dabba29d79b"
+      "meaning_sha256": "46bba3a8d949cd3ca4159af504997a9959e5c3c03a11f1b5e1bf4eb851046ed2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48429,7 +48429,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "72faedfa0d81570852ee99e044693d61321bbc731052ab1fe6350e02da51be02"
+      "meaning_sha256": "8beed925f3374ddbe8a57c67bbf87d25e00a70ab759510cbb03ade24adf768e2"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48573,7 +48573,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a764075d3bee1a4fa67f57464877d1b370691f0f32bd130f443e93f83193e842"
+      "meaning_sha256": "4768d5b19aa0870831f1ada95ac77889ffd7659d7962089ff5bae99466a81e83"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48717,7 +48717,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "a6b910db44d0228499f989314c7a099f4c56ac5819a15001fde65a2e866dcae2"
+      "meaning_sha256": "d66de3bf2e24232fd8f14b2b00feb17ad961c58a929c91a16bbde1d70ca3d48b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -48861,7 +48861,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "f151dc74b7ed6a1faa684b91026ede1fae04e3622e433c8b095e640048e7b533"
+      "meaning_sha256": "978104fa82a54ec4311995d68b20fc198d04131b970acd781867c6499ab5cb02"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49005,7 +49005,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "c98503ef6683616d660840d4303de43dbcafd152ddf04845a20718989991fae1"
+      "meaning_sha256": "33db122678d090727f5d9199ec317fe17a4f007da44e2b650005e2f759d3f0bd"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49137,7 +49137,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "821afcbd17c25fd901640428750c8cc7426b03cddc93b3979e0ba68c54084674"
+      "meaning_sha256": "7b01a1231099f2efb10840b0cbc26312d57650079e2d45004b01d3b41ea65a71"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49281,7 +49281,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "72fdb4d623ed40fb43bbb67e21760bea8256dc1462ccebccfb019affd043620a"
+      "meaning_sha256": "c2db9ffaa3348ec4c969e92d67ebe1ab13270651cdcf641009e42c1a57bc171e"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49425,7 +49425,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "095f54493c9aaa14de600e0b148e38ed6cad2caf4a836f93993dfb431bad6531"
+      "meaning_sha256": "5b5e262ac3ece3c22f60cb1919ffc3fba1cbe5f7921eb24f81cd149740ce9406"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49569,7 +49569,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "ef637139e75ae1099228ef27a5829963b35436bd3718b84b496455f67cc944a4"
+      "meaning_sha256": "c6e002140aa86b17b4199c04c606b0e180e5dcd7750433b34c1a98f49dee805a"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49713,7 +49713,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "d2db30919f83cdb67ca81cad35ce38a0d9977c2a4ea428c17d89650e4893cce1"
+      "meaning_sha256": "36875b1ae5bcf556dc32ce6fe8c78eca1c56a9d3e66368468b8c81834db9171b"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -49857,7 +49857,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "8b841bf4f03c2d1de0e3ea0472a5771aabc4148a12287b6110be2ad9abe403fe"
+      "meaning_sha256": "54fd41bed8be142bd33ec9a9671ed9d8c03786efb1c2124ebe99e517774b1166"
     },
     {
       "schema": "draftmaru-readable-spec-v1",
@@ -50001,7 +50001,7 @@
         },
         "authority_basis": "canonical-graph-relationships; external references not read"
       },
-      "meaning_sha256": "58617f2cd7ec7885d469a47e02cef696be647438392cd669d62c7a0f612473eb"
+      "meaning_sha256": "92032119d5430b54e52cecf9ce76831360e027cefe7f72e1eab906baeae9867d"
     }
   ]
 }

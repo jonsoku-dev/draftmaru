@@ -250,7 +250,7 @@ class IosStates(fakes.Target):
         Path('.draftmaru').mkdir()
         Path('.draftmaru/review-simulator.json').write_text(json.dumps(dict(device=fakes.UDID)))
         self.assertEqual(setup.ios(False)['device'], fakes.UDID)
-        self.devices(name='Draftmaru Booking Review')  # made by 2.x
+        self.devices(name='Draftmaru Booking Review')
         self.assertEqual(setup.ios(False)['state'], 'ready')
         for runtime, expected in (('26.0', 'ready'), (fakes.RUNTIME, 'ready'), ('18.0', 'missing-runtime')):
             with patch.dict(os.environ, DRAFTMARU_IOS_RUNTIME=runtime):

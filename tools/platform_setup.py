@@ -18,7 +18,6 @@ import subprocess
 import time
 import tempfile
 
-import former_name
 import local_endpoint
 import private_io
 import platform_target
@@ -172,7 +171,7 @@ def ios(prepare):
             return status('missing-runtime', '지정한 iOS 런타임을 확인하세요.', **info)
     devices = [(runtime['identifier'], device) for runtime in runtimes
                for device in data['devices'].get(runtime['identifier'], []) if device.get('isAvailable')
-               and (device['name'] in (IOS_DEVICE, f'{former_name.DISPLAY} Booking Review') or re.fullmatch('Draftmaru-[a-zA-Z0-9-]+', device['name']))
+               and (device['name'] == IOS_DEVICE or re.fullmatch('Draftmaru-[a-zA-Z0-9-]+', device['name']))
                and (not requested or requested == device['udid'])]
     if not devices:
         if prepare is True and not requested:

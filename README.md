@@ -6,8 +6,6 @@ Draftmaru (드래프트마루, ドラフトマル) is a plugin for **Figma Desig
 - In Figma you register **one Draftmaru plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
 - Computer Use and the official Figma MCP server are not needed. Draftmaru works through a private connection on your own computer.
 
-Up to version 2.x this project was called Draftmaru. [Move from Draftmaru](docs/installation.md#from-draftmaru)
-
 ## Quick start
 
 You need Codex or Claude Code, Figma Desktop, Python 3.13 or newer, and macOS or Linux. [Windows works through WSL2](docs/installation.md#windows), which nobody has confirmed on a real computer yet.

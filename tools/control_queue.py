@@ -852,8 +852,13 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
         selection = None
         if selected_ids is not None or plan_sha256 is not None:
             if operation != 'apply' or not isinstance(plan_sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', plan_sha256):
-                raise ValueError('Partial apply requires an exact selection plan hash')
-            if not isinstance(selected_ids, list) or not selected_ids or len(selected_ids) > 500 or any(
+                raise _fc().ControlDiagnostic(
+                    '--selected-id and --plan-sha256 work only together, with --operation apply and the exact 64-character plan hash. '
+                    'To apply every change, leave out both.')
+            if not selected_ids:
+                raise _fc().ControlDiagnostic(
+                    '--plan-sha256 needs at least one --selected-id, because it applies part of a plan. To apply every change, leave out both.')
+            if not isinstance(selected_ids, list) or len(selected_ids) > 500 or any(
                     not isinstance(item, str) or not re.fullmatch(r'[^\x00-\x1f]{1,240}', item) for item in selected_ids) or len(set(selected_ids)) != len(selected_ids):
                 raise ValueError('Partial apply requires unique bounded selected IDs')
             selection = {'protocol': 2, 'plan_sha256': plan_sha256, 'selected_ids': selected_ids}

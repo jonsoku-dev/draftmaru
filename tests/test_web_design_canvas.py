@@ -108,6 +108,20 @@ class CanvasSourceTests(unittest.TestCase):
             self.assertEqual(cropped.getpixel((239, 119)), (12, 34, 56, 255))
 
 
+class SvgCropTest(unittest.TestCase):
+    def test_a_crop_fills_the_gap_of_an_omitted_svg(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            Image.new('RGB', (100, 100), (1, 2, 3)).save(root / 'shot.png')
+            coverage = {'complete': False, 'reasons': ['unsupported content omitted'], 'omissions': [{'elementId': 'el-1', 'reason': 'complex SVG'}]}
+            (root / 'capture.json').write_text(json.dumps({'extent': 'viewport', 'viewport': {'width': 100, 'height': 100}, 'coverage': coverage,
+                'canvases': [{'id': 'el-1', 'sourceRole': 'svg', 'box': {'x': 10, 'y': 10, 'width': 20, 'height': 20},
+                              'canvas': {'width': 20, 'height': 20, 'status': 'unavailable', 'reason': 'complex SVG'}}]}))
+            filled = canvas_capture(root / 'capture.json', root / 'shot.png', 'el-1', 'viewport')
+            self.assertEqual(filled['canvases'][0]['canvas']['status'], 'captured')
+            self.assertEqual(filled['coverage'], {'complete': True, 'reasons': []})
+
+
 class CropRefusalTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

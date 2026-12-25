@@ -20,7 +20,7 @@ sys.path.insert(0, str(SCRIPT_ROOT))
 import color_values
 import private_io
 import runtime_limits
-from web_design_media import SVG_ATTRS, valid_png
+from web_design_media import SVG_ATTRS, SVG_LOOK, valid_png
 
 WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
@@ -122,6 +122,8 @@ def validate_svg(svg):
                 or re.search(r'javascript:|data:|https?:|file:', value, re.I)
             ):
                 raise ValueError('Unsupported or external SVG attribute')
+            if name in SVG_LOOK and not re.fullmatch(SVG_LOOK[name], value):
+                raise ValueError('SVG line and opacity values must be plain numbers or keywords')
             if name in {'fill-rule', 'clip-rule'} and value not in {'evenodd', 'nonzero'}:
                 raise ValueError('SVG fill and clip rules must be evenodd or nonzero')
             if name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'} and tag in {'linearGradient', 'radialGradient'}:

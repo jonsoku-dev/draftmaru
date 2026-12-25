@@ -4,6 +4,33 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## 4.0.0 · 2026-12-25
+
+Icons from a web page now arrive in Figma with their shape and place. The names of saved data, settings and variables are now the same everywhere: `draftmaru`.
+
+- Areas: all
+- Changes:
+  - Web import, place (`figma-bridge/web_design.js`): an icon in the middle or at the end of a flex box no longer jumps to the top left. When auto layout would move or resize a layer, the frame keeps the measured positions without auto layout.
+  - Web import, missing icons (`tools/web_design_capture.js`): sprites (`<use>`), gradients, clip paths, open shadow roots, icon fonts, `::before` and `::after`, CSS masks and `data:` URLs are now captured. An icon font glyph becomes an image.
+  - Web import, wrong icons: a CSS background keeps its size and position instead of filling its box behind the background color. An SVG keeps its line width, round line ends, padding and rotation.
+  - Web import, files (`tools/web_design_media.py`): SVG files with `stroke-linecap`, class rules, `style` attributes or `rgba()` colors are no longer refused.
+  - Web import, one bad layer (`tools/web_design_source.py`): a frame larger than Figma allows is cut outside the screen, and an SVG that the rules refuse is left out. Before, one of them stopped the whole page. The command lists them in `changed_layers`.
+  - Web import, colors: `color(display-p3 …)` and other color spaces are converted by the browser.
+  - Web import, gaps (`tools/web_design_canvas_crop.py`): `--canvas-id` now also fills an SVG that has no vector form, from your screenshot.
+  - Import result: `last_text` tells `partially-visible` and `outside-viewport` from `missing`. A text that the page itself cuts at the edge is no longer reported as missing. Each font replacement has a `reason`.
+  - iOS check (`tools/native_app_verify.py`): a run waits up to 8 seconds for the first drawn screen. The result has `judged` and `blank_screens`, because a passed run without a view tree proves only that the screenshots were saved.
+  - `figma_control.py run --operation apply`: when only one of `--plan-sha256` and `--selected-id` is given, the message names the missing one.
+  - Not covered: sprites in another file, `text` and filters inside an SVG, closed shadow roots, masks from PNG files, repeated background tiles and gradients over a picture. The capture lists what it left out.
+  - Names: schema IDs, plugin data keys, environment variables, metric names, the folder `.draftmaru` in a project and the folders `~/.config/draftmaru` and `~/.local/share/draftmaru`.
+  - Daemon (`tools/figma_daemon.py`): binary frames start with `DMBL`.
+  - Tokens (`tools/live_token_bridge.py`): generated CSS variables start with `--draftmaru-`.
+- Breaking changes:
+  - 4.0.0 does not read what 3.1.0 or earlier saved: workspaces, drafts, graphs, settings and pets. Create a workspace with the setup command and register its entry in Figma.
+  - The Git history was rewritten, so every commit ID changed and the Releases of 3.x were withdrawn. Clone the repository again. A fork made before 2026-12-25 cannot merge 4.0.0: copy your changes to a new clone.
+  - Layers that 3.1.0 or earlier drew stay in your Figma files, but the plugin no longer knows them as its own.
+  - Environment variables start with `DRAFTMARU_`. Rename the ones that you set. If your code uses the generated CSS variables, generate them again.
+- If you patched your copy: rename the IDs, keys and variables in your own code and data in the same way.
+
 ## 3.1.0 · 2026-12-25
 
 Claude Code is now a host with the same standing as Codex. For contributors, the tests are fewer and faster, and CI is one Linux job.
@@ -43,30 +70,22 @@ The panel stays connected during long sessions. In 3.0.0 and earlier, Figma stop
   - Privacy: [PRIVACY.md](PRIVACY.md) names the account data that the panel reads. The live acceptance report no longer holds the account ID, plan or seat.
   - Local pages: the device review page and the idea page open only at the address that their command prints. The metrics receiver refuses requests from web pages, and the offline handoff page stays readable for every layer name.
   - Browsers that Draftmaru starts no longer ask for the macOS keychain.
-  - Docs: every documented Python command has `-B`, so no cache file blocks the startup check. The way back to 2.7.1 is described.
+  - Docs: every documented Python command has `-B`, so no cache file blocks the startup check.
 - To get the new panel: update, then close the panel in Figma and open it again.
 
 ## 3.0.0 · 2026-12-24
 
-Draftmaru is now called Draftmaru. The earlier name contained a trademark of Figma, whose brand rules do not allow that in a product name.
+Setup keeps its records private, and the lineage check runs again.
 
 - Areas: all
 - Changes:
-  - Name: the product, the Codex plugin (`draftmaru`), the skills (`$draftmaru`, `$draftmaru-docs`, `$draftmaru-pet`, `$draftmaru-skin`), the marketplace (`draftmaru-local`), the repository and the ZIP have the new name.
-  - Setup command (`tools/quick_setup.py`): removes the plugin under its earlier name from Codex after Draftmaru is installed, and brings your workspace to the new version. `--all-workspaces` does this for every registered workspace.
-  - Setup command (`tools/quick_setup.py`): makes the state folder readable only by you. Before, after a setup with 2.6.0 or 2.7.0, the startup check could not install the next release and stopped with `package-check-unverified`.
-  - Startup check (`tools/startup_host_adapter.py`): stops while the plugin under its earlier name is still on, and shows the command that removes it.
+  - Setup command (`tools/quick_setup.py`): makes the state folder readable only by you. Before, after a setup with 2.6.0 or 2.7.0, the startup check could not install the next release and stopped with `package-check-unverified`. `--all-workspaces` brings every registered workspace to the new version.
   - Lineage check (`tools/snapshot_provenance.py`): the reusable workflow no longer stops with a missing module for copies that use a release snapshot. The error came with 2.3.0.
-  - Workspace (`tools/figma_workspace.py`): a workspace of 2.x opens as before. The next refresh gives its Figma entry the new name. The plugin ID stays.
 - Breaking changes:
-  - 2.x does not update to 3.0.0 by itself. Run the setup command once. [Move from Draftmaru](docs/installation.md#from-draftmaru)
-  - After the refresh, 2.x no longer opens the workspace. To go back, restore a copy of the folder. [Go back to 2.x](docs/installation.md#back-to-2x)
   - New workspaces are in `~/DraftmaruWorkspace` unless you name a folder. Registered workspaces stay where they are.
 - If you patched your copy:
-  - `skills/draftmaru*` is now `skills/draftmaru*`.
-  - The schema IDs, plugin data keys, `DRAFTMARU_` variables, metric names and the folders `~/.config/draftmaru` and `~/.local/share/draftmaru` have not changed.
-  - Records of updates are now in `~/.local/state/draftmaru`. When the move works, run `codex plugin marketplace remove draftmaru-local`. After that you can delete `~/.local/state/draftmaru`.
-  - If you use the optional [lineage check](docs/release-lineage.md), pin the workflow and `VERIFIER` to a reviewed commit of `jonsoku-dev/draftmaru`. The verifier of 2.x reads the old repository and blocks 3.0.0 with `upstream-version-mismatch`.
+  - Records of updates are now in `~/.local/state/draftmaru`.
+  - If you use the optional [lineage check](docs/release-lineage.md), pin the workflow and `VERIFIER` to a reviewed commit of `jonsoku-dev/draftmaru`.
 
 ## 2.7.0 · 2026-12-24
 
@@ -248,7 +267,7 @@ This release adds a persistent local daemon, plans that run without reopening th
 
 - Areas: plugin core · tools · skills · docs · tests
 - Changes:
-  - Daemon and fast reads (`tools/figma_daemon.py`, `tools/blob_store.py`, `tools/dynamic_plan.py`, `tools/ff_rpc.py`, `figma-bridge/native_fast_read.js`): the daemon `draftmarud` uses a WebSocket and a Unix socket, stores large data by SHA-256 in `.control/blobs/`, and sends signed plans. Page reads can return only what changed.
+  - Daemon and fast reads (`tools/figma_daemon.py`, `tools/blob_store.py`, `tools/dynamic_plan.py`, `tools/daemon_rpc.py`, `figma-bridge/native_fast_read.js`): the daemon `draftmarud` uses a WebSocket and a Unix socket, stores large data by SHA-256 in `.control/blobs/`, and sends signed plans. Page reads can return only what changed.
   - Device farm (`tools/device_farm.py`, `tools/framework_adapters.py`, `tools/native_app_tree.py`): runs an approved matrix of targets, themes, font scales, locales and orientations in parallel. It reads SwiftUI, UIKit, Compose, Android View, React Native, Flutter and web trees. Checks of 44pt and 48dp touch targets, keyboard overlap and safe areas are optional.
   - Comparison and sign-off (`tools/design_device_diff.py`, `tools/prototype_journey.py`): compares design values, layout with accessibility, and pixels with system bars masked. Exceptions are stored per fingerprint, and a sign-off is signed. Figma prototype flows become test steps.
   - Overlay, tokens and review studio (`figma-bridge/device_overlay.js`, `tools/live_token_bridge.py`, `tools/device_review_studio.py`): overlays sit beside the original frame and do not change it. Tokens can be previewed as CSS, React Native, SwiftUI, Compose and Flutter.
@@ -563,7 +582,7 @@ The original repository was recreated and starts with this commit. The product c
 
 - Areas: startup check · tools · CI · docs · examples
 - Changes:
-  - History: the first commit is `1c35cfa923f1e40b83c684b8970d0c5fdbac593c`, tagged `v1.13.0`. It does not continue the earlier history, so `git pull` and Sync fork cannot update an older clone or fork. Clone the repository again.
+  - History: the first commit is `1c35cfa923f1e40b83c684b8970d0c5fdbac593c`. It does not continue the earlier history, so `git pull` and Sync fork cannot update an older clone or fork. Clone the repository again.
   - Startup check with another broken marketplace: a working Draftmaru is not blocked because another registered marketplace is broken. It blocks when that marketplace also holds an install of the same plugin, and names the command to fix it.
   - Startup check without a source: a ZIP copy, a machine without `git`, and a private or offline network run as `ready-unverified-source`. Use `--strict-source` to require the source. A copy that Codex still loads from a removed marketplace counts as a duplicate. [Startup check](docs/installation.md#automatic-startup)
   - Release tool: `tools/release_archive.py` builds the ZIP. It checks lineage only with `--verify-lineage` or a snapshot marker. [Versions and GitHub Releases](CONTRIBUTING.md#versions-and-github-releases)

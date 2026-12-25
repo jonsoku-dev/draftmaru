@@ -43,11 +43,11 @@ def resolve_socket_path(workspace_root, socket_path=None) -> Path:
         return candidate
     digest = hashlib.sha256(os.fspath(workspace).encode('utf-8')).hexdigest()[:16]
     uid = os.getuid() if hasattr(os, 'getuid') else 0
-    fallback = Path(tempfile.gettempdir()).resolve() / f'ff-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
+    fallback = Path(tempfile.gettempdir()).resolve() / f'dm-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
     if len(os.fspath(fallback).encode('utf-8')) < _MAX_SUN_PATH_BYTES:
         return fallback
     if os.name == 'posix' and Path('/tmp').is_dir():
-        short = Path('/tmp') / f'ff-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
+        short = Path('/tmp') / f'dm-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
         if len(os.fspath(short).encode('utf-8')) < _MAX_SUN_PATH_BYTES:
             return short
     return _check_sun_path_len(fallback)
@@ -171,7 +171,7 @@ def main(argv=None) -> int:
         # A batch that was rolled back or refused is an answer, but not a success.
         return 2 if args.method == 'plan.dispatch' and result.get('status') != 'ok' else 0
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
-        print(f'ff-rpc: {exc}', file=sys.stderr)
+        print(f'daemon-rpc: {exc}', file=sys.stderr)
         return 2
 
 

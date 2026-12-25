@@ -15,7 +15,7 @@ import blob_store
 
 class BlobStoreTests(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix='ff-blob-')
+        self._tmp = tempfile.TemporaryDirectory(prefix='dm-blob-')
         self.root = Path(self._tmp.name).resolve()
         os.chmod(self.root, 0o700)
 

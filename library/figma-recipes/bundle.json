@@ -3,7 +3,7 @@
   "typescriptVersion": "7.1.2",
   "designGraph": {
     "source": "design-examples.graph.json",
-    "sourceSha256": "00674f19e754d80fc41b317313da1461cc748b8a685bfb4ef8ee91c53d91f28a",
+    "sourceSha256": "8eaabe4744bd78732af36d31b27bb58a729f5bb57d6519d9c0931ad4ffc6e57c",
     "projectionSha256": "846405bd32496deb5e079683704d13a4d05219afc43af4041ed7698c865dd48c",
     "componentPayloadSource": "tests/fixtures/declared-component-properties.json",
     "componentPayloadSha256": "cbd28f6a3f2b7608db60a14ec645a9c4c24cdd33ca54954e59e0572e2cd6bd17"
@@ -40,7 +40,7 @@
       "entry": "bundled/design-component-properties.js",
       "visualProjectionSha256": "8a2204e2b54ec318a5dc5a5c63a0e44cef7c8c3cf6c9153e267285fda8975ccc",
       "helpers": "component-properties.helpers.js",
-      "helpersSha256": "4309afcd5ef3c5c8eae359ee670bb8ba9813af041ba0b9b7c7b1b1800bdfcc17",
+      "helpersSha256": "5eb19677ec593c84adbabbcdc9e922dd5fc0ab3394a3be25ec599266dabd7e1e",
       "productionFunctions": [
         "metadata",
         "info",
@@ -67,23 +67,23 @@
         "bindDeclaredComponentProperties": "dbef1b9c44b6073e891e689890b8f1ed5ee174aa3ac4c220b2852a75be561ed8",
         "applyDeclaredInstanceProperties": "46e6ecdc3fea128fc2582a8dfb379efe6d9a57381d5945706fcf23e42f9c5822"
       },
-      "productionSourceSha256": "9872695dfdd3082cb778b18839c85e373bf4350018d3142b550ffd24f377b0a0",
-      "jsSha256": "f8d4f27cf7de87ae400036386bfe055b795d7c47933ecb0581caf2b91c16199c"
+      "productionSourceSha256": "847af3d72949161ec082509499a23d7440112e666ee33e4932c32ddeeaed75e0",
+      "jsSha256": "59c5a5e95b4cf2567349da262b8a8116ac413933326e70a4eb972426ff02c5ec"
     }
   ],
   "sdkGraphRecipes": [
     {
       "id": "design-type-review",
       "source": "design-type-review.ts",
-      "sourceSha256": "d779c6d812e5a77cfca7882fb0b18bc0b711d550a8da38b32d28a2c88edc8357",
+      "sourceSha256": "0a0df06139b95d27788bcc4ab8bb17b5c734fddbe7bfaaedfae551997fe74d60",
       "graphTemplate": "design-type-review.graph.json",
-      "graphTemplateSha256": "c404112bb757539fa1469824a047d91329d457ab0b7ee6c2787b74494e57f154",
-      "graphProjectionSha256": "66e12b197c2113df4729d5308407325db15956496c97943ce38112ed2316ad96",
-      "graphSha256": "83015a0b600978416af38a9c6143e9d0f9c1df890455de46451937ef7bfb9ef6",
+      "graphTemplateSha256": "5e750637ac98ab2e15534852ade15e97ee85e57979f3b2dc5ac9463f8ab12719",
+      "graphProjectionSha256": "635effcfa8e984ab9801c033bec176955ef32679954111acc250eba8b8b9a6d5",
+      "graphSha256": "bf4144e1e0c6acee9fe6645a502dd98758453bb275987263f09c85d7fd80627d",
       "visualProjectionSha256": "1534d2495f644be5905801008188f05dd71198833d3b8c4fffd729df00491fa0",
-      "selectionSha256": "abed11a7e7530520da240f02c6990bbaab91aadf81fea38995e1c8e3eb1df1fc",
-      "priorityInventorySha256": "4e5480245bf3779a7d39668698be65fd5d0974bee71b5ce9316eea0918c551a5",
-      "compiledSha256": "54be9c3fe2bf1da9e2818af92066773c31c926a26dfa192e7d2dbd3e7f4e8f7c"
+      "selectionSha256": "77e1eedd5122dc104b4373a276eeba8cefc100b530c02a7f97a9938ceda67b0e",
+      "priorityInventorySha256": "99a8ee88e61cac05695f042d4c1fc1f1991afdd38091cf280d62e7e47fb119a1",
+      "compiledSha256": "67e2335b0cbd9fb44f3e654ec5f4446eec597ae3cf131456cc63ea004cb4bf95"
     }
   ]
 }

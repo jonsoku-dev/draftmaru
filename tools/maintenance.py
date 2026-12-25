@@ -223,8 +223,8 @@ def run_step(step, root, scratch, capture_screen):
                         os.killpg(process.pid, signal.SIGKILL)
                     else:
                         process.kill()
-                except ProcessLookupError:
-                    pass
+                except (ProcessLookupError, PermissionError):
+                    pass  # macOS reports EPERM when the group holds only unreaped zombies.
                 process.wait()
                 if isinstance(exc, KeyboardInterrupt):
                     raise

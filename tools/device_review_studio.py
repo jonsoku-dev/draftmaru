@@ -21,7 +21,7 @@ import threading
 
 import blob_store
 import design_device_diff
-import ff_rpc
+import daemon_rpc
 import local_endpoint
 import private_io
 import runtime_limits
@@ -264,10 +264,10 @@ def render_studio_html(
 
 
 def _dispatch_studio_overlay(workspace, daemon_socket: Path | None, *, file_key: str, page_id: str, payload: dict) -> dict:
-    sock = ff_rpc.resolve_socket_path(workspace, daemon_socket)
+    sock = daemon_rpc.resolve_socket_path(workspace, daemon_socket)
     if sock.exists():
         try:
-            return ff_rpc.rpc_call(
+            return daemon_rpc.rpc_call(
                 sock,
                 'overlay.dispatch',
                 {'file_key': file_key, 'page_id': page_id, 'payload': payload},

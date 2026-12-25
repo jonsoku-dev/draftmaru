@@ -14,6 +14,7 @@ for (const kind of ['text', 'component']) {
   assert.equal(result.font.style, 'Heavy', 'missing Extra Bold must retain display weight');
   assert.equal(result.fallback.requested.weight, 800);
   assert.equal(result.fallback.used.style, 'Heavy');
+  assert.equal(result.fallback.reason, 'weight-not-installed');
 }
 assert.equal(resolve('800', ['Regular', 'Italic', 'Bold', 'Medium']).font.style, 'Bold');
 assert.equal(resolve(800, ['Light', 'Regular', 'Black', 'Bold']).font.style, 'Black');

@@ -31,7 +31,7 @@ def _web_evidence(readback):
         if isinstance(coverage, dict):
             last = coverage.get('last_text')
             last_status = last.get('status') if isinstance(last, dict) else None
-            if last_status == 'missing':
+            if last_status in ('missing', 'outside-viewport'):
                 reasons.add('web-bottom-missing')
             if coverage.get('complete') is False:
                 reasons.add('web-partial-coverage')

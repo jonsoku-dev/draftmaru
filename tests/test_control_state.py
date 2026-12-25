@@ -251,7 +251,8 @@ class CommandQueueTests(ControlStateCase):
 
     def test_enqueue_refuses_malformed_options_without_leaving_a_request(self):
         values = dict(key='mutation', file_key='fixturefile', page_id='12:1', revision='a' * 64, timeout=30)
-        for options, message in ((dict(operation='read', timeout=True), 'Timeout must be between'), (dict(operation='apply', selected_ids=['a']), 'exact selection plan hash'),
+        for options, message in ((dict(operation='read', timeout=True), 'Timeout must be between'), (dict(operation='apply', selected_ids=['a']), 'exact 64-character plan hash'),
+                                 (dict(operation='apply', plan_sha256='b' * 64), 'needs at least one --selected-id.*leave out both'),
                                  (dict(operation='apply', plan_sha256='b' * 64, selected_ids=['a', 'a']), 'unique bounded selected IDs'),
                                  (dict(operation='read', fresh=True), 'Fresh import'), (dict(operation='read', viewer_options={}), 'only for viewer operations')):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):

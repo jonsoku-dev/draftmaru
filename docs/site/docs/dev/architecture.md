@@ -27,5 +27,5 @@ Live sync receives a change event, reads the current value in Figma again and pr
 
 ## Daemon and device checks {#daemon-and-device-pipeline}
 
-- **Daemon and storage**: `tools/figma_daemon.py` serves WebSocket (`/control/ws`, binary `FFBL` frames) and JSON-RPC over a Unix socket (`tools/ff_rpc.py`). `tools/blob_store.py` stores large images. `tools/dynamic_plan.py` handles signed plans that run without a plugin restart. `figma-bridge/native_fast_read.js` and `figma-bridge/device_overlay.js` are bundled into the plugin's `code.js`.
+- **Daemon and storage**: `tools/figma_daemon.py` serves WebSocket (`/control/ws`, binary `DMBL` frames) and JSON-RPC over a Unix socket (`tools/daemon_rpc.py`). `tools/blob_store.py` stores large images. `tools/dynamic_plan.py` handles signed plans that run without a plugin restart. `figma-bridge/native_fast_read.js` and `figma-bridge/device_overlay.js` are bundled into the plugin's `code.js`.
 - **Devices**: `tools/device_farm.py` and `tools/framework_adapters.py` observe several devices at once. `tools/design_device_diff.py` compares them with the design. `tools/prototype_journey.py` compiles journeys. `tools/device_review_studio.py` and `tools/live_token_bridge.py` provide the review page and the HMAC-SHA256 sign-off. [Device contract](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/device-design-verify/spec.md)

@@ -197,6 +197,40 @@ class MediaRuleTest(unittest.TestCase):
         self.assertEqual(normalize_svg(once.encode()), once)
         validate_svg(once)
 
+    def test_an_icon_keeps_its_line_ends_and_style_rules(self):
+        body = ('<style>.a{fill:none;stroke:#111}</style><path class="a" data-name="x" stroke-linecap="round" stroke-dasharray="4 2" d="M0 0"/>'
+                '<rect style="fill:rgba(255, 0, 0, .5)" transform="rotate(45)" width="2" height="2"/>')
+        svg = normalize_svg((SVG % body).encode())
+        for part in ('fill="none"', 'stroke="#111111"', 'stroke-linecap="round"', 'stroke-dasharray="4 2"', 'fill="#ff0000"', 'fill-opacity="0.5"', 'transform="rotate(45)"'):
+            self.assertIn(part, svg)
+        self.assertNotIn('data-name', svg)
+        validate_svg(svg)
+        for bad in ('<style>path{fill:red}</style>', '<path stroke-linecap="url(x)"/>', '<path filter="url(#f)"/>'):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                validate_svg(normalize_svg((SVG % bad).encode()))
+
+    def test_an_icon_file_takes_its_measured_size_and_place(self):
+        plain, sized, bare = ('<svg xmlns="http://www.w3.org/2000/svg" %s/>' % text for text in ('viewBox="0 0 24 24"', 'width="24" height="12"', ''))
+        self.assertIn('viewBox="-12 0 48 24"', media.fit_svg(plain, {'width': 40, 'height': 20}))
+        self.assertIn('viewBox="0 0 24 12"', media.fit_svg(sized, {'width': 48, 'height': 24}))
+        area = {'x': 10, 'y': 20, 'width': 200, 'height': 32}
+
+        def place(svg, width, height, x='0%', y='50%'):
+            box = media.place_css_svg(svg, area, {'width': width, 'height': height, 'position': [x, y]})
+            return box and tuple(box.values())
+        self.assertEqual(place(plain, 16, None, '8px'), (18, 28, 16, 16))
+        self.assertEqual(place(plain, None, 16, 'calc(100% - 8px)'), (186, 28, 16, 16))
+        self.assertEqual(place(sized, None, None), (10, 30, 24, 12))
+        self.assertEqual(place(plain, None, None), (10, 20, 32, 32))
+        self.assertIsNone(place(bare, 16, None))
+
+    def test_an_svg_that_covers_or_fits_keeps_its_position(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
+        area = {'x': 0, 'y': 0, 'width': 200, 'height': 24}
+        for fit, side in (('contain', 24), ('cover', 200)):
+            box = media.place_css_svg(svg, area, {'width': None, 'height': None, 'fit': fit, 'position': ['0%', '0%']})
+            self.assertEqual(box, {'x': 0, 'y': 0, 'width': side, 'height': side})
+
     def test_a_silhouette_keeps_the_transparency(self):
         svg = SVG % '<path fill="#ff000080" stroke="none"/>'
         self.assertIn('fill="#00aa0080" stroke="none"', media.apply_svg_silhouette(normalize_svg(svg.encode()), '#00AA00'))

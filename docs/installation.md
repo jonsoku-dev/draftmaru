@@ -144,7 +144,7 @@ The setup command uses method A. Choose another one if it fits you better, and r
 | [G. Claude Code](#method-claude-code) | You use Claude Code | Through Claude Code |
 | [H. Another host](#method-other-hosts) | You use Antigravity | Through that host |
 
-Methods A to F were run with Codex CLI 0.177.4 and version 2.5.0, when the plugin was called Draftmaru.
+Methods A to F were run with Codex CLI 0.177.4 and version 2.5.0.
 
 Use only one method at a time. Two enabled copies stop the startup check. To switch methods, [uninstall](#uninstall) first.
 
@@ -193,7 +193,7 @@ codex plugin marketplace add jonsoku-dev/draftmaru --ref "$RELEASE_TAG"
 codex plugin add draftmaru@draftmaru-local --json
 ```
 
-The install stays on that tag. The startup check only tells you when a newer release exists. The first release in this repository is 3.0.0. For an earlier one, see [go back to 2.x](#back-to-2x).
+The install stays on that tag. The startup check only tells you when a newer release exists. The first release in this repository is 3.0.0.
 
 <a id="method-clone"></a>
 
@@ -545,7 +545,7 @@ Select **Stop server** on the setup page, or run:
 | `not-running` | There was no server. |
 | `busy` | Tasks are in progress, so the server still runs. The exit code is 2. Try again when they are done. |
 
-Only the running program ends. A server of Draftmaru 2.5.0 or earlier does not know this command. Stop it with Ctrl+C in its terminal.
+Only the running program ends.
 
 <a id="automatic-startup"></a>
 
@@ -630,7 +630,6 @@ It installs the newest version from the marketplace you used, updates the Python
 - With a clone, ZIP or personal file (methods C, D and E), bring the folder to the new version first. The command then installs it from that folder.
 - The startup check can also update an install from a clone without changes of your own. Your folder is then no longer its source, and the command installs the newest release of the original repository. To use your folder again, [uninstall](#uninstall) and install with method C.
 - The startup check can update a method A install on its own. Run `quick_setup.py --all-workspaces` afterwards to bring the other three places to the same version. If the check does this while the setup page is open, the setup goes on with the new version by itself.
-- Draftmaru 2.x is the same product under its earlier name. [Move from Draftmaru](#from-draftmaru)
 - If a prepared task cannot be made again, for example because its input file is gone, the command names it and goes on. That task does not run until you prepare it again. Everything else works.
 
 To do the steps yourself, continue here.
@@ -665,51 +664,13 @@ Your plugin ID, workspace and registration in Figma stay the same. To replace a 
 ### Roll back
 
 1. Copy the whole workspace folder, including hidden files, **before** you update. That copy is your way back.
-2. If the new version fails, stop `serve` and install the old version with method B, C or D. To go back to 2.x, use [these steps](#back-to-2x) instead.
+2. If the new version fails, stop `serve` and install the old version with method B, C or D.
 3. Put the workspace copy back, and start `serve` from the old install.
 4. Reopen Draftmaru and run the startup check.
 
 Rolling back does not change your Figma pages. If a write ended with an uncertain result, read the page again before you repeat it.
 
 If the startup check updated a method A install and you now want to stay on one version, move the folder `~/.local/state/draftmaru/plugin-updates` elsewhere before you register the tag with `--ref`. If you set `XDG_STATE_HOME`, the folder is under that path. Otherwise the check treats the version as its own choice and keeps updating it.
-
-<a id="from-draftmaru"></a>
-
-### Move from Draftmaru 2.x
-
-Version 3.0.0 has a new name, a new repository and new install commands. Codex sees it as another plugin, so 2.x does not update to it by itself. Your workspace, plugin ID, settings and Figma files stay.
-
-1. Finish running work. Copy your workspace folder if you may want to go back.
-2. Run the setup command. It installs Draftmaru, removes the plugin `draftmaru` from Codex, brings your registered workspaces to the new version and restarts their servers. Your default workspace gets a server if it has none.
-
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh -s -- --all-workspaces
-   ```
-
-   A workspace in another folder that is not registered needs `--workspace FOLDER`. The server of 2.5.0 or earlier does not stop by itself: stop it first with Ctrl+C in its terminal.
-3. In Figma, close the panel. Open the entry again. It is now named **Draftmaru**. If the menu still shows the earlier name, restart Figma Desktop.
-4. In Codex, start a new chat and write `$draftmaru` where you wrote `$draftmaru`.
-
-If you install by hand, remove the earlier plugin with `codex plugin remove draftmaru@MARKETPLACE`. In Codex, the startup check stops while both are on and shows this command. The earlier marketplace may stay in Codex. To remove it as well, use `codex plugin marketplace remove draftmaru-local`.
-
-In Claude Code, remove the earlier plugin yourself, because no check does it: `claude plugin uninstall draftmaru@draftmaru-local`. Then install Draftmaru with [method G](#method-claude-code) and run `quick_setup.py --skip-install --all-workspaces`. In another host, use its own command to remove the earlier plugin.
-
-These names stay the same, so that saved work keeps working: the folders `~/.config/draftmaru` and `~/.local/share/draftmaru`, the environment variables that start with `DRAFTMARU_`, the names of metrics, and the identifiers inside saved files and Figma layers.
-
-<a id="back-to-2x"></a>
-
-#### Go back to 2.x
-
-1. Stop the local server with `python3 -B PLUGIN_ROOT/tools/figma_control.py stop --workspace WORKSPACE`.
-2. Remove Draftmaru: `codex plugin remove draftmaru@draftmaru-local`. If `codex plugin marketplace list` still shows `draftmaru-local`, remove it too: `codex plugin marketplace remove draftmaru-local`.
-3. Put the copy of your workspace back in the same place. 2.x does not open a workspace that Draftmaru has refreshed. If you have no copy, go on: step 4 makes a new workspace.
-4. Install 2.7.1, the last release of 2.x. [The earlier repository](https://github.com/jonsoku-dev/draftmaru) is archived, so it gets no changes, but it stays public.
-
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/v2.7.1/install.sh | sh
-   ```
-
-   Without a copy, end this command with `| sh -s -- --workspace NEW_FOLDER` and import the manifest of the new folder in Figma. Then make it the default: `python3 -B PLUGIN_ROOT/tools/figma_workspace.py remember --workspace NEW_FOLDER --default`. `PLUGIN_ROOT` is now the folder of 2.7.1, which the setup prints. Your Figma files stay.
 
 <a id="retire-tasks"></a>
 
@@ -872,7 +833,7 @@ Run the [setup command](#quick-setup) again. Its page says what is wrong and giv
 | The panel says that the control setting is not applied | You opened the temporary template, or `enable --refresh` did not run. Run it, then reopen Draftmaru. |
 | The panel cannot reach the server | Start `serve` on the same computer as Figma Desktop. Check that the port matches `setup-status`. |
 | `resolve-port-conflict` | Another program uses the port. Stop it, or run the [setup command](#quick-setup) with another `--port`. By hand: `figma_control.py enable` with the new `--port` and `--refresh`, then `serve`. Your plugin ID stays. Reopen the panel in Figma. |
-| `restart-serve`, or the panel says that the server is from an earlier version | Run the [setup command](#quick-setup) again. It stops the old server when no task is in progress and starts the current one. Stop a server of Draftmaru 2.5.0 or earlier with Ctrl+C in its terminal first. You can leave the panel open. |
+| `restart-serve`, or the panel says that the server is from an earlier version | Run the [setup command](#quick-setup) again. It stops the old server when no task is in progress and starts the current one. You can leave the panel open. |
 | `Python 3.13 or newer is needed` | Install one from [python.org](https://www.python.org/downloads/), or with `uv python install 3.13` if you use uv. Then run the setup command. |
 | `Codex … is too old` | Run `codex update`. If the version stays the same, another Codex comes first on your `PATH`. |
 | The panel asks you to reopen the plugin | Close the panel and open the same **Draftmaru**. Do not register it again. |

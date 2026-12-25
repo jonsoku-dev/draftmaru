@@ -15,7 +15,7 @@ Every run stays in Figma Design (`editorType: ["figma"]`, `mode: "default"`). It
 
 ## Acceptance criteria
 
-- **AC-V2-01** — Unit and mock integration tests check the WS/UDS daemon handshake, the round trip and tamper rejection of `FFBL` binary blobs, the integrity, expiry and reuse rejection of signed dynamic plans, and the improved latency of the incremental reader and relay at 2,000 Figma nodes.
+- **AC-V2-01** — Unit and mock integration tests check the WS/UDS daemon handshake, the round trip and tamper rejection of `DMBL` binary blobs, the integrity, expiry and reuse rejection of signed dynamic plans, and the improved latency of the incremental reader and relay at 2,000 Figma nodes.
 - **AC-V2-02** — Tests against a loopback mock Android TCP agent, an iOS HTTP XCUITest runner and a WebView CDP server check that unapproved runs are blocked, that the matrix runs concurrently, that theme and font size are restored after an error, and that `44pt`/`48dp` and keyboard failures are detected.
 - **AC-V2-03** — Tests check the PNG round trip in pure Python and optional Pillow, CIEDE2000 precision, zero false positives for changes inside the OS chrome mask, detection of real content regressions and token or style drift, and heatmap blob storage.
 - **AC-V2-04** — Tests check the default classification of OS differences, a passing comparison after a fingerprint-based waiver, and the signature and tamper rejection of the sign-off receipt (`payload digest mismatch`).

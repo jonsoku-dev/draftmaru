@@ -419,7 +419,7 @@ test('signed carousel selection and Present require the current readback and the
   await assert.rejects(run('carousel-present', {execution_id:'exec-a',state_id:'two'}), /stale or outside/);
   await assert.rejects(run('carousel-present', {execution_id:'wrong-exec',state_id:'one'}), /stale or outside/);
   page.flowStartingPoints = [];
-  await assert.rejects(run('carousel-present'), /no longer a Draftmaru start/);
+  await assert.rejects(run('carousel-present'), /no longer a prototype flow start/);
   assert.equal(h.probe.external.length, 1);
 });
 
