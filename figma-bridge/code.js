@@ -160,7 +160,7 @@ async function verifyHandoff(page, {preserveInstanceOverrides = false} = {}) {
     for (const sample of PAYLOAD.foundations.samples) {
       const instance = actual(sample.instanceKey), main = actual(sample.mainComponentKey), set = actual(sample.componentSetKey);
       const label = actual(sample.labelKey), documentation = actual(sample.documentationKey);
-      if (instance.type !== "INSTANCE" || instance.mainComponentId !== main.id || main.componentSetId !== set.id || !Object.values(main.variantProperties || {}).includes(sample.variant) || label.characters !== sample.label || [sample.action,sample.state,...sample.useCases].some(value => !documentation.characters?.includes(value))) throw new Error(`Required native palette relationship/documentation missing: ${sample.label}`);
+      if (instance.type !== "INSTANCE" || instance.mainComponentId !== main.id || main.componentSetId !== set.id || !(sample.variantValues || [sample.variant]).every(value => Object.values(main.variantProperties || {}).includes(value)) || label.characters !== sample.label || [sample.action,sample.state,...sample.useCases].some(value => !documentation.characters?.includes(value))) throw new Error(`Required native palette relationship/documentation missing: ${sample.label}`);
       paletteItems.push(instance);
     }
     const relevant = new Set(PAYLOAD.foundations.samples.map(sample => actual(sample.componentSetKey).id));

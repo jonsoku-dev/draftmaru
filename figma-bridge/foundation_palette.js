@@ -49,7 +49,7 @@ async function createFoundationPalette(figma, page, contract, ensureTokens) {
         !Array.isArray(sample.useCases) || !sample.useCases.length || sample.useCases.some(value => typeof value !== 'string' || !value.trim())) fail('unique labeled samples with action, state and use cases required');
     labels.add(sample.label.trim().toLowerCase());
     const main = await figma.getNodeByIdAsync(sample.mainComponentId);
-    if (main?.type !== 'COMPONENT' || main.parent?.type !== 'COMPONENT_SET' || !Object.values(main.variantProperties || {}).includes(sample.variant)) fail('sample must resolve a real main/set/variant');
+    if (main?.type !== 'COMPONENT' || main.parent?.type !== 'COMPONENT_SET' || !(sample.variantValues || [sample.variant]).every(value => Object.values(main.variantProperties || {}).includes(value))) fail('sample must resolve a real main/set/variant');
     mains.push(main);
   }
   const font = contract.font || FOUNDATION_LAYOUT.fallbackFont;

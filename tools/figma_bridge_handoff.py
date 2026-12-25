@@ -242,6 +242,10 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
         axis_of = {value: axis for axis, values in data['components'][component].get('variant_axes', {}).items() for value in values}
         used_axes = {axis_of.get(name, 'Variant') for name in data['components'][component]['variants']}
         set_key = 'component-set:' + component + (':' + axis_of.get(variant, 'Variant') if len(used_axes) > 1 else '')
+        combination = data['components'][component].get('cartesian_axes', {}).get('map', {}).get(variant)
+        if combination and not axis_of:
+            # The set then has one property for each axis, not one with the variant ID.
+            sample['variantValues'] = list(combination.values())
         sample.update(instanceKey=key, mainComponentKey='component:' + component + '/' + variant,
                       componentSetKey=set_key, labelKey=key + '/label', documentationKey=key + '/documentation')
     if set(data['components']) != {sample['component'] for sample in plan['palette']['samples']}:

@@ -793,6 +793,26 @@ await send({{type:'export'}});fs.writeFileSync({json.dumps(str(exported))},JSON.
                 report = validate_foundations(native, native['expected_native_handoff']['design_foundations'])
                 self.assertTrue(report['ok'], report)
 
+    def test_a_component_with_cartesian_variants_is_imported(self):
+        from design_foundations import validate_foundations
+        source = design()
+        button = source['components']['button']
+        button['variants'] = dict(zip(('sm_neutral', 'sm_brand'), button['variants'].values()))
+        button['cartesian_axes'] = {'axes': {'size': ['sm'], 'tone': ['neutral', 'brand']}, 'map': {
+            'sm_neutral': {'size': 'sm', 'tone': 'neutral'}, 'sm_brand': {'size': 'sm', 'tone': 'brand'}}}
+        source['screens'][0]['elements'][1]['variant'] = 'sm_neutral'
+        exported = self.root / 'cartesian.json'
+        self.run_import(source, f"""
+await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'imported',JSON.stringify(messages.at(-2)));
+await send({{type:'export'}});fs.writeFileSync({json.dumps(str(exported))},JSON.stringify(messages.findLast(m=>m.type==='readback').data));
+""")
+        native = json.loads(exported.read_text())
+        contract = native['expected_native_handoff']['design_foundations']
+        report = validate_foundations(native, copy.deepcopy(contract))
+        self.assertTrue(report['ok'], report)
+        next(node for node in native['nodes'] if node.get('semanticKey') == 'component:button/sm_neutral')['variantProperties']['tone'] = 'brand'
+        self.assertFalse(validate_foundations(native, contract)['ok'])
+
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()
         source['tokens'].update({'space.x': {'type': 'dimension', 'value': '24px'},

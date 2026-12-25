@@ -378,7 +378,7 @@ def validate_foundations(native, contract=None, *, stage='native'):
                  main and main.get('type') == 'COMPONENT' and component_set and component_set.get('type') == 'COMPONENT_SET' and
                  main.get('parentId', main.get('componentSetId')) == component_set['id'] and
                  instance.get('mainComponentId', instance.get('main_component_id')) == main['id'] and
-                 sample.get('variant') in main.get('variantProperties', {}).values())
+                 all(value in main.get('variantProperties', {}).values() for value in sample.get('variantValues', [sample.get('variant')])))
         label_node = nodes.get(sample.get('labelNodeId'))
         documentation = nodes.get(sample.get('documentationNodeId'))
         if not label_node or label_node.get('type') != 'TEXT' or not visible(label_node) or not descendant(label_node, library_id) or label_node.get('characters') != sample.get('label'):
