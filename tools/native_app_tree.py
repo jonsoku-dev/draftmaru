@@ -315,12 +315,13 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
     for node in visible_nodes:
         left, top, right, bottom = node['bounds']
         named = bool((node['text'] or '').strip() or (node['label'] or '').strip() or (node['id'] or '').strip())
-        # The user can scroll to web content above or below the window.
-        highest, lowest = node.get('scroll_range') or (math.inf, -math.inf)
+        # The user can scroll to web content outside the window.
+        highest, lowest, leftmost, rightmost = node.get('scroll_range') or (math.inf, -math.inf, math.inf, -math.inf)
         if check_offscreen and named:
             if right <= left or bottom <= top:
                 fail('zero-area', index=node['index'], id=node['id'], text=node['text'], bounds=node['bounds'])
-            elif left < -edge_tol or top < min(0, highest) - edge_tol or right > width + edge_tol or bottom > max(height, lowest) + edge_tol:
+            elif (left < min(0, leftmost) - edge_tol or top < min(0, highest) - edge_tol
+                  or right > max(width, rightmost) + edge_tol or bottom > max(height, lowest) + edge_tol):
                 fail('offscreen', index=node['index'], id=node['id'], text=node['text'], bounds=node['bounds'])
         if check_clipping:
             truncated = bool(node.get('truncated')) and node['text'] not in allow_ellipsis and node['label'] not in allow_ellipsis
@@ -328,8 +329,8 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
             parent_overflow = (
                 named and right > left and bottom > top and parent is not None
                 and parent[2] > parent[0] and parent[3] > parent[1]
-                and (left < parent[0] - clip_tol or top < min(parent[1], highest) - clip_tol
-                     or right > parent[2] + clip_tol or bottom > max(parent[3], lowest) + clip_tol)
+                and (left < min(parent[0], leftmost) - clip_tol or top < min(parent[1], highest) - clip_tol
+                     or right > max(parent[2], rightmost) + clip_tol or bottom > max(parent[3], lowest) + clip_tol)
             )
             if node.get('clipped') is True or truncated or parent_overflow:
                 fail('clipped', index=node['index'], id=node['id'], text=node['text'],

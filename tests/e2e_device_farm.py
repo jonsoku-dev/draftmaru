@@ -90,6 +90,28 @@ class WebPageTest(unittest.TestCase):
                     self.assertEqual({code: {row['id'] for row in issues if row['code'] == code} for code in ('offscreen', 'clipped')},
                                      {'offscreen': expected, 'clipped': expected})
 
+    def test_a_table_or_code_that_scrolls_sideways_is_not_offscreen(self):
+        cells = '<tr><th>Order<th>Status<th>Total</tr>' + '<tr><td>A1<td>Paid<td>12 EUR</tr>' * 30
+        table = '<div style="%s"><table style="width:900px">' + cells + '</table></div>'
+        code = '<pre style="%s"><code>' + 'a long line ' * 30 + '</code></pre>'
+        tabs = '<div style="overflow-x:auto;overflow-y:hidden;height:20px;white-space:nowrap"><span style="display:inline-block;width:450px;height:40px">Home</span><span>Help</span></div>'
+        wide = '<main style="height:300px;overflow-y:auto"><p id=wide style="width:900px">Terms</p><div style="height:900px"></div></main>'
+        side = '<div style="overflow-x:auto"><p id=wide style="width:900px">Terms</p></div>'
+        with browser() as (port, path):
+            for html, expected in ((table % 'overflow-x:auto', set()), (table % 'overflow:auto;max-height:200px', set()), ('<div dir=rtl>' + table % 'overflow-x:auto' + '</div>', set()),
+                                   (table % 'overflow-x:auto' + '<script>document.querySelector("div").scrollLeft=9999</script>', set()),
+                                   (code % 'overflow-x:auto', set()), (code % 'overflow:auto;height:10px', set()), (tabs, set()), (side, set()), (wide, {'wide'}),
+                                   ('<div style="position:fixed;left:200px;width:400px">' + side + '</div>', {'wide'}), ('<p id=wide style="width:900px">Terms</p>', {'wide'})):
+                with self.subTest(html[:120]):
+                    rows = self.issues(port, path, '<!doctype html><body>' + html)
+                    self.assertEqual({row['id'] or row['text'] for row in rows if row['code'] in ('offscreen', 'clipped')}, expected)
+
+    def test_a_form_with_an_input_named_id_is_read(self):
+        html = """<!doctype html><body><form>Delete this? <input type=hidden name=id value=3><button>Delete</button></form>
+            <script>var input=document.querySelector('input');input.__reactFiber$x={stateNode:input};input.__reactFiber$x.self=input.__reactFiber$x</script>"""
+        with browser() as (port, path):
+            self.assertEqual(self.issues(port, path, html, {'action': 'capture', 'checks': {'expect_text': ['Delete this? Delete']}}), [])
+
     def test_a_layer_that_hides_text_is_an_overlap(self):
         bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
         banner = '<!doctype html><body style="margin:0"><button style="margin-top:20px">Pay now</button><div style="position:fixed;top:0;left:0;right:0;height:120px">Cookies</div>'

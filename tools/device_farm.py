@@ -810,21 +810,27 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "var known='a,button,input,select,textarea,[role],[data-testid],h1,h2,h3,p,span,label,div';"
         "var els=document.querySelectorAll('*');"
         "var out=[];"
-        # The top and bottom of what the user can reach by scrolling. Nothing scrolls a fixed layer or a locked page.
+        # The top, bottom, left and right of what the user can reach by scrolling. Nothing scrolls a fixed layer or a locked page.
         "var root=document.scrollingElement||document.documentElement;var page=root;"
         "var flow=window.getComputedStyle(document.documentElement).overflowY;"
         "if(flow==='visible'&&document.body){page=document.body;flow=window.getComputedStyle(page).overflowY;}"
         # at holds the first and last place where an element can start. An area shows it only inside its own box, which can itself be offscreen.
         "function slide(at,size,start,end,back,ahead){"
         "at[0]=Math.max(at[0]-ahead,Math.min(at[0],start,end-size));at[1]=Math.min(at[1]+back,Math.max(at[1],start,end-size));}"
+        # An area with overflow-y also scrolls sideways when its content is too wide by mistake. Only a table or code in it is meant to do that.
+        "function sideways(p,ps){"
+        "return /auto|scroll/.test(ps.overflowX)&&(!/auto|scroll/.test(ps.overflowY)||p.scrollHeight<=p.clientHeight"
+        "||p.nodeName==='PRE'||p.children.length===1&&/^(TABLE|PRE)$/.test(p.firstElementChild.nodeName));}"
         "function reach(el,r){"
-        "var y=[r.top,r.top];var flowing=!/hidden|clip/.test(flow);"
+        "var y=[r.top,r.top];var x=[r.left,r.left];var flowing=!/hidden|clip/.test(flow);"
         "for(var p=el;p&&p!==page&&p!==root;p=p.parentElement){"
         "var ps=window.getComputedStyle(p);var box=p.getBoundingClientRect();"
         "if(p!==el&&/auto|scroll/.test(ps.overflowY))slide(y,r.height,box.top,box.bottom,p.scrollTop,p.scrollHeight-p.clientHeight-p.scrollTop);"
+        "if(p!==el&&sideways(p,ps)){var wide=p.scrollWidth-p.clientWidth;var back=p.scrollLeft+(ps.direction==='rtl'?wide:0);"
+        "slide(x,r.width,box.left,box.right,back,wide-back);}"
         "if(ps.position==='fixed'){flowing=false;break;}}"
         "if(flowing){y[0]-=root.scrollHeight-root.clientHeight-root.scrollTop;y[1]+=root.scrollTop;}"
-        "return [r.top-y[1],root.clientHeight+r.top-y[0]];}"
+        "return [r.top-y[1],root.clientHeight+r.top-y[0],r.left-x[1],root.clientWidth+r.left-x[0]];}"
         "function shown(el){var cs=window.getComputedStyle(el);return cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)!==0;}"
         # The words that a sentence shows, also those of the elements in it. Text that is not drawn has no boxes, such as the text for a browser without canvas.
         "var range=document.createRange();"
@@ -841,9 +847,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "if(!leaf&&Array.from(el.childNodes).some(function(n){return n.nodeType===3&&n.data.trim();}))txt=words(el).replace(/\\s+/g,' ').trim();"
         "if(!named&&!txt)continue;"
         "var area=reach(el,r);"
-        "out.push({tag:el.tagName.toLowerCase(),id:el.id||'',testId:el.getAttribute('data-testid')||'',"
+        # In a form, el.id can be the input with the name id.
+        "out.push({tag:el.tagName.toLowerCase(),id:el.getAttribute('id')||'',testId:el.getAttribute('data-testid')||'',"
         "ariaLabel:el.getAttribute('aria-label')||'',text:txt.slice(0,160),isLeafText:leaf&&txt!=='',visible:true,"
-        "scrollRange:[Math.floor(area[0]),Math.ceil(area[1])+1],"
+        "scrollRange:[Math.floor(area[0]),Math.ceil(area[1])+1,Math.floor(area[2]),Math.ceil(area[3])+1],"
         "rect:[Math.round(r.left),Math.round(r.top),Math.round(r.right),Math.round(r.bottom)],"
         "computedStyle:{color:cs.color,backgroundColor:cs.backgroundColor,fontSize:cs.fontSize}});"
         "}return out;})()"
