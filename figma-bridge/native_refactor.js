@@ -305,6 +305,8 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       const replaced = template.children.map(layer => instanceOf.has(layer.id));
       const source = removeOnFailure(template.clone());
       [...source.children].filter((layer, at) => replaced[at]).forEach(layer => layer.remove());
+      // The layers of a group count their place from the page, so the group has to be at its start.
+      Object.assign(source, { relativeTransform: [[1, 0, 0], [0, 1, 0]], layoutGrow: 0, layoutAlign: 'INHERIT' });
       let mainComp;
       if (template.type === 'GROUP') {
         // A group is only its layers and a few effects, so they go into an empty component.
@@ -315,8 +317,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         if (source.effectStyleId) await mainComp.setEffectStyleIdAsync(source.effectStyleId);
         for (const layer of [...source.children]) mainComp.appendChild(layer);
       } else mainComp = removeOnFailure(figma.createComponentFromNode(source));
-      // The place, the identity, the notes and the links belong to this one card.
-      Object.assign(mainComp, { relativeTransform: [[1, 0, 0], [0, 1, 0]], layoutGrow: 0, layoutAlign: 'INHERIT' });
+      // The identity, the notes and the links belong to this one card.
       for (const key of mainComp.getPluginDataKeys()) mainComp.setPluginData(key, '');
       if (mainComp.annotations?.length) mainComp.annotations = [];
       if (mainComp.reactions?.length) await mainComp.setReactionsAsync([]);

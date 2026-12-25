@@ -566,6 +566,17 @@ test('native_refactor leaves no new layer on the page when a component step fail
   assert.deepEqual(await brokenApplies([['List', 0, 0, 900, 400, [0, 1, 2].map(card)]], plan), []);
 });
 
+test('native_refactor keeps the layers of a group where they are when it becomes an instance', async () => {
+  const item = at => [[`Icon ${at}`, 100 + at * 200, 120, 24, 24], [`Label ${at}`, 132 + at * 200, 126, 80, 12]];
+  const h = await strictPage([['Screen', 50, 60, 900, 400, [0, 1, 2].flatMap(item)]]);
+  for (const at of [0, 1, 2]) h.nodes[`Group ${at}`] = h.figma.group([h.nodes[`Icon ${at}`], h.nodes[`Label ${at}`]], h.nodes.Screen);
+  h.nodes['Group 0'].rotation = 90;
+  const places = () => h.nodes.Screen.children.filter(child => child.visible).map(group => [group, ...group.children].map(({ absoluteBoundingBox: box }) => [box.x, box.y, box.width, box.height].map(value => Math.round(value))));
+  const before = places();
+  await h.run({ extractions: [{ template: 'Group 0', targets: [{ name: 'Group 1' }, { name: 'Group 2' }] }] });
+  assert.deepEqual(places(), before);
+});
+
 test('native_refactor gives every layer of a grid its own cell, also when some became instances', async () => {
   const cards = [0, 1, 2, 3, 4, 5].map(at => [`Card ${at}`, 16 + (at % 2) * 92, 16 + Math.floor(at / 2) * 60, 80, 40, [[`Box ${at}`, 4, 4, 20, 20]]]);
   const layers = [['Grid', 0, 0, 204, 192, [['Hidden', 5, 5, 10, 10], ...cards]]];
