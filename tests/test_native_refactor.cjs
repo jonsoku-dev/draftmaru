@@ -460,3 +460,18 @@ test('native_refactor keeps the title of each card when the tags in it became in
   assert.deepEqual(titles.sort(), [[true, true, 'Title 1'], [true, true, 'Title 2']]);
   assert.equal(refactor.instances.length, 7);
 });
+
+test('native_refactor keeps the size of a frame that gets Auto Layout, so that its rows wrap', async () => {
+  const tags = ['Tags', 0, 0, 300, 120, [['t0', 16, 16, 100, 32], ['t1', 128, 16, 120, 32], ['t2', 16, 64, 90, 32], ['t3', 118, 64, 60, 32]]];
+  const h = await strictPage([tags, ['Outer', 0, 200, 500, 200, [['Inner', 0, 0, 500, 200, [['a', 0, 0, 40, 40], ['b', 0, 60, 40, 40]]]]]]);
+  Object.assign(h.nodes.Outer, { layoutMode: 'VERTICAL' });
+  h.nodes.Outer.resize(500, 200);
+  h.nodes.Inner.layoutSizingHorizontal = 'FILL';
+  const before = h.look();
+  await h.run({ layouts: [
+    { frame: 'Tags', direction: 'HORIZONTAL', wrap: true, padding: [16, 40, 24, 16], gap: 12, counter_axis_spacing: 16, children: ['t0', 't1', 't2', 't3'] },
+    { frame: 'Inner', direction: 'VERTICAL', padding: [0, 0, 0, 0], gap: 20, children: ['a', 'b'] },
+  ] });
+  assert.deepEqual(h.look(), before);
+  assert.deepEqual([h.nodes.Inner.layoutSizingHorizontal, h.nodes.Inner.layoutSizingVertical], ['FILL', 'FIXED']);
+});

@@ -481,7 +481,10 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       frame.paddingRight = pad[1] || 0;
       frame.paddingBottom = pad[2] || 0;
       frame.paddingLeft = pad[3] || 0;
+      const { width, height, layoutSizingHorizontal, layoutSizingVertical } = frame;
       frame.layoutMode = conv.direction;
+      // Auto Layout starts to hug the layers. The frame keeps its size, and only a fixed width can wrap.
+      if (typeof frame.resize === 'function') frame.resize(width, height);
       if (conv.direction === 'GRID') {
         if ('gridColumnCount' in frame) frame.gridColumnCount = conv.grid_columns || 2;
         if ('gridRowCount' in frame && Number.isInteger(conv.grid_rows) && conv.grid_rows >= 1) frame.gridRowCount = conv.grid_rows;
@@ -514,8 +517,8 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
       if (typeof conv.primary_axis_align === 'string' && 'primaryAxisAlignItems' in frame) frame.primaryAxisAlignItems = conv.primary_axis_align;
       if (typeof conv.counter_axis_align === 'string' && 'counterAxisAlignItems' in frame) frame.counterAxisAlignItems = conv.counter_axis_align;
-      if (typeof conv.sizing_horizontal === 'string' && 'layoutSizingHorizontal' in frame) frame.layoutSizingHorizontal = conv.sizing_horizontal;
-      if (typeof conv.sizing_vertical === 'string' && 'layoutSizingVertical' in frame) frame.layoutSizingVertical = conv.sizing_vertical;
+      if ('layoutSizingHorizontal' in frame) frame.layoutSizingHorizontal = conv.sizing_horizontal || layoutSizingHorizontal;
+      if ('layoutSizingVertical' in frame) frame.layoutSizingVertical = conv.sizing_vertical || layoutSizingVertical;
       for (const [planKey, figmaKey] of [['min_width', 'minWidth'], ['max_width', 'maxWidth'], ['min_height', 'minHeight'], ['max_height', 'maxHeight']]) {
         if (Number.isFinite(conv[planKey]) && figmaKey in frame) frame[figmaKey] = conv[planKey];
       }
