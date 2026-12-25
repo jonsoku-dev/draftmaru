@@ -470,6 +470,17 @@ test('text that the browser cuts with an ellipsis is named', async t => {
   }
 });
 
+test('a visible part of a hidden box arrives without the box', async t => {
+  const html = `<!doctype html><title>Hidden</title><style>body{font:16px Arial} div{visibility:hidden;background:#ff0000} b,i{visibility:visible} div::before{content:"Before"}</style>
+    <div>Hidden <b>Shown</b><img alt="" src="x.png"><input><ul><li>Item</li></ul></div><div style="height:0;overflow:hidden"><b>Cut away</b></div>
+    <div style="overflow:auto;height:30px"><p style="height:90px">Scroll</p></div><div style="opacity:0"><b>Clear</b></div><div style="display:none"><b>None</b></div><p style="visibility:collapse">Collapsed <i>Seen</i></p>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-hidden' });
+  if (!observed) return;
+  const { screen, images, coverage } = observed.capture;
+  assert.deepEqual(screen.elements.map(element => [element.kind, element.text?.characters]), [['text', 'Shown'], ['text', 'Seen']]);
+  assert.deepEqual(plain([images.length, coverage.reasons]), [0, []]);
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {

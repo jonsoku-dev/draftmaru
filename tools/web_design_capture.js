@@ -899,11 +899,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       mediaCandidate({id:itemId,path:[...owner],box:at,requestTarget:url,status:url.startsWith('data:')||mediaLoaded(url)?'loaded':'unloaded',mediaKind:kind,alt:'',objectFit,...(cssPlacement?{cssPlacement}:{}),...(svgFit?{svgFit}:{}),...(turn?{turn}:{}),paint:look,position:elements.length});
     }
   }
+  const unseen=style=>['hidden','collapse'].includes(style.visibility);
   // The computed style of ::before or ::after, when it draws something.
   function pseudoStyle(el, which) {
     let ps;
     try{ps=getComputedStyle(el,which);}catch(_){return null;}
-    if(!ps?.content||['none','normal'].includes(ps.content)||ps.display==='none'||ps.visibility==='hidden'||Number(ps.opacity)===0)return null;
+    if(!ps?.content||['none','normal'].includes(ps.content)||ps.display==='none'||unseen(ps)||Number(ps.opacity)===0)return null;
     const sum=(...sides)=>sides.reduce((total,side)=>total+borderOf(ps,side)+numeric(ps['padding'+side]),0);
     // Hover effects often wait with no width, no height or a scale of zero.
     const flat=!pseudoText(ps)&&(/^0(?:px)?$/.test(ps.width)&&!sum('Left','Right')||/^0(?:px)?$/.test(ps.height)&&!sum('Top','Bottom'));
@@ -1286,7 +1287,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(Object.keys(look).length)return false;
     if(node.textContent.trim()&&textLine(node)!==textLine(node.parentElement))return false;
     // MUI and Ant Design put an empty box for the click effect into each button.
-    return !node.textContent.trim()||own.display!=='none'&&own.visibility!=='hidden'&&!['absolute','fixed'].includes(own.position)
+    return !node.textContent.trim()||own.display!=='none'&&!unseen(own)&&!['absolute','fixed'].includes(own.position)
       &&['color','webkitTextFillColor','fontFamily','fontSize','fontStyle','fontWeight','letterSpacing','textTransform'].every(key=>own[key]===s[key]);
   }
   function omit(id, reason) {
@@ -1308,7 +1309,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(['script','style','noscript','template','head'].includes(tag))return;
     const s = tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el);
     if (tag === 'body') bodyStyle = s;
-    if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0)return;
+    if(s.display==='none'||Number(s.opacity)===0)return;
+    // A part inside can be visible again.
+    const hidden=unseen(s);
     // The closed part of <details> still has a measured place, although the browser does not draw it.
     if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
     const top=inTopLayer(el);
@@ -1317,28 +1320,28 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(behind)return visit(el,behind.item.path,behind.context,parentStyle);
     const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
     const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
-    if(level[0]>=2)for(let host=context.host;host;host=host.context.host){
+    if(!hidden&&level[0]>=2)for(let host=context.host;host;host=host.context.host){
       const edge=host.item.box;
       if(b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5)lifts.push({item:host.item,box:b,stack:[...host.context.base,...level,1,0]});
     }
     currentStack=stack;
     // The body scrolls on its own only when the root does not take over its overflow.
-    if(['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)
+    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)
         &&(tag!=='body'||!['visible',undefined,''].includes(rootStyle?.overflowY)))
       coverageReasons.add('internal scroll container content is clipped');
     // Text for screen readers only: one clipped pixel that shows nothing.
     if(b.width<=1&&b.height<=1&&(s.overflowX==='hidden'&&['absolute','fixed'].includes(s.position)||/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||'')))return;
     if(['absolute','fixed'].includes(s.position)&&/^rect\(0px, 0px, 0px, 0px\)$/.test(s.clip||'')||/^inset\((?:50|100)%\)$/.test(s.clipPath||''))return;
-    const visible=intersects(b);
+    const inside=intersects(b), visible=inside&&!hidden;
     if(tag==='iframe'){if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,'embedded page (iframe)','iframe');return;}
     // An <object> that the browser cannot show draws its children instead.
     if(tag==='audio'||tag==='embed'&&el.src||tag==='object'&&el.data&&!el.innerText.trim()&&![...el.children].some(child=>child.getClientRects().length)){
       if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,tag==='audio'?'audio player':'embedded file, such as a PDF',tag);
       return;
     }
-    if(!visible && (['hidden','clip','scroll','auto'].includes(s.overflowY)||tag==='svg'))return;
+    if((!inside||hidden&&!(b.width&&b.height)) && ['hidden','clip','scroll','auto'].includes(s.overflowY)||!visible&&tag==='svg')return;
     let childrenPath=path, host=null;
-    if(top){
+    if(top&&!hidden){
       const area=box({x:0,y:0,width,height:innerHeight}), shade=paint(getComputedStyle(el,'::backdrop'),false,area);
       currentStack=[...stack.slice(0,-2),-1];
       if(Object.keys(shade).length)push({id:id+'-backdrop',path,kind:'frame',name:'backdrop',clipsContent:false,box:area,paint:shade});
@@ -1596,12 +1599,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     // An open shadow root replaces the element's own children, and a slot shows the nodes assigned to it.
     const assigned=tag==='slot'?el.assignedNodes?.({flatten:true}):null;
     // A box without a size of its own can still show ::before and ::after.
-    const shows=visible||!b.width||!b.height;
+    const shows=inside||!b.width||!b.height;
     if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner);
     if(visible&&s.display==='list-item'){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
     for(const child of el.shadowRoot?.childNodes||(assigned?.length?assigned:el.childNodes)){
       if(child.nodeType===1)visit(child,childrenPath,inner,s);
-      if(child.nodeType===3&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
+      if(child.nodeType===3&&!hidden&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
       index++;
     }
     if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner);
