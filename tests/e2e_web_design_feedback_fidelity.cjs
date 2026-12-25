@@ -679,6 +679,15 @@ test('a filled text field is named as missing and its value stays private', asyn
   assert.doesNotMatch(JSON.stringify({ ...capture, pathname: null }), /Private/);
 });
 
+test('the placeholder of a textarea starts on its first line', async t => {
+  const look = 'position:absolute;left:0;margin:0;width:300px;height:120px;box-sizing:border-box;padding:10px;border:2px solid #000;font:16px/20px Arial';
+  const html = `<!doctype html><title>Hints</title><textarea placeholder="Message" style="${look};top:0"></textarea><textarea placeholder="One\nTwo" style="${look};top:200px"></textarea><input placeholder="Name" style="${look};top:400px">`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-hints' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.text).map(({ text, box }) => [text.characters, box])),
+    [['Message', { x: 12, y: 12, width: 276, height: 20 }], ['One\nTwo', { x: 12, y: 212, width: 276, height: 40 }], ['Name', { x: 12, y: 450.4, width: 276, height: 19.2 }]]);
+});
+
 test('text of a right-to-left page keeps its side', async t => {
   const html = `<!doctype html><html dir="rtl"><title>Sides</title><style>body{font:16px Arial}</style><input placeholder="hint">
     <p>start</p><p style="text-align:end">end</p><p style="text-align:left">left</p><p style="text-align:center">center</p><p dir="ltr">ltr</p>
