@@ -13,6 +13,8 @@ import graph_document
 import private_io
 
 MAX_JOURNAL_BYTES = 16 * 1024 * 1024
+# Release 4.2.1 and older could write a file that was one batch over the limit. Read it, so that the next write trims it.
+MAX_BATCH_BYTES = 1024 * 1024
 
 MAX_EVENTS = 500
 MAX_STREAMS = 32
@@ -65,7 +67,7 @@ def _read(path):
     except FileNotFoundError:
         _recency_by_path.pop(_recency_key(path), None)
         return {'schema': 'draftmaru-change-journal-v1', 'streams': {}}
-    if not os.path.isfile(path) or info.st_size > MAX_JOURNAL_BYTES:
+    if not os.path.isfile(path) or info.st_size > MAX_JOURNAL_BYTES + MAX_BATCH_BYTES:
         raise ValueError('Invalid change journal')
     value = graph_document.decode_json(path.read_bytes())
     if not isinstance(value, dict) or value.get('schema') != 'draftmaru-change-journal-v1' or not isinstance(value.get('streams'), dict):
@@ -75,7 +77,14 @@ def _read(path):
 
 def _write(path, value):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    workspace.atomic(path, workspace.encode(value))
+    raw = workspace.encode(value)
+    while len(raw) > MAX_JOURNAL_BYTES and (times := sorted(row['at'] for stream in value['streams'].values() for row in stream['events'])):
+        # Drop the oldest tenth of all events. query() then reports a cursor_expired gap.
+        oldest = times[len(times) // 10]
+        for stream in value['streams'].values():
+            stream['events'] = [row for row in stream['events'] if row['at'] > oldest]
+        raw = workspace.encode(value)
+    workspace.atomic(path, raw)
     fd = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(fd)

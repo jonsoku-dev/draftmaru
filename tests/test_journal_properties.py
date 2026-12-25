@@ -134,6 +134,29 @@ class JournalPropertiesTests(unittest.TestCase):
             self.assertEqual(result['events'], [])
             self.assertEqual(result['gap']['reason'], 'listener_unavailable')
 
+    def test_a_full_journal_drops_its_oldest_events_and_stays_usable(self):
+        def ingest(journal, seq):
+            events = [{**first['events'][0], 'seq': seq - 99 + index} for index in range(100)]
+            change_journal.ingest(journal, {**first, 'cursor': {**first['cursor'], 'seq': seq}, 'events': events}, first['scope'])
+
+        first = batch()
+        page = (first['scope']['file_key'], first['scope']['page_id'])
+        with tempfile.TemporaryDirectory() as temporary:
+            journal = Path(temporary) / 'changes.json'
+            ingest(journal, 100)
+            start = change_journal.query(journal, *page)['cursor']
+            ingest(journal, 200)
+            # Release 4.2.1 and older wrote the batch that went over the limit, and then refused the file.
+            limit = journal.stat().st_size - 1
+            with patch.object(change_journal, 'MAX_JOURNAL_BYTES', limit):
+                for seq in (300, 400):
+                    ingest(journal, seq)
+                    self.assertLessEqual(journal.stat().st_size, limit)
+                old = change_journal.query(journal, *page, cursor=start)
+                self.assertEqual((old['events'], old['gap']['reason']), ([], 'cursor_expired'))
+                recent = change_journal.query(journal, *page, cursor={**start, 'seq': 390})
+                self.assertEqual([event['seq'] for event in recent['events']], list(range(391, 401)))
+
     def test_partitioned_batches_and_replays_keep_cursor_order(self):
         lifecycle_properties(451)
 
