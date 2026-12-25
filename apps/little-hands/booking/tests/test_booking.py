@@ -8,6 +8,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib import admin
@@ -343,6 +344,21 @@ class BookingTests(TransactionTestCase):
                 self.client.force_login(user)
                 self.assertEqual(self.client.get(page).status_code, 200)
 
+    def test_right_password_works_15_minutes_after_the_last_wrong_one(self):
+        password, start = 'Synthetic-Access-9381!', timezone.now()
+        self.users[0].set_password(password)
+        self.users[0].save()
+
+        def sign_in(minutes, password):
+            with patch('axes.handlers.proxy.now', return_value=start + timedelta(minutes=minutes)):
+                return self.client.post(reverse('login'), {'username': 'member-0', 'password': password})
+        for _ in range(5):
+            response = sign_in(0, 'wrong')
+        for response in (response, sign_in(10, password)):
+            self.assertContains(response, '15분이 지난 뒤 다시 로그인해 주세요.', status_code=429)
+            self.assertContains(response, reverse('session_list'), status_code=429)
+        self.assertEqual(sign_in(16, password).status_code, 302)
+
     def test_get_confirmation_pages_never_mutate(self):
         booking = self.reserve()
         self.client.force_login(booking.member)
@@ -554,7 +570,6 @@ class BookingTests(TransactionTestCase):
         self.assertTrue(all(form.fields[name].disabled for name in ['course', 'room', 'starts_at', 'ends_at']))
 
     def test_missing_fixture_passwords_refused(self):
-        from unittest.mock import patch
         with patch.dict('os.environ', {'LH_FIXTURE_MEMBER_PASSWORD': '', 'LH_FIXTURE_STAFF_PASSWORD': ''}):
             with self.assertRaises(CommandError):
                 call_command('seed_staging')
