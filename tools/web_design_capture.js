@@ -84,7 +84,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const seen = new Set();
     let count = 0;
     const recordProp = prop => {
-      if (!prop || count >= 128 || !prop.startsWith('--') || seen.has(prop)) return;
+      if (!prop || count >= 128 || !/^--[A-Za-z0-9_-]{1,80}$/.test(prop) || seen.has(prop)) return;
       seen.add(prop);
       const raw = String(rootStyle.getPropertyValue(prop) || '').trim();
       if (!raw) return;

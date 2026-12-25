@@ -510,6 +510,8 @@ test('values that Figma cannot hold change one layer and never stop the import o
     assert.deepEqual(paint('thick'), { borderWidth: 128, borderColor: '#ff0000' });
     assert.deepEqual(paint('thick-side'), { borderColor: '#ff0000', borderSides: { top: 0, right: 0, bottom: 0, left: 128 } });
     assert.deepEqual(plain(capture.limitations), ['border wider than 128 px', 'unsupported CSS filter chain', 'unsupported CSS shadow']);
+    // A name with a dot has no place in the graph.
+    assert.deepEqual(plain(capture.web_tokens), { '--space-1': { type: 'dimension', value: 4 } });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-odd-values-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const { result } = await applyPlan(preparePlan(dir, capture));
