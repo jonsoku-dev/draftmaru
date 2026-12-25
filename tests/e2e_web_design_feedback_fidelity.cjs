@@ -498,6 +498,27 @@ test('placeholders follow :placeholder-shown and rounded mixed-color edges are r
   }
 });
 
+test('values that Figma cannot hold change one layer and never stop the import of the page', async t => {
+  const server = await serve();
+  try {
+    const observed = await capturePage(t, `http://127.0.0.1:${server.address().port}/odd-values.html`, { screenId: 'WEB-odd-values' });
+    if (!observed) return;
+    const { capture } = observed;
+    const paint = name => plain(capture.screen.elements.find(element => element.name === name).paint);
+    assert.deepEqual(paint('spotlight').effects, [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#0000ff' }]);
+    assert.equal(paint('far-shadow').effects, undefined);
+    assert.deepEqual(paint('thick'), { borderWidth: 128, borderColor: '#ff0000' });
+    assert.deepEqual(paint('thick-side'), { borderColor: '#ff0000', borderSides: { top: 0, right: 0, bottom: 0, left: 128 } });
+    assert.deepEqual(plain(capture.limitations), ['border wider than 128 px', 'unsupported CSS filter chain', 'unsupported CSS shadow']);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-odd-values-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const { result } = await applyPlan(preparePlan(dir, capture));
+    assert.equal(result.receipt.screens.length, 1);
+  } finally {
+    server.close();
+  }
+});
+
 test('explicit viewport capture stays in the first screen and names the excluded document', async t => {
   const server = await serve();
   try {

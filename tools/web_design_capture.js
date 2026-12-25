@@ -11,6 +11,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     throw Error('Provide a WEB- screen ID, a supported extent and a 1–1500 layer bound.');
   }
   const MAX_FRAME = 32768;
+  // One value above these limits of web_design_validation.py would refuse the whole page.
+  const MAX_BORDER = 128, MAX_SHADOW = 1000;
   const width = document.documentElement.clientWidth;
   const documentHeight = document.documentElement.scrollHeight;
   const height = extent === 'document' ? Math.min(documentHeight, MAX_FRAME) : innerHeight;
@@ -456,7 +458,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return {borderWidth:1,borderColor:stroke==='#000000'?'#767676':stroke,borderRadius:2};
   }
   function paint(style, allowColorFilters=false, bounds=null, captureSvgFilter=false, maskDrawn=false) {
-    const p={},bg=color(style.backgroundColor),border=numeric(style.borderTopWidth);
+    const p={},bg=color(style.backgroundColor);
     if (bg) p.background=bg;
     if (style.backgroundImage !== 'none') {
       const radial = radialGradient(style.backgroundImage);
@@ -482,11 +484,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const lineStyle=style['border'+side+'Style'];
       const width=['none','hidden'].includes(lineStyle)?0:numeric(style['border'+side+'Width']);
       const stroke=width>0?color(style['border'+side+'Color']):null;
-      return stroke?{width,stroke,solid:lineStyle==='solid'}:{width:0,stroke:null,solid:true};
+      if(stroke&&width>MAX_BORDER)limitations.add('border wider than '+MAX_BORDER+' px');
+      return stroke?{width:Math.min(width,MAX_BORDER),stroke,solid:lineStyle==='solid'}:{width:0,stroke:null,solid:true};
     });
     const native=plainControl(style), painted=native?[]:sides.filter(side=>side.stroke);
     if(painted.some(side=>!side.solid))limitations.add('non-solid CSS border style drawn as solid');
-    if(painted.length===4&&painted.every(side=>side.width===border&&side.stroke===painted[0].stroke)){p.borderWidth=border;p.borderColor=painted[0].stroke;}
+    if(painted.length===4&&painted.every(side=>side.width===painted[0].width&&side.stroke===painted[0].stroke)){p.borderWidth=painted[0].width;p.borderColor=painted[0].stroke;}
     else if(painted.length){
       // Figma strokes carry one paint with per-side weights; unequal solid colors become separate edge fills.
       const widest=painted.reduce((a,b)=>b.width>a.width?b:a);
@@ -506,7 +509,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const shadow=(part,type)=>{
       const colorMatch=part.match(/(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\([^)]*\)|#[\da-f]{3,8}|\b(?:black|white|transparent)\b/i);
       const nums=(part.replace(colorMatch?.[0]||'', '').match(/-?(?:\d*\.)?\d+px/g)||[]).map(x=>Number.parseFloat(x));
-      if(nums.length<2||nums.length>4)return null;
+      if(nums.length<2||nums.length>4||nums.some(value=>Math.abs(value)>MAX_SHADOW))return null;
       const c=color(colorMatch?.[0]||'rgba(0,0,0,.25)',true);if(!c)return null;
       return {type,x:nums[0],y:nums[1],blur:nums[2]||0,spread:nums[3]||0,color:c};
     };
