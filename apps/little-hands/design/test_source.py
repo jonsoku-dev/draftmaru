@@ -412,6 +412,7 @@ class FamilyTargetMappingTests(unittest.TestCase):
         table_els = screen_map['state-staffsessions']['elements']
         self.assertEqual(table_els[0]['dom_source']['th_scope'], 'col')
         self.assertEqual(table_els[1]['property_values']['firstCell'], {'component': 'table-cell', 'variant': 'default'})
+        self.assertEqual(table_els[1]['text'], '나의 첫 핸드드립 / 2026.11.17 (화요일)')
 
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'little-hands-families.json'

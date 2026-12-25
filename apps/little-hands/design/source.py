@@ -638,7 +638,7 @@ def build_family_design(root=ROOT, family_targets=None):
     ]
     th_course = text_of('state-staffsessions', '[data-native-key="staff-session_table-th-1-0"]')
     row9_date = text_of('state-staffsessions', '[data-native-key="staff-session_table-td-9-1"]', 0)
-    row9_course = text_of('state-staffsessions', '[data-native-key="staff-session_table-td-9-1"]', 1)
+    row9_course = text_of('state-staffsessions', 'body>main:nth-child(3)>div:nth-child(1)>div:nth-child(3)>table:nth-child(1)>tbody:nth-child(3)>tr:nth-child(1)>td:nth-child(1)>strong:nth-child(1)')
 
     component_families = [
         {
