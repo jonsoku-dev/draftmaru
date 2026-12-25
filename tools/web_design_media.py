@@ -6,6 +6,7 @@ import re
 import struct
 import zlib
 
+import private_io
 import runtime_limits
 import schema_ids
 
@@ -712,6 +713,12 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
         return {'url': url, 'status': 'unavailable', 'reason': type(error).__name__ + ': ' + str(error)}
 
 
+def _keep(file, raw, digest):
+    """Store bytes under the name of their hash. A file with other bytes is left from an interrupted write."""
+    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
+        private_io.atomic_write(file.resolve(), raw)
+
+
 def collect(surveys, directory, index_path, captures=()):
     """Fetch unique observed img/video-poster/background media and retain failures."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -760,8 +767,7 @@ def collect(surveys, directory, index_path, captures=()):
         record = {'origin': origin, 'requestTarget': url}
         if result['status'] == 'available':
             file = directory / result['filename']
-            if not file.exists():
-                file.write_bytes(result['bytes'])
+            _keep(file, result['bytes'], result['sha256'])
             relative = file.resolve().relative_to(Path(index_path).resolve().parent)
             is_video = (origin, url) in video_targets
             record.update(fetchUrl=result['fetchUrl'], fetchStatus=result['fetchStatus'], path=relative.as_posix(),
@@ -787,8 +793,7 @@ def collect(surveys, directory, index_path, captures=()):
             if result['sourceBytes'] is not None:
                 source_file = directory / 'source' / (result['sourceSha256'] + '.svg')
                 source_file.parent.mkdir(parents=True, exist_ok=True)
-                if not source_file.exists():
-                    source_file.write_bytes(result['sourceBytes'])
+                _keep(source_file, result['sourceBytes'], result['sourceSha256'])
                 record['sourcePath'] = source_file.resolve().relative_to(Path(index_path).resolve().parent).as_posix()
         else:
             record.update(status=result['status'], reason=result['reason'])

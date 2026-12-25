@@ -439,6 +439,21 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
         again, same = self.collect({'images': [{'url': at('/a.png')}], 'videos': [{'url': at('/clip.mp4')}], 'paint': [{'url': at('/mark.svg')}]})
         self.assertEqual((again['available'], same['/clip.mp4']['derivedAsset']['sha256']), (3, clip['derivedAsset']['sha256']))
 
+    def test_a_file_that_an_interrupted_write_left_behind_is_replaced(self):
+        survey = {'images': [{'url': self.origin + '/a.png'}], 'paint': [{'url': self.origin + '/mark.svg'}]}
+        rows = self.collect(survey)[1]
+        files = [self.root / rows['/a.png']['path'], self.root / rows['/mark.svg']['path'], self.root / rows['/mark.svg']['sourcePath']]
+        whole = [file.read_bytes() for file in files]
+        for file in files:
+            file.write_bytes(file.read_bytes()[:10])
+        self.collect(survey)
+        self.assertEqual([file.read_bytes() for file in files], whole)
+        # A write that fails leaves nothing under the final name.
+        files[0].unlink()
+        with patch('os.fsync', side_effect=OSError(28, 'No space left on device')), self.assertRaises(OSError):
+            self.collect(survey)
+        self.assertFalse(files[0].exists())
+
     def test_a_clip_that_cannot_be_reduced_keeps_its_reason(self):
         clip = lambda: self.collect({'videos': [{'url': self.origin + '/clip.mp4'}]})[1]['/clip.mp4']
         row = clip()
