@@ -302,6 +302,12 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual((code, errors), (0, ''))
                 self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], prepared['revision'])
 
+    def test_a_title_may_contain_a_task_number_but_not_an_api_key(self):
+        self.assertEqual(workspace.label('Review task-0123456789abcdef', 'task title', 160), 'Review task-0123456789abcdef')
+        for key in ('sk-0123456789abcdef', 'KEY_sk-0123456789abcdef'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'Credentials'):
+                workspace.label(key, 'task title', 160)
+
     def test_a_new_alias_and_its_manifest_change_together(self):
         task = self.prepare()
         renamed = workspace.init(self.path, self.identity, alias='Shop')

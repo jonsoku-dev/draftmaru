@@ -52,8 +52,9 @@ _SENSITIVE_PATH_RE = secret_patterns.SENSITIVE_PATH_RE
 _SENSITIVE_SUBSTRINGS = (
     '.control/', '.tasks/', '.generations/',
     'bearer ', 'authorization:', 'access_token', 'refresh_token',
-    'capability=', 'secret=', 'password=', 'token=', 'figd_', 'ghp_', 'sk-',
+    'capability=', 'secret=', 'password=', 'token=', 'figd_', 'ghp_',
 )
+_API_KEY = re.compile(r'(?<![a-z0-9])sk-')  # not the end of "task-" or "risk-"
 _WINDOWS_PATH = re.compile(r'^[A-Za-z]:[\\/]')
 
 
@@ -84,7 +85,7 @@ def _is_sensitive_string(value):
     if _SENSITIVE_PATH_RE.search(stripped):
         return True
     lower = stripped.lower()
-    if any(token in lower for token in _SENSITIVE_SUBSTRINGS):
+    if any(token in lower for token in _SENSITIVE_SUBSTRINGS) or _API_KEY.search(lower):
         return True
     if _RAW_NODE_ID.search(stripped):
         return True

@@ -108,6 +108,16 @@ test('preflight rejects unknown refs, invalid types, recursive swaps and unbound
   }
 });
 
+test('a text property may say risk-management-tools but not hold an API key',()=>{
+  const check=value=>{
+    const {context}=fixture();
+    context.PAYLOAD.components.button.properties.Note={type:'TEXT',target:'label',default_value:value};
+    vm.runInContext('validateDeclaredComponentProperties(PAYLOAD)',context);
+  };
+  check('Open risk-management-tools');
+  for(const key of ['sk-0123456789abcdef','Key: sk-0123456789abcdef','KEY_sk-0123456789abcdef']) assert.throws(()=>check(key),/secret or private path/);
+});
+
 test('missing native property API fails visibly rather than silently dropping declarations',async()=>{
   const {context,figma}=fixture();
   const original=figma.combineAsVariants;

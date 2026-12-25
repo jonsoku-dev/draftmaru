@@ -963,6 +963,19 @@ class OperationDetailTests(unittest.TestCase):
                                   ('WEB-home/heading', 'characters'): ({**text, 'length': 5}, {**text, 'length': 15})})
         self.assertNotIn(b'Private', raw)
 
+        web_plans = []
+        for number in (1, 2):
+            graph = web_graph()
+            graph['nodes'].append(copy.deepcopy(graph['nodes'][0]) | {'id': 'WEB-today'})
+            for screen in graph['nodes']:
+                screen['elements'][0]['id'] = 'task-title'
+            graph['nodes'][0]['elements'][0]['text']['characters'] = 'x' * number
+            (self.directory / f'task{number}.json').write_text(json.dumps(graph))
+            web_design.build_plan(self.directory / f'task{number}.json', 'fixturefile', '12:1', self.directory / f'task-plan{number}.json')
+            web_plans.append(['--plan', str(self.directory / f'task-plan{number}.json')])
+        fields, _ = self.two_runs('tasks', *web_plans)
+        self.assertEqual(fields, {('WEB-home/task-title', 'characters'): ({**text, 'length': 1}, {**text, 'length': 2})})
+
         base = self.directory.resolve()
         for name in ('graph.json', 'tokens.json'):
             shutil.copyfile(ROOT / 'apps/little-hands/design' / name, base / name)

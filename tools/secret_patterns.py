@@ -2,7 +2,7 @@
 import re
 
 CREDENTIAL_VALUE_RE = re.compile(
-    r'(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
+    r'(?i)(?:(?<![a-z0-9])sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
 )
 
 SECRET_TEXT_PATTERNS = (
