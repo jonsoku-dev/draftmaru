@@ -408,12 +408,12 @@ _NO_END = _OPEN + r"(\[{'\"‘“"
 _BREAK = re.compile(rf'(?<=[{_IDEO}{_SHUT}・々〜])(?=[^\s{_NO_START}])|(?<=[^\s{_NO_END}])(?=[{_IDEO}{_OPEN}])|(?<=\w-)(?=\w)')
 
 
-def _wrap_lines(value, width, measure):
+def _wrap_lines(value, width, measure, word_lines=False):
     lines = 0
     longest = 0.0
     for paragraph in str(value).split('\n'):
         line = ''
-        for word in [part for word in re.findall(r'\S+\s*', paragraph) for part in _BREAK.split(word)] or ['']:
+        for word in [part for word in re.findall(r'\S+\s*', paragraph) for part in ([word] if word_lines else _BREAK.split(word))] or ['']:
             if measure((line + word).rstrip()) <= width:
                 line += word
                 continue
@@ -437,7 +437,7 @@ def _estimate(text, size):
 
 
 class _State:
-    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False, aesthetic=False, kind=('marketing', 'default'), legacy=False):
+    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False, aesthetic=False, kind=('marketing', 'default'), legacy=False, word_lines=False):
         self.report, self.candidate, self.viewport, self.state_id = report, candidate, viewport, state_id
         self.variants = variants or {}
         self.expert = bool(expert)
@@ -452,6 +452,7 @@ class _State:
         self._boxes = {id(l): _box(l) for l in self.layers if all(k in l for k in ('x', 'y', 'w', 'h'))}
         self._text_boxes = [self._boxes[id(t)] for t in self.texts]
         self.legacy = legacy
+        self.word_lines = legacy or word_lines
         self.rules = SURFACE_RULES[kind[0]]
         self.kind = kind[0]
         self.metrics = {'text_measurement': 'none'}
@@ -493,7 +494,7 @@ class _State:
         return self.metrics
 
     def expert_checks(self):
-        self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add, legacy=self.legacy)
+        self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add, legacy=self.legacy, word_lines=self.word_lines)
 
     def aesthetic_checks(self):
         self.metrics['aesthetic_quality'] = _compute_aesthetic_quality(
@@ -662,7 +663,7 @@ class _State:
             tracking = _finite_float(layer.get('letter_spacing', 0), 'text letter_spacing')
             def measure(text):
                 return glyph_width(text) + max(0, len(text) - 1) * tracking
-            lines, longest = _wrap_lines(value, w + .5, measure)
+            lines, longest = _wrap_lines(value, w + .5, measure, self.word_lines)
             if lines * leading > h + 1 or longest > w + .5 or ('max_lines' in layer and lines > layer['max_lines']):
                 if font is not None:
                     self.add('error', 'text-overflow', layer['id'], '텍스트가 %d줄(%gpx)로 박스 높이 %gpx를 넘습니다.' % (lines, lines * leading, h))
@@ -825,8 +826,9 @@ def _variants(candidate, layout_dir):
     return result
 
 
-def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=False, legacy_rules=False):
-    """Run the gate. `legacy_rules` reproduces the pre-surface-kind findings that critique-v2 reviews pinned by digest."""
+def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=False, legacy_rules=False, word_lines=False):
+    """Run the gate. `legacy_rules` reproduces the pre-surface-kind findings that critique-v2 reviews pinned by digest,
+    and `word_lines` only the line counts up to 4.2.1, which broke Korean, Japanese and Chinese text at spaces."""
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
     expert_mode = bool(expert or layout.get('expert_architecture') is True)
@@ -853,7 +855,7 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=Fals
                     expert=expert_mode,
                     aesthetic=aesthetic_mode,
                     kind=('marketing', 'default') if legacy_rules else surface_kind(layout, candidate, viewport, state, entry_state),
-                    legacy=legacy_rules,
+                    legacy=legacy_rules, word_lines=word_lines,
                 )
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
     if expert_mode:
@@ -902,14 +904,14 @@ def _not_objects(layout):
         yield from dict.fromkeys(path for steps in _CANDIDATE_OBJECTS for path in walk(candidate, f'candidates.{key}', steps.split('.')))
 
 
-def run(path, strict=False, project_root=None, expert=False, aesthetic=False, legacy_rules=False):
+def run(path, strict=False, project_root=None, expert=False, aesthetic=False, legacy_rules=False, word_lines=False):
     path = Path(path)
     root = Path(project_root).resolve() if project_root else path.parent
     if project_root and not path.resolve().is_relative_to(root):
         raise ValueError('Layout must belong to its declared project root')
     layout = json.loads(path.read_text())
     try:
-        return evaluate(layout, layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic, legacy_rules=legacy_rules)
+        return evaluate(layout, layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic, legacy_rules=legacy_rules, word_lines=word_lines)
     except AttributeError as error:
         wrong = list(_not_objects(layout))
         if not wrong:

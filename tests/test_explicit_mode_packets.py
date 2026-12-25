@@ -24,7 +24,7 @@ def dump(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
 
-def check_mode(mode, schema=design_critique.SCHEMA, gate={'expert': True, 'aesthetic': True}, surface_kind=None):
+def check_mode(mode, schema=design_critique.SCHEMA, gate={'expert': True, 'aesthetic': True}, surface_kind=None, summary=None, refused=None):
  with tempfile.TemporaryDirectory() as tmp:
   root=Path(tmp)/'project';demo.build_files(root)
   candidate_spec=json.loads((root/'candidate-spec.json').read_text());layout=json.loads((root/'native-layout.json').read_text())
@@ -46,6 +46,10 @@ def check_mode(mode, schema=design_critique.SCHEMA, gate={'expert': True, 'aesth
     c['surface_kind']=surface_kind
     for states in c['state_layouts'].values():
      for state in states.values():state['surface_kind']=surface_kind
+  if summary:
+   for state in layout['candidates'][0]['state_layouts']['desktop'].values():
+    for layer in state['layers']:
+     if layer['id']=='summary':layer.update(value=summary,w=160,h=48)
   dump(root/'native-layout.json',layout)
   created=directions.create_draft(root,'brief.md','research.md',candidate_spec,root/'review',mode=mode,review_destination='figma')
   manifest=Path(created['manifest']);data=json.loads(manifest.read_text())
@@ -66,10 +70,11 @@ def check_mode(mode, schema=design_critique.SCHEMA, gate={'expert': True, 'aesth
    row.update(candidate_sha256=c['sha256'],truth_and_notes='Source-pinned synthetic workshop semantics; no native or visual observation.',artifacts={k:c[k] for k in ('source','review','product_graph','previews')},observations=[{'aspect':a,'artifact':'source','locator':'Community workshop','excerpt':'Explore sessions','observation':o,'reason':'This located source fragment supports the structural observation without asserting executed visual quality.','resolution':'clean'} for a,o in aspects.items()])
    review['candidates'].append(row)
   dump(root/'critique.json',review)
-  if schema==design_critique.LEGACY_SCHEMA:
+  if summary:assert any('3줄(72px)' in w['message'] for w in quality['warnings']),quality['warnings']
+  if refused:
    try:directions.review_draft(manifest,root/'critique.json')
-   except ValueError as error:assert 'needs artifact-linked critique v3' in str(error),error
-   else:raise AssertionError('A new review in the old format was accepted')
+   except ValueError as error:assert refused in str(error),error
+   else:raise AssertionError('A new review by the old rules was accepted')
    dump(manifest,{**data,'agent_review':directions.pin(root/'critique.json')})
   directions.review_draft(manifest,root/'critique.json')
   packet=figma_draft.make_packet(manifest)
@@ -95,7 +100,14 @@ class ExplicitModePacketTests(unittest.TestCase):
         check_mode('compare')
 
     def test_recorded_v2_review_still_verifies_and_packages(self):
-        check_mode('direct', design_critique.LEGACY_SCHEMA, {'legacy_rules': True})
+        check_mode('direct', design_critique.LEGACY_SCHEMA, {'legacy_rules': True}, refused='needs artifact-linked critique v3')
+
+    def test_recorded_reviews_keep_the_line_counts_of_their_release(self):
+        # Up to 4.2.1 the gate counted three lines here; Figma draws two.
+        for schema, gate, refused in ((design_critique.LEGACY_SCHEMA, {'legacy_rules': True}, 'needs artifact-linked critique v3'),
+                                      (design_critique.SCHEMA, {'expert': True, 'aesthetic': True, 'word_lines': True}, 'exact warning identity')):
+            with self.subTest(schema=schema):
+                check_mode('direct', schema, gate, summary='Pro 요금제는저장개수에제한이없습니다', refused=refused)
 
     def test_surface_kind_is_accepted_at_every_level(self):
         check_mode('direct', surface_kind='product')

@@ -307,7 +307,7 @@ def review_packet_sha256(data):
     return digest({key: data.get(key) for key in keys})
 
 
-def validate_draft(path, *, require_agent_review=True, _data=None, require_native_review=True):
+def validate_draft(path, *, require_agent_review=True, _data=None, require_native_review=True, _recorded=True):
     path = Path(path).absolute()
     data = _data if _data is not None else json.loads(path.read_text())
     if data.get('schema') != 'draftmaru-design-directions-v1' or data.get('workflow_graph_sha256') != workflow.graph_hash():
@@ -381,7 +381,7 @@ def validate_draft(path, *, require_agent_review=True, _data=None, require_nativ
                 raise ValueError('Generic/stale agent judgement is not concrete direction review')
     if require_agent_review and 'mode' in data:
         import design_critique
-        design_critique.validate(data, review, current, digest)
+        design_critique.validate(data, review, current, digest, _recorded)
     if require_agent_review:
         surface = current(data['review_surface'])
         if surface.read_text() != _gallery(data, surface.parent):
@@ -553,7 +553,8 @@ def review_draft(manifest, judgement):
     if State(data['workflow_state']) not in (State.SELECTION_READY, State.NATIVE_REVIEW_PENDING, State.WAIT_SELECTION):
         raise ValueError('Review cannot bypass the canonical candidate phase')
     record = pin(judgement)
-    if 'mode' in data and data.get('agent_review') != record:
+    recorded = data.get('agent_review') == record
+    if 'mode' in data and not recorded:
         import design_critique
         design_critique.refuse_new_legacy(read(record))
     data['agent_review'] = record
@@ -565,7 +566,7 @@ def review_draft(manifest, judgement):
     written = _write_surface(data, manifest.parent)
     data['review_surface'] = pin(written['review_page'])
     data['comparison_image'] = pin(written['comparison_image'])
-    validate_draft(manifest, _data=data)
+    validate_draft(manifest, _data=data, _recorded=recorded)
     if State(data['workflow_state']) == State.SELECTION_READY and (_figma_scope(data) or data.get('mode') != 'direct'):
         event = Event.PREPARE_NATIVE_DRAFT if _figma_scope(data) else Event.REQUEST_SELECTION
         stage = workflow.transition(State.SELECTION_READY, event,

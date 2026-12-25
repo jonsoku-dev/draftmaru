@@ -132,7 +132,7 @@ def muddy_type_step(sizes, rules):
     return None
 
 
-def _compute_expert_architecture(state, layers, boxes, warn=None, legacy=False):
+def _compute_expert_architecture(state, layers, boxes, warn=None, legacy=False, word_lines=False):
     """Compute per-state expert Figma architecture metrics and optional warnings."""
     raw_grids = state.get('layout_grids')
     # The plugin adds its default column grid when the key is absent; only a declared empty list turns it off.
@@ -302,7 +302,7 @@ def _compute_expert_architecture(state, layers, boxes, warn=None, legacy=False):
         if not legacy:
             size = _facade()._finite_float(layer.get('size', 0), 'text size')
             tracking = _facade()._finite_float(layer.get('letter_spacing', 0), 'text letter_spacing')
-            lines, _longest = _facade()._wrap_lines(value, tw + .5, lambda part: _facade()._estimate(part, size) + max(0, len(part) - 1) * tracking)
+            lines, _longest = _facade()._wrap_lines(value, tw + .5, lambda part: _facade()._estimate(part, size) + max(0, len(part) - 1) * tracking, word_lines)
             # A one-line label does not wrap, and a box with a spare line absorbs the growth.
             if lines < 2 or (lines + 1) * leading <= th + 1:
                 continue

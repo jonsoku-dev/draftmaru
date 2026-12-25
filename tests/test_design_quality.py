@@ -14,7 +14,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import design_critique  # noqa: E402
 import design_quality as quality  # noqa: E402
+from design_directions import digest  # noqa: E402
 
 OUTPUTS = ROOT.parent
 REAL_LAYOUTS = {
@@ -230,6 +232,34 @@ class OverflowTests(unittest.TestCase):
                 layer = text('t', 24, 24, width, room * 24, value=value, size=16, leading=24)
                 found = [code for code in codes(quality.evaluate(layout([layer]))) if code == 'text-overflow-estimated']
                 self.assertEqual(found, expected, (value, room))
+
+    def test_a_new_overflow_error_does_not_block_a_recorded_review(self):
+        # A comma no longer starts a line, so this text has three lines instead of two.
+        try:
+            import fontTools  # noqa: F401
+            from PIL import ImageFont  # noqa: F401
+        except ImportError:
+            self.skipTest('Pillow/fontTools unavailable')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'layout.json'
+            (path.parent / 'fonts').mkdir()
+            build_font(path.parent / 'fonts/GateMono.ttf')
+            (path.parent / 'fonts/sources.json').write_text(json.dumps({'Gate Mono': {'file': 'fonts/GateMono.ttf'}}))
+            layer = text('t', 24, 24, 24, 48, value='가나다、라마', size=16, leading=24)
+            path.write_text(json.dumps(layout([layer], fonts={'body': {'family': 'Gate Mono', 'style': 'Regular'}})))
+            self.assertEqual([e['code'] for e in quality.run(path)['errors']], ['text-overflow'])
+            data = {'brief': 'b', 'native_layout': path, 'candidates': []}
+            for schema, options in ((design_critique.SCHEMA, {'expert': True, 'aesthetic': True, 'word_lines': True}),
+                                    (design_critique.LEGACY_SCHEMA, {'legacy_rules': True})):
+                report = quality.run(path, **options)
+                self.assertEqual(report['errors'], [])
+                review = {**data, 'schema': schema, 'warning_dispositions': [
+                    {'warning': w, 'warning_sha256': digest(w), 'disposition': 'accepted',
+                     'reason': 'The narrow column is part of this fixture and says nothing about quality.'} for w in report['warnings']]}
+                design_critique.validate(data, review, Path, digest)
+                review['schema'] = design_critique.SCHEMA
+                with self.assertRaisesRegex(ValueError, 'layout errors must be fixed'):
+                    design_critique.validate(data, review, Path, digest, recorded=False)
 
     def test_measured_overflow_is_error_with_real_font(self):
         try:

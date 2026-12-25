@@ -17,7 +17,7 @@ def refuse_new_legacy(review):
         raise ValueError('A new review needs artifact-linked critique v3; v2 is only read back from drafts that already recorded it')
 
 
-def validate(data, review, current, digest):
+def validate(data, review, current, digest, recorded=True):
     if review.get('schema') not in (SCHEMA, LEGACY_SCHEMA):
         raise ValueError('Explicit-mode drafts require artifact-linked critique v3 (recorded v2 reviews stay valid); legacy prose is unverified')
     if review.get('brief') != data['brief'] or review.get('native_layout') != data.get('native_layout'):
@@ -58,16 +58,26 @@ def validate(data, review, current, digest):
                 raise ValueError('Unknown critique artifact')
             if not _reason(row.get('observation')) or not _reason(row.get('reason')) or row.get('resolution') not in ('clean', 'fixed'):
                 raise ValueError('Generic, unsupported or unresolved critique observation')
+    dispositions = review.get('warning_dispositions', [])
+
+    def explained(warnings):
+        return len(dispositions) == len(warnings) and {r.get('warning_sha256') for r in dispositions} == {digest(w) for w in warnings}
+
     warnings = []
     if data.get('native_layout'):
         import design_quality
+        layout = current(data['native_layout'])
         options = {'legacy_rules': True} if review['schema'] == LEGACY_SCHEMA else {'expert': True, 'aesthetic': True}
-        report = design_quality.run(current(data['native_layout']), **options)
+        report = design_quality.run(layout, **options)
+        if recorded and review['schema'] == SCHEMA and (report['errors'] or not explained(report['warnings'])):
+            # Up to 4.2.1 the gate did not break lines inside Korean, Japanese and Chinese words, and v3 reviews pinned that result.
+            earlier = design_quality.run(layout, **options, word_lines=True)
+            if not earlier['errors'] and explained(earlier['warnings']):
+                report = earlier
         if report['errors']:
             raise ValueError('Objective authored layout errors must be fixed before review')
         warnings = report['warnings']
-    dispositions = review.get('warning_dispositions', [])
-    if len(dispositions) != len(warnings) or {r.get('warning_sha256') for r in dispositions} != {digest(w) for w in warnings}:
+    if not explained(warnings):
         raise ValueError('Each current heuristic warning needs its exact warning identity and disposition')
     for row in dispositions:
         warning = next(w for w in warnings if digest(w) == row['warning_sha256'])
