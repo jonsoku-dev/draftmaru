@@ -12,6 +12,7 @@ if __name__ == '__main__' and not __package__:
     host_versions.use_environment()
 
 import argparse
+import bisect
 import fnmatch
 import hashlib
 import hmac
@@ -353,13 +354,16 @@ def _verdicts_path(workspace) -> Path:
     return figma_workspace.private_dir(workspace) / '.control' / 'verdicts.json'
 
 
+def _verdicts_limit() -> int:
+    return int(_diff_limits()['maxStudioBodyBytes']) * 4
+
+
 def load_verdicts(workspace) -> dict[str, dict]:
     """Load persisted per-fingerprint reviewer verdicts from ``.control/verdicts.json``."""
     path = _verdicts_path(workspace)
     if not path.exists():
         return {}
-    limit = int(_diff_limits()['maxStudioBodyBytes']) * 4
-    data = private_io.read_private_json(path, limit=limit, label='Device review verdicts')
+    data = private_io.read_private_json(path, limit=_verdicts_limit(), label='Device review verdicts')
     entries = data.get('verdicts')
     return dict(entries) if isinstance(entries, dict) else {}
 
@@ -390,13 +394,18 @@ def record_verdict(
         'axis': axis or {},
         'updated_at': time.time(),
     }
+    def document(count):
+        return {'schema': schema_ids.ID['variancePolicy'], 'verdicts': dict(newest[:count])}
+
     with private_io.locked_update(path):
         existing = load_verdicts(workspace)
         existing[entry['fingerprint']] = entry
-        if len(existing) > max_kept:
-            ordered = sorted(existing.items(), key=lambda kv: kv[1].get('updated_at', 0.0), reverse=True)[:max_kept]
-            existing = dict(ordered)
-        private_io.atomic_write_json(path, {'schema': schema_ids.ID['variancePolicy'], 'verdicts': existing})
+        newest = sorted(existing.items(), key=lambda kv: kv[1].get('updated_at', 0.0), reverse=True)[:max_kept]
+        # load_verdicts refuses a larger file, so the oldest verdicts go when the file gets too large.
+        kept = bisect.bisect_right(range(1, len(newest) + 1), _verdicts_limit(), key=lambda count: len(private_io.json_bytes(document(count))))
+        if not kept:
+            raise ValueError('The reason of this verdict is too long')
+        private_io.atomic_write_json(path, document(kept))
     return entry
 
 

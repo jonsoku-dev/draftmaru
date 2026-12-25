@@ -659,6 +659,19 @@ class ReviewRecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 design_device_diff.record_verdict(self.folder, fingerprint=fingerprint, status=status)
 
+    def test_a_saved_verdict_file_can_be_read_again(self):
+        limits = {**design_device_diff._diff_limits(), 'maxStudioBodyBytes': 512}
+        with patch.object(design_device_diff, '_diff_limits', return_value=limits):
+            for n in range(12):
+                design_device_diff.record_verdict(self.folder, fingerprint=f'issue-{n}', status='approved', reason='글꼴 차이')
+                kept = design_device_diff.load_verdicts(self.folder)
+                self.assertIn(f'issue-{n}', kept)
+            self.assertEqual(list(kept)[0], 'issue-11')
+            self.assertGreater(len(kept), 5)
+            with self.assertRaisesRegex(ValueError, 'reason of this verdict is too long'):
+                design_device_diff.record_verdict(self.folder, fingerprint='long', status='approved', reason='x' * 2048)
+            self.assertEqual(design_device_diff.load_verdicts(self.folder), kept)
+
     def test_verdicts_given_at_the_same_time_are_all_kept(self):
         names = [f'issue-{n}' for n in range(8)]
         start, load = threading.Barrier(len(names)), design_device_diff.load_verdicts

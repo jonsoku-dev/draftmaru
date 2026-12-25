@@ -140,9 +140,12 @@ def atomic_write_dir_fd(
             os.unlink(temporary, dir_fd=parent_fd)
 
 
+def json_bytes(data) -> bytes:
+    return (json.dumps(data, ensure_ascii=True, allow_nan=False, indent=2) + '\n').encode('utf-8')
+
+
 def atomic_write_json(path, data, *, create_parent: bool = True) -> None:
-    raw = (json.dumps(data, ensure_ascii=True, allow_nan=False, indent=2) + '\n').encode('utf-8')
-    atomic_write(Path(path).expanduser().absolute(), raw, create_parent=create_parent)
+    atomic_write(Path(path).expanduser().absolute(), json_bytes(data), create_parent=create_parent)
 
 
 def write_new(path, content: bytes | str, *, mode: int | None = None) -> None:
