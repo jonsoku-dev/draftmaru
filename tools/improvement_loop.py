@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Plan the rounds of the improvement loop and decide when it ends. docs/improvement-loop.md describes the loop.
 
-improvement_loop.py plan --coverage F   print the input of the next round (F comes from coverage_check.py --json)
+improvement_loop.py plan --coverage F --out P   write the plan of the next round to P and print the arguments for its workflow
+                                                (F comes from coverage_check.py --json)
 improvement_loop.py record F            store the result of a round, after its commits are on this branch
 improvement_loop.py status              print what was found, and: continue, done or pause
 improvement_loop.py reset               start a new loop, but keep what earlier loops rejected or deferred
@@ -107,9 +108,9 @@ def plan(root, coverage):
         known.setdefault(row['area'], []).append({key: row[key] for key in ('title', 'file', 'outcome', 'reason')})
     return {
         'round': number + 1, 'commit': git(root, 'rev-parse', 'HEAD'), 'lens': lens, 'focus': LENSES[lens],
-        'areas': [{'name': area, 'known': known.get(area, []),
-                   'files': [{'path': path, 'read_before': path not in unread, 'untested_lines': coverage.get(path, {}).get('missing', '')} for path in files[area]]}
-                  for area, unread in open_areas(state, files).items()],
+        'areas': {area: {'known': known.get(area, []),
+                         'files': [{'path': path, 'read_before': path not in unread, 'untested_lines': coverage.get(path, {}).get('missing', '')} for path in files[area]]}
+                  for area, unread in open_areas(state, files).items()},
     }
 
 
@@ -134,13 +135,17 @@ def report(state, files):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('plan').add_argument('--coverage', type=Path, required=True)
+    planner = commands.add_parser('plan')
+    planner.add_argument('--coverage', type=Path, required=True)
+    planner.add_argument('--out', type=Path, required=True)
     commands.add_parser('record').add_argument('result', type=Path)
     commands.add_parser('status')
     commands.add_parser('reset')
     args = parser.parse_args(argv)
     if args.command == 'plan':
-        print(json.dumps(plan(ROOT, json.loads(args.coverage.read_bytes())), indent=1))
+        result = plan(ROOT, json.loads(args.coverage.read_bytes()))
+        args.out.write_text(json.dumps(result, indent=1), encoding='utf-8')
+        print(json.dumps({**result, 'plan': str(args.out.resolve()), 'areas': list(result['areas'])}))
         return 0
     state = load(ROOT)
     if args.command == 'record':
