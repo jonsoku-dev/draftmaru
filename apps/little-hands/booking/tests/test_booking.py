@@ -484,6 +484,16 @@ class BookingTests(TransactionTestCase):
         self.assertEqual((second.status_code, second.url), (302, first.url))
         self.assertEqual(counts, (AuditEvent.objects.count(), Notification.objects.count(), Operation.objects.count()))
 
+    def test_reschedule_offers_no_session_of_an_inactive_course(self):
+        booking = self.reserve()
+        url = reverse('reschedule', args=[booking.public_id])
+        self.client.force_login(booking.member)
+        self.assertContains(self.client.get(url), 'reschedule-confirm')
+        Course.objects.update(active=False)
+        page = self.client.get(url)
+        self.assertNotContains(page, 'reschedule-confirm')
+        self.assertContains(page, '지금은 변경 가능한 일정이 없어요.')
+
     def test_http_staff_create_replay_and_overlap_conflict(self):
         self.client.force_login(self.operator)
         starts_at = timezone.localtime(self.start + timedelta(days=2))

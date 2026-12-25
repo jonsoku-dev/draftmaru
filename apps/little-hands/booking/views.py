@@ -158,7 +158,7 @@ def reschedule(request, public_id):
     booking = _own_booking(request, public_id)
     if request.method == 'GET' and not _can_change(booking):
         return redirect('booking_detail', public_id=public_id)
-    sessions = list(_sessions().filter(course=booking.session.course, status='scheduled', starts_at__gt=timezone.now()).exclude(pk=booking.session_id)[:100])
+    sessions = list(_sessions().filter(course=booking.session.course, course__active=True, status='scheduled', starts_at__gt=timezone.now()).exclude(pk=booking.session_id)[:100])
     form = RescheduleForm(request.POST if request.method == 'POST' else None, sessions=sessions, initial={'expected_revision': booking.revision})
     if request.method == 'POST' and form.is_valid():
         try:
