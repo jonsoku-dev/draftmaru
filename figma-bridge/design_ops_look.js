@@ -326,9 +326,16 @@ function designOpsWriteReceipt(page, planId, status) {
 }
 
 /* ---- lists ---- */
-function designOpsComponentRows(ctx, page) {
-  const found = page.findAllWithCriteria({types: ['COMPONENT', 'COMPONENT_SET']}).filter(node => !(node.parent && node.parent.type === 'COMPONENT_SET'));
-  return found.slice(0, DESIGN_OPS_LIMITS.maxInspectNodes).map(node => {
+function designOpsListed(ctx, name, found) {
+  const most = DESIGN_OPS_LIMITS.maxInspectNodes;
+  if (found.length > most) designOpsWarn(ctx, 'list-truncated', null, `The list "${name}" holds only the first ${most} of ${found.length}; one that is missing in the list may be in the file`);
+  return found.slice(0, most);
+}
+
+const designOpsComponents = page => page.findAllWithCriteria({types: ['COMPONENT', 'COMPONENT_SET']}).filter(node => !(node.parent && node.parent.type === 'COMPONENT_SET'));
+
+function designOpsComponentRows(ctx, name, found) {
+  return designOpsListed(ctx, name, found).map(node => {
     const row = {id: node.id, name: node.name, type: node.type, key: node.key, w: designOpsRound(node.width), h: designOpsRound(node.height)};
     designOpsKeep(row, 'description', node.description, '');
     designOpsKeep(row, 'props', designOpsReadProperties(ctx, node, 'componentPropertyDefinitions'));
@@ -380,12 +387,12 @@ const DESIGN_OPS_LISTS = {
     }))).filter(Boolean);
   },
   async components(ctx) {
-    return designOpsComponentRows(ctx, ctx.page);
+    return designOpsComponentRows(ctx, 'components', designOpsComponents(ctx.page));
   },
   // What a web import could not bring over, with the reason that the import wrote on the layer.
   async 'not-imported'(ctx) {
     const top = node => node.parent && node.parent.type !== 'PAGE' ? top(node.parent) : node;
-    return ctx.page.findAll(node => node.getPluginData('draftmaru-web-gap') !== '').slice(0, DESIGN_OPS_LIMITS.maxInspectNodes).map(node => {
+    return designOpsListed(ctx, 'not-imported', ctx.page.findAll(node => node.getPluginData('draftmaru-web-gap') !== '')).map(node => {
       const {element_id, label} = JSON.parse(node.getPluginData('draftmaru-web-gap'));
       return {id: node.id, name: node.name, element_id, reason: label, screen: {id: top(node).id, name: top(node).name}, w: designOpsRound(node.width), h: designOpsRound(node.height)};
     });
@@ -393,7 +400,8 @@ const DESIGN_OPS_LISTS = {
   async 'all-components'(ctx) {
     const pages = ctx.figma.root.children.filter(page => !page.isPageDivider);
     await Promise.all(pages.map(designOpsLoadPage));
-    return pages.flatMap(page => designOpsComponentRows(ctx, page).map(row => ({...row, page: page.name}))).slice(0, DESIGN_OPS_LIMITS.maxInspectNodes);
+    const found = pages.flatMap(page => designOpsComponents(page).map(node => ({node, page: page.name})));
+    return designOpsComponentRows(ctx, 'all-components', found.map(({node}) => node)).map((row, at) => ({...row, page: found[at].page}));
   },
   async animations(ctx) {
     designOpsRequire(ctx.figma.motion || {}, 'figmaAnimationStyles');

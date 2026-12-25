@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {createFakeFigma, differences, runOps, look, clock} = require('./helpers/fake_design_figma.cjs');
+const {createFakeFigma, differences, runOps, look, clock, LIMITS} = require('./helpers/fake_design_figma.cjs');
 
 const ROOT = path.resolve(__dirname, '..'), INTER = {family: 'Inter', style: 'Regular'}, BOLD = {family: 'Inter', style: 'Bold'}, RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}};
 const BROKEN = target => ({op: 'text-edit', target, edits: [{replace: 'never in the text', with: ''}]});
@@ -507,6 +507,23 @@ test('components of every page can be listed, and a keyed clone is made once', a
   const ops = [{op: 'clone', target: f.box.id, as: 'copy', key: 'copy', props: {opacity: 0.5}}], first = applied(await runOps(f.fake, ops)), count = f.page.children.length;
   const second = applied(await runOps(f.fake, ops));
   assert.deepEqual([second.refs, second.reused, f.page.children.length], [first.refs, ['copy'], count]);
+});
+
+test('a list that is cut at its limit says so, and a full one does not', async () => {
+  const f = await file(), other = f.figma.createPage(), names = ['components', 'all-components', 'not-imported'];
+  await other.loadAsync();
+  const add = page => { const node = f.figma.createComponent(); page.appendChild(node); node.setPluginData('draftmaru-web-gap', JSON.stringify({element_id: 'el', label: 'iframe'})); };
+  const cut = async () => {
+    const {lists, warnings} = await look(f.fake, {list: names});
+    for (const name of names) assert.equal(lists[name].length, LIMITS.maxInspectNodes);
+    return warnings.map(({code, message}) => [code, ...message.match(/\d+/g).map(Number), names.find(name => message.includes(`"${name}"`))]);
+  };
+  for (let at = 0; at < LIMITS.maxInspectNodes; at += 1) add(f.page);
+  assert.deepEqual(await cut(), []);
+  add(other);
+  assert.deepEqual(await cut(), [['list-truncated', LIMITS.maxInspectNodes, LIMITS.maxInspectNodes + 1, 'all-components']]);
+  add(f.page);
+  assert.deepEqual(await cut(), names.map((name, at) => ['list-truncated', LIMITS.maxInspectNodes, LIMITS.maxInspectNodes + [1, 2, 1][at], name]));
 });
 
 test('the examples can run twice without a second copy of anything', async () => {
