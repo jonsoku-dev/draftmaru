@@ -461,6 +461,15 @@ test('vertical text stays one layer and is named', async t => {
   assert.ok(box.width > 40 && box.height > 50 && box.height <= 60, JSON.stringify(box));
 });
 
+test('text that the browser cuts with an ellipsis is named', async t => {
+  const cut = 'width:100px;overflow:hidden;', line = cut + 'white-space:nowrap;text-overflow:ellipsis', lines = cut + 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2';
+  for (const [style, words, named] of [[line, 'A long title that does not fit', true], [line, 'Fits', false], [lines, 'A long title that needs more than two lines', true], [lines, 'Two short lines', false]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Cut</title><p style="${style}">${words}</p>`), { screenId: 'WEB-cut' });
+    if (!observed) return;
+    assert.deepEqual(plain(observed.capture.limitations), named ? ['text cut off with an ellipsis'] : [], words);
+  }
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {

@@ -1348,6 +1348,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
       if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
       if(s.clipPath&&!/^(?:none|inset\(0(?:px|%)?\))$/.test(s.clipPath))limitations.add('CSS clip-path');
+      if(el.textContent.trim()&&(s.textOverflow==='ellipsis'&&s.overflowX!=='visible'&&el.scrollWidth>el.clientWidth
+        ||Number(s.webkitLineClamp)>0&&el.scrollHeight>el.clientHeight))limitations.add('text cut off with an ellipsis');
       const line=(name,side='')=>!['none','hidden',undefined].includes(s[name+side+'Style'])&&numeric(s[name+side+'Width'])>0;
       if(line('outline')&&color(s.outlineColor))limitations.add('CSS outline');
       if(line('columnRule')&&color(s.columnRuleColor)&&(s.columnCount!=='auto'||s.columnWidth!=='auto'))limitations.add('CSS column rule');
