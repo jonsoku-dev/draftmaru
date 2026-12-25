@@ -12,12 +12,17 @@ import threading
 import unittest
 from direction_fixture import selected_direction
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import local_endpoint
 import serve_ideas
 from serve_ideas import IdeaServer
+
+
+def finished(code, before_exit=lambda: None):
+    return SimpleNamespace(wait=lambda: before_exit() or code, terminate=lambda: None)
 
 
 class ServerTest(unittest.TestCase):
@@ -52,7 +57,7 @@ class ServerTest(unittest.TestCase):
 
     def test_build_without_user_choice_never_starts_process_or_output(self):
         headers = {'Origin': self.server.origin, 'X-Build-Token': self.server.token}
-        with patch('serve_ideas.subprocess.run') as execute:
+        with patch('serve_ideas.subprocess.Popen') as execute:
             status, body = self.request('POST', self.server.prefix + 'api/build', headers)
             self.assertEqual(status, 409)
             self.assertIn(b'WAIT_SELECTION', body)
@@ -92,11 +97,11 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
             self.server.graph_path = chosen.product_graph
             manifest = json.loads(chosen.manifest.read_text())
             self.server.brief_path.write_bytes(Path(manifest['brief']['path']).read_bytes())
-            with patch('serve_ideas.subprocess.run', return_value=subprocess.CompletedProcess([], 1)) as execute:
+            with patch('serve_ideas.subprocess.Popen', return_value=finished(1)) as execute:
                 self.server.run_build()
                 execute.assert_called_once()
             chosen.product_graph.write_text(chosen.product_graph.read_text() + ' ')
-            with patch('serve_ideas.subprocess.run') as execute:
+            with patch('serve_ideas.subprocess.Popen') as execute:
                 self.server.run_build()
                 execute.assert_not_called()
             self.assertEqual(self.server.state, 'failed')
@@ -107,7 +112,7 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
             self.server.selection_path = chosen.selection_path
             self.server.graph_path = chosen.product_graph
             self.server.brief_path.write_text('Create this app in Figma without Dev Mode.')
-            with patch('serve_ideas.subprocess.run') as execute:
+            with patch('serve_ideas.subprocess.Popen') as execute:
                 self.server.run_build()
                 execute.assert_not_called()
             self.assertIn('current brief differs', self.server.message)
@@ -165,8 +170,8 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
         self.assertIn('테스트 실행 중', self.server.current_status()['message'])
         def fail(command, **kwargs):
             kwargs['stderr'].write(b'Promotion failed: Brief is empty\n')
-            return subprocess.CompletedProcess(command, 1)
-        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.run', fail):
+            return finished(1)
+        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.Popen', fail):
             self.server.run_build()
         self.assertEqual(self.server.state, 'failed')
         self.assertIn('Brief is empty', self.server.message)
@@ -180,8 +185,8 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
         os.link(self.root / 'brief.md', app / 'hardlink')
         (app / 'folder').mkdir()
         def success(command, **kwargs):
-            return subprocess.CompletedProcess(command, 0)
-        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.run', success):
+            return finished(0)
+        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.Popen', success):
             self.assertIsNone(self.server.current_status()['preview_url'])
             self.server.run_build()
         status = self.server.current_status()
@@ -253,9 +258,8 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
 
     def build(self, before_exit=lambda: None):
         def success(command, **_kwargs):
-            before_exit()
-            return subprocess.CompletedProcess(command, 0)
-        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.run', success):
+            return finished(0, before_exit)
+        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.Popen', success):
             self.server.run_build()
 
     def test_a_build_without_a_servable_page_names_the_manual_command(self):
@@ -280,6 +284,9 @@ const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
             self.build(lambda: setattr(self.server, 'closed', True))
         self.assertIsNone(self.server.preview)
         self.assertEqual(previews[0].socket.fileno(), -1)
+        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.Popen') as execute:
+            self.server.run_build()
+            execute.assert_not_called()
 
     def test_a_preview_rejects_malformed_paths(self):
         (self.server.out / 'app').mkdir(parents=True)

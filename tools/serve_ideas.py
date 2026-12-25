@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import shlex
+import signal
 import stat
 import tempfile
 import re
@@ -250,6 +251,7 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
         self.out = out
         self.preview = None
         self.closed = False
+        self.process = None
         self.command = [sys.executable, '-B', str(Path(__file__).with_name('promote_idea.py')),
                         '--catalog', str(catalog), '--idea', idea, '--graph', str(graph),
                         '--brief', str(brief), '--out', str(out),
@@ -311,7 +313,12 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
         try:
             require_selection({'design_intent': 'create'}, self.graph_path, self.selection_path, self.brief_path)
             with tempfile.TemporaryFile() as errors:
-                result = subprocess.run(self.command, stdout=subprocess.DEVNULL, stderr=errors, check=False)
+                with self.lock:
+                    if self.closed:
+                        return
+                    # Its own session, so that Ctrl-C reaches it once, from server_close.
+                    self.process = subprocess.Popen(self.command, stdout=subprocess.DEVNULL, stderr=errors, start_new_session=True)
+                code = self.process.wait()
                 errors.seek(0, os.SEEK_END)
                 size = errors.tell()
                 errors.seek(max(0, size - 1000))
@@ -319,14 +326,14 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
             detail = ''.join(c if c.isprintable() else ' ' for c in detail).strip()[:1000]
             preview = None
             preview_error = None
-            if result.returncode == 0:
+            if code == 0:
                 try:
                     preview = start_preview(self.out)
                 except (OSError, ValueError) as exc:
                     preview_error = str(exc)
             with self.lock:
                 closed = self.closed
-                if result.returncode == 0:
+                if code == 0:
                     self.preview = None if closed else preview
                     self.state = 'succeeded'
                     self.message = '생성 및 검사 완료: ' + str(self.out)
@@ -335,7 +342,7 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
                         self.message += ' · 미리보기 시작 실패: ' + preview_error + ' · 별도 터미널: ' + command
                 else:
                     self.state = 'failed'
-                    self.message = '생성 실패 (종료 코드 ' + str(result.returncode) + '). 출력 및 로그: ' + str(self.out) + (' · ' + detail if detail else '')
+                    self.message = '생성 실패 (종료 코드 ' + str(code) + '). 출력 및 로그: ' + str(self.out) + (' · ' + detail if detail else '')
             if closed and preview:
                 preview.shutdown()
                 preview.server_close()
@@ -347,6 +354,9 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
         with self.lock:
             self.closed = True
             preview, self.preview = self.preview, None
+        if self.process:
+            self.process.terminate()  # It stops its generator and records the interruption. A finished one is not touched.
+            self.process.wait()
         if preview:
             preview.shutdown()
             preview.server_close()
@@ -427,4 +437,7 @@ def main():
 
 
 if __name__ == '__main__':
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) != signal.SIG_IGN:  # nohup ignores SIGHUP on purpose.
+            signal.signal(number, signal.default_int_handler)  # Stop the build too, as Ctrl-C does.
     sys.exit(main())
