@@ -320,15 +320,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||textShadow(style);
   }
   const vertical=style=>/^(?:vertical|sideways)-/.test(style.writingMode||'');
-  function typography(style, characters, el) {
+  function typography(style, characters, el, holder=el) {
     if(vertical(style))limitations.add('vertical text drawn horizontally');
     characters = textTransform(style, characters);
     const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
     const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
     const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
     // The block around an inline element places its text. With "plaintext" the first letter decides the direction.
-    let block=el, up;
-    while(block&&['inline','contents','ruby'].includes(getComputedStyle(block).display)&&(up=block.parentElement||block.getRootNode?.().host))block=up;
+    let block=holder, up;
+    while(block&&['inline','contents','ruby'].includes(getComputedStyle(block).display)&&(up=block.assignedSlot||block.parentElement||block.getRootNode?.().host))block=up;
     const around=block?getComputedStyle(block):style;
     const rtl=block&&around.unicodeBidi==='plaintext'?/^\P{L}*(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(block.textContent):around.direction==='rtl';
     const text={characters, fontFamily:drawnFamily(style.fontFamily),
@@ -1146,7 +1146,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(!segment)return;
       const value=preserved?segment.characters.replace(/[\r\n]+/g,'').replace(/\u00a0/g,' '):segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
-        const run=typography(style,value,node.parentElement);
+        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement);
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){

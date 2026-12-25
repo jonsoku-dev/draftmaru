@@ -655,13 +655,14 @@ test('text of a right-to-left page keeps its side', async t => {
     <p>start</p><p style="text-align:end">end</p><p style="text-align:left">left</p><p style="text-align:center">center</p><p dir="ltr">ltr</p>
     <p align="left">old left</p><center>old center</center><p><span dir="ltr">inline ltr</span></p><p style="unicode-bidi:plaintext">plaintext</p>
     <div dir="ltr"><p><span dir="rtl">inline rtl</span></p><p><bdi>\u05d8\u05d5\u05d1</bdi></p><p><span dir="rtl" style="display:contents">contents</span></p><p><ruby dir="rtl">ruby</ruby></p>
-    <p><span id="host"></span></p><p style="unicode-bidi:plaintext">1 \u05d8\u05d5\u05d1</p></div><script>host.attachShadow({mode:'open'}).innerHTML='<bdi dir="rtl">shadow</bdi>'</script>`;
+    <p><span id="host"></span></p><p style="unicode-bidi:plaintext">1 \u05d8\u05d5\u05d1</p><x-button><span>slot</span></x-button><x-button>slot words</x-button></div><script>host.attachShadow({mode:'open'}).innerHTML='<bdi dir="rtl">shadow</bdi>';
+    for(const button of document.querySelectorAll('x-button'))button.attachShadow({mode:'open'}).innerHTML='<div style="width:300px;text-align:center"><slot></slot></div>'</script>`;
   const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-sides' });
   if (!observed) return;
   assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.kind === 'text').map(({ text }) => [text.characters, text.textAlignHorizontal])),
     [['hint', 'right'], ['start', 'right'], ['end', 'left'], ['left', 'left'], ['center', 'center'], ['ltr', 'left'],
       ['old left', 'left'], ['old center', 'center'], ['inline ltr', 'right'], ['plaintext', 'left'],
-      ['inline rtl', 'left'], ['\u05d8\u05d5\u05d1', 'left'], ['contents', 'left'], ['ruby', 'left'], ['shadow', 'left'], ['1 \u05d8\u05d5\u05d1', 'right']]);
+      ['inline rtl', 'left'], ['\u05d8\u05d5\u05d1', 'left'], ['contents', 'left'], ['ruby', 'left'], ['shadow', 'left'], ['1 \u05d8\u05d5\u05d1', 'right'], ['slot', 'center'], ['slot words', 'center']]);
 });
 
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
