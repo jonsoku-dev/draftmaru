@@ -208,7 +208,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     catch (_) { return false; }
   }
   function firstTextGradient(value) {
-    const starts=['linear-gradient(','radial-gradient('].map(token=>value.indexOf(token)).filter(index=>index>=0);
+    const starts=['linear-gradient(','radial-gradient(','conic-gradient('].map(token=>value.indexOf(token)).filter(index=>index>=0);
     if(!starts.length)return null;
     const start=Math.min(...starts);let depth=0;
     for(let i=start;i<value.length;i++){
@@ -229,15 +229,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     for(let last;last!==value;){last=value;value=value.replace(/(\([^()]*)\([^()]*\)/g,'$1');}
     return /^(?:[a-z-]+\([^()]*\)|[#\w]+)$/i.test(value);
   }
-  // Without bounds only an angle and percentages are known; side names, corners and pixels need the size of the box.
+  // Without bounds only corners and pixels are unknown; they need the size of the box.
   function linearGradient(value, bounds=null) {
     const list=/^linear-gradient\((.*)\)$/.exec(value);if(!list)return null;
     const parts=splitCssList(list[1]), head=/^(?:(-?[\d.]+)deg|to ((?:left|right|top|bottom)(?: (?:left|right|top|bottom))?))?(?: ?in (?:oklab|lab|srgb|srgb-linear))?$/.exec(parts[0]);
     if(head)parts.shift();
-    if(!bounds&&head?.[1]===undefined)return null;
+    if(!bounds&&head?.[2]?.includes(' '))return null;
     let turn=head?.[1]===undefined?180:Number(head[1]);
     if(head?.[2]){
-      const {width:w,height:h}=bounds, x=/left/.test(head[2])?-1:/right/.test(head[2])?1:0, y=/top/.test(head[2])?1:/bottom/.test(head[2])?-1:0;
+      const {width:w,height:h}=bounds||{width:1,height:1}, x=/left/.test(head[2])?-1:/right/.test(head[2])?1:0, y=/top/.test(head[2])?1:/bottom/.test(head[2])?-1:0;
       // Toward a corner, the middle color runs through the other two corners.
       turn=Math.atan2(x*(y?h:1),y*(x?w:1))*180/Math.PI;
     }
@@ -330,7 +330,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   function typography(style, characters, el, holder=el) {
     if(vertical(style))limitations.add('vertical text drawn horizontally');
     characters = textTransform(style, characters);
-    const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
+    // A solid fill hides the gradient behind the letters.
+    const clipped=(style.backgroundClip==='text'||style.webkitBackgroundClip==='text')&&color(style.webkitTextFillColor||style.color)?.length!==7;
     const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
     const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
     // The block around an inline element places its text. With "plaintext" the first letter decides the direction.
@@ -350,10 +351,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(line)text.textDecoration=line;
     if(gradient)text.linearGradient=gradient;
     else if(clipped){
-      const first=cssGradient;
-      const stop=first&&splitCssList(first.slice(first.indexOf(',')+1,first.length-1))[0];
-      const representative=stop&&color(/^(?:[a-z-]+\([^()]*\)|[#\w]+)/i.exec(stop)?.[0],true)
-        ||color(style.color)||color(style.backgroundColor);
+      // A direction, shape or place can stand before the first color that shows.
+      const stop=cssGradient&&splitCssList(cssGradient.slice(cssGradient.indexOf('(')+1,-1)).map(part=>/^(?:[a-z-]+\([^()]*\)|#\w+)/i.exec(part)?.[0]).map(css=>color(css)).find(Boolean);
+      const representative=stop||color(style.color)||color(style.backgroundColor);
       if(representative){text.color=representative;text.paintApproximation='first-gradient-stop';}
       limitations.add('text gradient approximated as a solid color');
     }

@@ -712,6 +712,19 @@ test('text of a right-to-left page keeps its side', async t => {
       ['inline rtl', 'left'], ['\u05d8\u05d5\u05d1', 'left'], ['contents', 'left'], ['ruby', 'left'], ['shadow', 'left'], ['1 \u05d8\u05d5\u05d1', 'right'], ['slot', 'center'], ['slot words', 'center']]);
 });
 
+test('text with a gradient in any direction keeps its colors', async t => {
+  const stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }], at = angle => ({ angle, stops });
+  const cases = [['linear-gradient(#ff0000,#0000ff)', at(180)], ['linear-gradient(to right,#ff0000,#0000ff)', at(90)], ['linear-gradient(to right in oklab,#ff0000,#0000ff)', at(90)], ['linear-gradient(to top,#ff0000,#0000ff)', at(0)],
+    ['linear-gradient(to left,#ff0000,#0000ff)', at(270)], ['linear-gradient(45deg,#ff0000,#0000ff)', at(45)], ['linear-gradient(to top right,#ff0000,#0000ff)', '#ff0000'], ['linear-gradient(#ff0000 10px,#0000ff)', '#ff0000'],
+    ['radial-gradient(#ff0000 0%,#0000ff 100%)', '#ff0000'], ['radial-gradient(circle at 20% 20%,#ff0000,#0000ff)', '#ff0000'], ['conic-gradient(#ff0000,#0000ff)', '#ff0000'], ['radial-gradient(transparent,#ff0000)', '#ff0000'], ['linear-gradient(#ff0000,#0000ff);color:#111111', ['#111111', null]]];
+  const html = `<!doctype html><title>Gradient text</title><style>p{-webkit-background-clip:text;color:transparent}</style>` + cases.map(([css]) => `<p style="background-image:${css}">Words</p>`).join('');
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-gradient-text' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.text).map(({ text }) => text.linearGradient || [text.color, text.paintApproximation])),
+    cases.map(([, look]) => typeof look === 'string' ? [look, 'first-gradient-stop'] : look));
+  assert.ok(!observed.capture.limitations.includes('unsupported CSS color space'));
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>
