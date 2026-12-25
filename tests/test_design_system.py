@@ -116,6 +116,18 @@ class DesignSystemTests(unittest.TestCase):
         self.assertEqual([line.strip() for line in block.strip().splitlines()],
             ["--palette-paper: #0f172a;", "--tone-card: var(--tone-surface);", "--tone-fixed: var(--palette-ink);", "--tone-surface: var(--palette-paper);"])
 
+    def test_a_font_name_that_is_not_a_css_identifier_is_quoted(self):
+        self.data["token_modes"] = ["light", "other"]
+        font = self.data["tokens"]["font"]["body"]
+        self.data["components"]["button"]["variants"]["primary"]["font-family"] = "font.body"
+        for name, written in (("Source Sans 3", '"Source Sans 3"'), ("Exo 2", '"Exo 2"'), ("Open Sans", "Open Sans"), ("sans-serif", "sans-serif")):
+            with self.subTest(name):
+                font.update({"$value": name, "$valuesByMode": {"other": name}})
+                design = module.compile_design(self.data)
+                self.assertEqual(module.render(design, True)[1].count(f"--font-body: {written};"), 2)
+                svg = ET.fromstring(module.render_svg(design, design["screens"][1], True))
+                self.assertIn(written, {text.attrib["font-family"] for text in svg.findall("{http://www.w3.org/2000/svg}text")})
+
     def test_color_range_unsupported_values_and_collisions(self):
         for value in ({"colorSpace": "srgb", "components": [1.01, 0, 0]},
                       {"colorSpace": "srgb", "components": [0, 0, 0], "alpha": -0.1},

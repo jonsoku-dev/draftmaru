@@ -2,6 +2,7 @@
 import html
 import math
 from pathlib import Path
+import re
 import sys
 import textwrap
 
@@ -183,6 +184,11 @@ def _preview_html(node, root=False):
     return f'<div class="component-property-node {identity}"' + (' data-component-root="true"' if root else '') + f'>{label}{texts}{children}</div>'
 
 
+def css_value(value):
+    """A font name such as Source Sans 3 has a word that is not a CSS identifier, so it needs quotes."""
+    return f'"{value}"' if isinstance(value, str) and re.search(r" (-?\d|-( |$))", value) else str(value)
+
+
 def _changes_in_mode(tokens, path, mode):
     """A browser resolves var() where the property is written, so an alias must be written again in a mode that changes its target."""
     while path:
@@ -194,7 +200,7 @@ def _changes_in_mode(tokens, path, mode):
 
 def render(design, styled):
     esc = html.escape
-    css = [":root {"] + [f"  {v['css_name']}: " + (f"var({design['tokens'][v['alias']]['css_name']})" if v['alias'] else str(v['value'])) + ";" for v in design["tokens"].values()] + ["}"]
+    css = [":root {"] + [f"  {v['css_name']}: " + (f"var({design['tokens'][v['alias']]['css_name']})" if v['alias'] else css_value(v['value'])) + ";" for v in design["tokens"].values()] + ["}"]
     mode_names = list(design.get("token_modes") or [])
     discovered_modes = {
         m
@@ -208,7 +214,7 @@ def render(design, styled):
             if not _changes_in_mode(design["tokens"], path, mode_name):
                 continue
             mval = (v.get("values_by_mode") or {}).get(mode_name, {"alias": v["alias"]})
-            rhs = f"var({design['tokens'][mval['alias']]['css_name']})" if isinstance(mval, dict) and "alias" in mval else str(mval)
+            rhs = f"var({design['tokens'][mval['alias']]['css_name']})" if isinstance(mval, dict) and "alias" in mval else css_value(mval)
             mode_lines.append(f"  {v['css_name']}: {rhs};")
         if mode_lines:
             safe_mode = str(mode_name).replace("\\", "\\\\").replace('"', '\\"')
@@ -298,7 +304,7 @@ def render_svg(design, screen, styled):
             fill, border = get("background", defaults["paper"]), get("border-color", defaults["border"])
             body_parts.append(f'<rect x="24" y="{y:g}" width="312" height="{height:g}" rx="{radius:g}" fill="{esc(str(fill), quote=True)}" stroke="{esc(str(border), quote=True)}"/>')
         for i, line in enumerate(lines):
-            body_parts.append(f'<text x="{24 + padding_x:g}" y="{y + padding_y + size + i * line_height:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(str(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
+            body_parts.append(f'<text x="{24 + padding_x:g}" y="{y + padding_y + size + i * line_height:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(css_value(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
         y += height + 8
     svg_height = max(640, math.ceil(y + 10)) if "componentFamilies" in design else 640
     parts = [
@@ -359,12 +365,12 @@ def _render_component_svg(design, root, y, styled, *, max_svg_bottom=630, explic
         if node["label"] is not None:
             lines = textwrap.wrap(node["label"], width=max(1, int((width - 2 * px) / size)), break_long_words=True) or [""]
             for line in lines:
-                parts.append(f'<text x="{x + px:g}" y="{cursor + size:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(str(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
+                parts.append(f'<text x="{x + px:g}" y="{cursor + size:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(css_value(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
                 cursor += size * 1.5
         for slot_item in node.get("text_slots", []):
             lines = textwrap.wrap(slot_item["text"] or "", width=max(1, int((width - 2 * px) / size)), break_long_words=True) or [""]
             for line in lines:
-                parts.append(f'<text x="{x + px:g}" y="{cursor + size:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(str(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
+                parts.append(f'<text x="{x + px:g}" y="{cursor + size:g}" fill="{esc(str(color), quote=True)}" font-family="{esc(css_value(font), quote=True)}" font-size="{size:g}">{esc(line)}</text>')
                 cursor += size * 1.5
         if node["children"] and has_own_copy:
             cursor += 8

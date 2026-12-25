@@ -16,6 +16,7 @@ import re
 import sys
 
 from design_system import compile_design, components_css, render
+from design_system_render import css_value
 import graph_document
 import local_endpoint
 import private_io
@@ -421,7 +422,7 @@ def build_css_diff_proposals(updates, token_specs=None, code_syntax_map=None):
         web_syntax = syntax_map.get(token_path) or spec.get('codeSyntax') or (spec.get('$extensions') or {}).get('web')
         css_var = css_custom_property_name(token_path, web_syntax)
         # A number token has no unit. A Figma FLOAT does not say its unit, so it is px.
-        css_val = str(value) if spec.get('type') == 'number' else _format_css_token_value(value)
+        css_val = css_value(value) if spec.get('type') in ('number', 'fontFamily') else _format_css_token_value(value)
         proposals.append({
             'token': token_path,
             'css_var': css_var,
