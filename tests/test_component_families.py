@@ -226,6 +226,18 @@ class ComponentFamiliesCompileTests(unittest.TestCase):
         self.assertEqual(len(graph_contract["componentSets"]), 6)
         self.assertEqual(graph_contract["instances"][0]["key"], "littlehands.nf01/instance:login-email-field")
 
+    def test_an_instance_shows_the_text_of_its_element(self):
+        radio = {"id": "session", "kind": "component", "component": "radio", "variant": "selected", "text": "Evening session"}
+        for given, expected in (({}, {"choiceLabel": "Evening session"}), ({"property_values": {"choiceLabel": "Night session"}}, {"choiceLabel": "Night session"})):
+            self.source["screens"][0]["elements"] = [{**radio, **given}]
+            self.assertEqual(compile_graph_component_families(self.source)["instances"][0]["propertyValues"], expected)
+
+        # A graph instance without a text keeps the default label of its family.
+        graph = {"nodes": [], "edges": [], "componentFamilies": self.source["componentFamilies"]}
+        self.assertEqual([row["propertyValues"] for row in compile_graph_component_families(graph)["instances"]], [{}] * 6)
+        graph["family_instances"] = [{"component": "radio", "variant": "selected"}, {"component": "radio", "variant": "selected", "text": "Evening session"}]
+        self.assertEqual([row["propertyValues"] for row in compile_graph_component_families(graph)["instances"]], [{}, {"choiceLabel": "Evening session"}])
+
     def test_the_same_design_always_gives_the_same_contract(self):
         self.source["componentFamilies"].sort(key=lambda family: family["id"] != "field")
         code = "import json, sys; sys.path.insert(0, 'tools'); import design_system; print(json.dumps(design_system.compile_graph_component_families(json.load(sys.stdin))))"

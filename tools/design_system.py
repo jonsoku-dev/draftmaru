@@ -631,6 +631,7 @@ def compile_graph_component_families(
             or any(not isinstance(pos[k], (int, float)) or isinstance(pos[k], bool) or not math.isfinite(pos[k]) for k in ("x", "y"))):
         raise ValueError("position must be finite {x, y}")
 
+    without_text = set()
     if "nodes" in source and "edges" in source and "screens" not in source:
         nested_design = source.get("component_families_design") or source.get("design_system", {}).get("family_design")
         if isinstance(nested_design, dict):
@@ -640,6 +641,9 @@ def compile_graph_component_families(
             if not raw_families:
                 raise ValueError("graph requires componentFamilies declaration")
             design_input = _graph_to_family_design(source, raw_families)
+            declared = source.get("family_instances") or source.get("design_system", {}).get("family_instances") or []
+            elements = design_input["screens"][0]["elements"]
+            without_text = {element["id"] for idx, element in enumerate(elements) if idx >= len(declared) or "text" not in declared[idx]}
     else:
         design_input = source
 
@@ -850,7 +854,9 @@ def compile_graph_component_families(
             cname = element["component"]
             comp_props = components[cname].get("properties", {})
             el_id = element.get("id", f"{screen['id']}-el-{idx}")
-            prop_vals = {}
+            prop_vals = {} if el_id in without_text else {
+                pid: element["text"] for pid, cprop in comp_props.items() if cprop["type"] == "TEXT" and cprop["target"] == "label"
+            }
             for pid, raw_val in (element.get("property_values") or {}).items():
                 cprop = comp_props[pid]
                 if cprop["type"] in ("TEXT", "BOOLEAN"):
