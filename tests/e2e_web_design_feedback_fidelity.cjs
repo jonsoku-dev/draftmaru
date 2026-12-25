@@ -604,6 +604,22 @@ test('values that Figma cannot hold change one layer and never stop the import o
   }
 });
 
+test('width limits in percent, limits that cross and a very fine grid do not stop the import', async t => {
+  const columns = count => `background:#eeeeee;display:grid;grid-template-columns:repeat(${count},1fr)`;
+  const html = `<!doctype html><title>Limits</title><style>body{margin:0}</style><nav aria-label="percent" style="display:flex;min-width:10rem;max-width:90%">a</nav>
+    <nav aria-label="crossed" style="display:flex;min-width:320px;max-width:300px">a</nav><nav aria-label="pixels" style="display:flex;min-width:100px;max-width:400px">a</nav>
+    <nav aria-label="fine" style="${columns(96)}">a</nav><nav aria-label="coarse" style="${columns(64)}">a</nav>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-limits' });
+  if (!observed) return;
+  const hints = name => observed.capture.screen.elements.find(element => element.name === name).layoutHints;
+  assert.deepEqual(['percent', 'crossed', 'pixels'].map(name => [hints(name).minWidth, hints(name).maxWidth]), [[160, undefined], [320, 320], [100, 400]]);
+  assert.deepEqual([hints('fine'), hints('coarse').gridColumns], [undefined, 64]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-limits-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { result } = await applyPlan(preparePlan(dir, observed.capture));
+  assert.equal(result.receipt.screens.length, 1);
+});
+
 test('variables count in every kind of rule, and a shadow is no color', async t => {
   const html = `<!doctype html><title>Variables</title><style>@layer base,theme;@layer theme{:root,:host{--red:#ff0000;--gap:4px;@media (min-width:1px){--nested:#0000ff}}}
     @media (min-width:100px){@supports (color:red){:root{--wide:#00ff00}}} @media (max-width:1px){:root{--narrow:#111111;--gap:2px}}

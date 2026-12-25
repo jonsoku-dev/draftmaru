@@ -1550,7 +1550,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         }else if(['grid','inline-grid'].includes(s.display)){
           const tpl = String(s.gridTemplateColumns||'').trim();
           const cols = tpl && tpl!=='none' ? tpl.split(/\s+(?![^()]*\))/).length : 1;
-          layoutHints = {
+          // With more columns than a graph may name, the children keep their measured places.
+          if(cols<=64)layoutHints = {
             mode:'GRID',
             direction:'GRID',
             gridColumns: Math.max(1, cols),
@@ -1565,9 +1566,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
           };
         }
         if(layoutHints){
-          const minW = numeric(s.minWidth, -1), maxW = numeric(s.maxWidth, -1);
-          if(Number.isFinite(minW) && minW>0 && minW<MAX_FRAME) layoutHints.minWidth = round(minW);
-          if(Number.isFinite(maxW) && maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = round(maxW);
+          // A percentage follows the parent and has no size of its own. The measured width lies between both limits, also where CSS lets min-width win.
+          const [minW,maxW] = [s.minWidth,s.maxWidth].map(value => /px$/.test(value) ? numeric(value) : 0);
+          if(minW>0 && minW<MAX_FRAME) layoutHints.minWidth = Math.min(round(minW), b.width);
+          if(maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = Math.max(round(maxW), b.width);
         }
         push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
         // The color of the body belongs to the page, so nothing goes behind it.
