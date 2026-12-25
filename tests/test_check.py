@@ -156,12 +156,24 @@ class StopTest(unittest.TestCase):
         def interrupted(process, timeout=None):
             if timeout:
                 raise subprocess.TimeoutExpired('step', timeout)
-            process.stdout.readline()  # It ignores the signal from here on.
+            while not ready.is_file():  # It ignores the signal from here on.
+                time.sleep(0.05)
             raise KeyboardInterrupt
-        step = 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print("ready", flush=True); time.sleep(60)'
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ready = Path(folder.name) / 'ready'
+        step = f'import pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); pathlib.Path({str(ready)!r}).touch(); time.sleep(60)'
         with mock.patch.object(subprocess.Popen, 'communicate', autospec=True, side_effect=interrupted) as communicate, self.assertRaises(KeyboardInterrupt):
             check.run('stubborn', (sys.executable, '-c', step), ROOT)
         self.assertEqual(communicate.call_args.args[0].wait(10), -signal.SIGKILL)
+
+    def test_a_helper_that_a_step_leaves_running_does_not_hold_up_the_check(self):
+        step = 'import subprocess, sys; print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]).pid)'
+        output, start = io.StringIO(), time.monotonic()
+        with contextlib.redirect_stdout(output):
+            self.assertTrue(check.run('step', (sys.executable, '-c', step), ROOT, show=True))
+        os.kill(int(output.getvalue().split()[-1]), signal.SIGKILL)
+        self.assertLess(time.monotonic() - start, 20)
 
     @unittest.skipUnless(importlib.util.find_spec('coverage'), 'requirements-coverage.txt is not installed')
     def test_a_check_that_is_stopped_ends_its_tests_and_removes_its_folders(self):

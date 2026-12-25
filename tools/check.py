@@ -47,12 +47,16 @@ def git(*args, check=True):
 def run(name, command, cwd, env=None, show=False):
     """Run one step. Its output is printed when it fails, or when SHOW asks for it."""
     start = time.monotonic()
-    done = test_env.run([str(part) for part in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    # Not a pipe: a helper that the command leaves running, such as docker-credential-desktop with a locked keychain, would keep it open.
+    with tempfile.TemporaryFile() as log:
+        done = test_env.run([str(part) for part in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=subprocess.STDOUT)
+        log.seek(0)
+        output = log.read().decode(errors='replace').strip()
     if done.returncode:
-        print(f'\n===== FAILED {name}\n{done.stdout.rstrip()}', flush=True)
+        print(f'\n===== FAILED {name}\n{output}', flush=True)
     else:
-        print(f'passed {name} ({time.monotonic() - start:.0f}s)' + (f'\n{done.stdout.strip()}' if show else ''), flush=True)
+        print(f'passed {name} ({time.monotonic() - start:.0f}s)' + (f'\n{output}' if show else ''), flush=True)
     return done.returncode == 0
 
 
