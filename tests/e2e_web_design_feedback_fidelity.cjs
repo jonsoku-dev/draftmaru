@@ -638,7 +638,7 @@ test('each effect that the import drops is named', async t => {
     const observed = await capturePage(t, `http://127.0.0.1:${server.address().port}/effects.html`, { screenId: 'WEB-effects' });
     if (!observed) return;
     assert.deepEqual(plain(observed.capture.limitations), ['CSS backdrop filter', 'CSS blend mode', 'CSS border image', 'CSS clip-path', 'CSS column rule', 'CSS first letter or line style',
-      'CSS outline', 'CSS text shadow', 'CSS text stroke', 'background image or unsupported gradient', 'image position other than the center', 'turned box drawn upright']);
+      'CSS outline', 'CSS text shadow', 'CSS text stroke', 'background image or unsupported gradient', 'elliptical corner drawn round', 'image position other than the center', 'turned box drawn upright']);
   } finally {
     server.close();
   }

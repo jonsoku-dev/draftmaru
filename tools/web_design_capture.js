@@ -462,6 +462,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const first=size('TopLeft')||0, sizes=[first,...['TopRight','BottomRight','BottomLeft'].map(corner=>size(corner)??first)], [a,b,c,d]=sizes;
     const fit=bounds?Math.min(1,...[[a+b,bounds.width],[b+c,bounds.height],[c+d,bounds.width],[d+a,bounds.height]].filter(([sum])=>sum>0).map(([sum,room])=>room/sum)):1;
     const radii=sizes.map(value=>round(value*fit));
+    // The browser measures a second value, and a percentage, along the height too. Figma has one radius for each corner.
+    if(bounds&&['TopLeft','TopRight','BottomRight','BottomLeft'].some(corner=>{
+      const [across,down=across]=String(style['border'+corner+'Radius']||'0').split(' '), along=(css,room)=>numeric(css)*(css.endsWith('%')?room/100:1);
+      return Math.abs(along(across,bounds.width)-along(down,bounds.height))>1;
+    }))limitations.add('elliptical corner drawn round');
     if(!radii.some(value=>value>0))return {};
     return radii.every(value=>value===radii[0])?{borderRadius:radii[0]}:{cornerRadii:radii};
   }
