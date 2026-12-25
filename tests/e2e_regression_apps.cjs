@@ -93,6 +93,13 @@ visit('A virtual publish says that nothing became public', '/paper/studio/review
   assert.match((await text('#notice')) ?? '', /가상 발행했습니다/);
 });
 
+visit('The main button of an article saves it and opens the saved list', '/paper/articles/desk-lamp', async ({wait, click, text}) => {
+  await click('#primary-action');
+  await wait("location.pathname === '/paper/saved'");
+  assert.match(await text('#data-table'), /책상 위의 램프/);
+  assert.match((await text('#notice')) ?? '', /보관한 글에 넣었습니다/);
+});
+
 visit('A stopped mock server is reported and the typed text stays', '/paper/studio/articles/draft-1/edit?role=author', async ({server, wait, click, type, text, value}) => {
   await type('#article-body', '저장하지 않은 본문');
   server.kill();

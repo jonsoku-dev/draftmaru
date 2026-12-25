@@ -236,6 +236,10 @@
     }
     if (!route || route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
     const target = route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, state.app.samples); }).find(Boolean);
+    if (action === 'ACT-PAPER-03') {
+      const saved = dispatch(state, 'save-article');
+      return remember(saved, target, { notice: saved.notice });
+    }
     return target ? remember(state, target) : state;
   }
 
