@@ -538,6 +538,22 @@ class Backdrops(unittest.TestCase):
 
 
 class Interface(unittest.TestCase):
+    def test_a_small_part_of_a_line_is_no_paragraph(self):
+        def judged(value, cut, h, small=12, auto=False):
+            node = text(value, 40, line=48, h=h, w=260, x=40, y=40)
+            seg = node['text']['segments'][0]
+            line = {'unit': 'AUTO'} if auto else {'unit': 'PIXELS', 'value': 16}
+            node['text']['segments'] = [{**seg, 'end': cut}, {**seg, 'start': cut, 'fontSize': small, 'lineHeight': line}]
+            return found(page(node)) & {'text-min-size', 'line-height-auto', 'measure'}
+        self.assertEqual(judged('$49 per month', 3, 48), set())
+        self.assertEqual(judged('$49 per month', 3, 48, auto=True), set())
+        self.assertEqual(judged('$49 per month, billed once a year', 3, 64), {'text-min-size'}, 'the small part goes on below the price')
+        self.assertEqual(judged('$49 per month, billed once a year', 3, 65, auto=True), {'text-min-size', 'line-height-auto'})
+        line = text('* ' + PARAGRAPH, 16, line=48, w=900, h=48, x=40, y=40)
+        seg = line['text']['segments'][0]
+        line['text']['segments'] = [{**seg, 'end': 1, 'lineHeight': {'unit': 'PIXELS', 'value': 16}}, {**seg, 'start': 1}]
+        self.assertNotIn('measure', found(page(line, w=1200)), 'one line, whatever the height of its first sign')
+
     def test_offsets_count_utf16_units(self):
         node = text('🎉🎉 Total 42', 14, '#111111', x=40, y=40)
         seg = node['text']['segments'][0]

@@ -272,11 +272,11 @@ class Lint:
             return {'op': 'set', 'target': node['id'], 'props': props}
         return {'op': 'text-range', 'target': node['id'], 'ranges': [{'start': seg['start'], 'end': seg['end'], 'props': props}]}
 
-    def lines(self, node, size, line):
-        """Rendered line count: exact from an auto-height box, estimated for a fixed one."""
+    def lines(self, node, size, line, taller=0):
+        """Rendered line count: exact from an auto-height box, estimated for a fixed one. ``taller``: what the highest part of the text adds to a line of this height."""
         text, h = node['text'], node.get('h', 0)
         if text.get('autoResize') in ('WIDTH_AND_HEIGHT', 'HEIGHT'):
-            return max(1, round(h / line))
+            return max(1, round((h - taller) / line))
         w = max(1, node.get('w', 1))
         return sum(max(1, math.ceil(text_em(p) * size / w)) for p in text['characters'].split('\n'))
 
@@ -353,14 +353,14 @@ class Lint:
                 continue
             segs = list(segments(node))
             script = script_of(node['text']['characters'])
-            chars = len(node['text']['characters'])
+            chars, tall = len(node['text']['characters']), max(map(line_px, segs))
             for seg in segs:
                 if not seg['chars'].strip():
                     continue
                 size, line = seg['fontSize'], line_px(seg)
                 family = (seg.get('fontName') or {}).get('family', '')
                 styled = bool(seg.get('textStyleId') or set(seg.get('boundVariables') or ()) & {'fontSize', 'lineHeight', 'letterSpacing'} or (node.get('styles') or {}).get('text'))
-                count = self.lines(node, size, line)
+                count = self.lines(node, size, line, tall - line)
                 paragraph = count >= 2 or chars > min_rule['paragraphChars']
                 floor = self.limits['bodyMin'] if paragraph else self.limits['captionMin']
                 goal = size
@@ -386,7 +386,7 @@ class Lint:
                 self.check_tracking(node, seg, script, family, track, fix, goal)
             em = text_em(node['text']['characters']) / max(1, chars)
             size, width = main_size(node), node.get('w', 0)
-            count = self.lines(node, size, line_px(segs[0]))
+            count = self.lines(node, size, tall)
             longest = max(map(len, node['text']['characters'].splitlines()))
             per_line = min(longest, width / (size * em)) if em else 0
             limit = wide['latin'] if script == 'latin' else wide['cjk']
