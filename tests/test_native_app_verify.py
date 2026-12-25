@@ -10,16 +10,19 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.insert(0, str(ROOT / 'tests'))
 
 import figma_feature
 import native_app_tree
 import native_app_verify
+import platform_fakes as fakes
 import platform_setup
 
 
@@ -881,6 +884,56 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
             }}}
             with self.assertRaisesRegex(ValueError, 'Symlink'):
                 native_app_verify.validate_spec(bad_sym, root)
+
+
+class LargeTextTests(fakes.Target):
+    """The device has its own text size again after every end of a run with large text."""
+
+    def test_a_stopped_run(self):
+        self.prepare('ios')
+        size, launched = self.home / 'size', self.home / 'launched'
+        size.write_text('medium')
+        xcrun = self.bin / 'xcrun'
+        fakes.executable(xcrun, xcrun.read_text().replace('case "$*" in\n', f"""case "$*" in
+  "simctl ui {fakes.UDID} content_size") cat "{size}"; exit;;
+  "simctl ui {fakes.UDID} content_size "*) printf "$5" > "{size}"; exit;;
+  "simctl launch "*) touch "{launched}"; exec sleep 60;;
+  "simctl terminate "*) exit;;
+""", 1))
+        app = Path('Demo.app')
+        app.mkdir()
+        (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.example.demo', 'CFBundleExecutable': 'Demo'}))
+        (app / 'Demo').write_bytes(b'binary')
+        native_app_verify.init_spec('ios', Path('spec.json'), bundle_id='com.example.demo', app_path='Demo.app')
+        Path('spec.json').write_text(Path('spec.json').read_text().replace('"install": true', '"install": false'))
+        command = [sys.executable, '-B', str(ROOT / 'tools/native_app_verify.py'), 'run', '--spec', 'spec.json', '--large']
+        approval = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)['approve']
+        run = subprocess.Popen([*command, '--approve', approval, '--out', 'out'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        limit = time.monotonic() + 30
+        while not launched.exists() and run.poll() is None and time.monotonic() < limit:
+            time.sleep(.02)
+        self.assertEqual(size.read_text(), 'accessibility-extra-large')
+        run.terminate()
+        self.assertNotEqual(run.wait(30), 0)
+        self.assertEqual(size.read_text(), 'medium')
+
+    def test_a_change_that_works_but_answers_too_late(self):
+        sizes = {'ios': 'medium', 'android': '1.15'}
+
+        def device(platform, *argv, **_):
+            if argv[-1] in ('content_size', 'font_scale'):
+                return reply(sizes[platform]) if platform == 'ios' else sizes[platform].encode()
+            sizes[platform] = argv[-1]
+            if argv[-1] in ('accessibility-extra-large', '1.3'):
+                raise subprocess.TimeoutExpired(argv, 20)
+        with patch.object(platform_setup, 'command', side_effect=lambda *argv, **options: device('ios', *argv, **options)), \
+                patch.object(native_app_verify, '_adb', side_effect=lambda *argv, **options: device('android', *argv, **options)):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                native_app_verify._run_ios({'app': {'bundle_id': 'com.example.demo', 'install': False}}, {'device': 'SIM-1'}, True, None)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                native_app_verify._run_android({'app': {'package': 'com.example.demo', 'activity': '.Main', 'install': False}}, {}, True, '', None)
+        self.assertEqual(sizes, {'ios': 'medium', 'android': '1.15'})
+
 
 if __name__ == '__main__':
     unittest.main()

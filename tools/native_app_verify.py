@@ -19,6 +19,7 @@ from pathlib import Path
 import plistlib
 import re
 import shlex
+import signal
 import subprocess
 import tempfile
 import time
@@ -498,12 +499,13 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
     if large:
         raw_scale = _adb('shell', 'settings', 'get', 'system', 'font_scale', readiness=readiness).decode().strip()
         prev_font_scale = raw_scale if re.fullmatch(r'\d+(?:\.\d+)?', raw_scale) else '1.0'
-        _adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3', readiness=readiness)
 
     from concurrent.futures import ThreadPoolExecutor
 
     current_nodes: list[dict] = []
     try:
+        if large:
+            _adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3', readiness=readiness)
         with ThreadPoolExecutor(max_workers=ANDROID_CAPTURE_WORKERS) as pool:
             for index, step in enumerate(spec['steps']):
                 action = step['action']
@@ -568,11 +570,12 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
     previous_size = None
     if large:
         previous_size = platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size').stdout.strip()
-        res = platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', 'accessibility-extra-large')
-        if res.returncode:
-            raise ValueError('Failed to set iOS Dynamic Type size')
 
     try:
+        if large:
+            res = platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', 'accessibility-extra-large')
+            if res.returncode:
+                raise ValueError('Failed to set iOS Dynamic Type size')
         if app['xctest']:
             xc = app['xctest']
             action_arg = 'test-without-building' if xc.get('test_without_building') else 'test'
@@ -1021,6 +1024,11 @@ def init_spec(
     return target
 
 
+def stop(signum, _frame):
+    signal.signal(signum, signal.SIG_IGN)  # The run now gives the device its own text size back.
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest='command', required=True)
@@ -1093,4 +1101,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop)
     sys.exit(main())
