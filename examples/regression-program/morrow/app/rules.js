@@ -33,8 +33,6 @@
       checkout: { contact: '', delivery: '', priceSeen: false },
       list: { page: 1, sort: 'name', filter: '', pageSize: 20 },
       form: { reason: '', note: '' },
-      history: [],
-      future: [],
       notice: null,
       focus: null,
       longText: !!options.longText,
@@ -96,8 +94,6 @@
 
   function remember(state, path, extra) {
     return router.patch(state, Object.assign({
-      history: state.history.concat([{ path: state.path, list: router.copy(state.list), form: router.copy(state.form), checkout: router.copy(state.checkout) }]),
-      future: [],
       path: path,
       notice: null,
       focus: null,
@@ -180,11 +176,7 @@
   function dispatch(state, action, payload) {
     payload = payload || {};
     if (action === 'navigate') return remember(state, payload.path || state.path);
-    if (action === 'back') {
-      if (!state.history.length) return state;
-      const previous = state.history[state.history.length - 1];
-      return router.patch(state, { history: state.history.slice(0, -1), future: state.future.concat([{ path: state.path, list: state.list, form: state.form, checkout: state.checkout }]), path: previous.path, list: previous.list, form: previous.form, checkout: previous.checkout, notice: null });
-    }
+    if (action === 'back') return remember(state, '/checkout/contact');
     if (action === 'set-filter') return router.patch(state, { list: Object.assign({}, state.list, { filter: payload.filter || '', page: 1 }) });
     if (action === 'set-page') return router.patch(state, { list: Object.assign({}, state.list, { page: Number(payload.page) || 1 }) });
     if (action === 'retry') {

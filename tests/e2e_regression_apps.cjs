@@ -45,6 +45,25 @@ visit('Back keeps a saved product', '/morrow/products/linen', async ({evaluate, 
   assert.match(await text('main'), /리넨 냅킨/);
 });
 
+for (const reload of [true, false]) {
+  visit(`The previous step of the delivery page is the contact page after ${reload ? 'a reload' : "the browser's Back"}`, '/morrow/checkout/contact', async ({evaluate, wait, click, type, value}) => {
+    await type('#contact-name', '김하나');
+    await click('#primary-action');
+    await wait("location.pathname === '/morrow/checkout/delivery'");
+    if (reload) {
+      await evaluate('window.old = true; setTimeout(() => location.reload())');
+      await wait('!window.old');
+    } else {
+      await click('#primary-action');
+      await wait("location.pathname === '/morrow/checkout/review'");
+      await evaluate('history.back()');
+    }
+    await click('#back');
+    await wait("location.pathname === '/morrow/checkout/contact'");
+    assert.equal(await value('#contact-name'), '김하나');
+  });
+}
+
 for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '할 일 1'], ['/morrow/search', '리넨 냅킨'], ['/paper/search', '책상 위의 램프']]) {
   visit(`A filter without a match can be changed on ${path}`, path, async ({wait, type}) => {
     const shown = `document.querySelector('main').textContent.includes(${JSON.stringify(match)})`;
