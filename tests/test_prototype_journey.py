@@ -258,6 +258,26 @@ class PrototypeShapes(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 prototype_journey.compile_journey(document, **options)
 
+    def test_frames_in_a_section_stay_separate_screens(self):
+        start = [{'nodeId': 'a', 'name': 'Checkout'}]
+        frames = [_screen('a', _link('b')), _screen('b', _link('c')), _screen('c')]
+        section = {'id': 's', 'type': 'SECTION', 'name': 'Shop', 'children': [{'id': 'inner', 'type': 'SECTION', 'children': frames}]}
+        plain = prototype_journey.compile_journey({'flowStartingPoints': start, 'roots': frames})
+        self.assertEqual([step['target_screen_id'] for step in plain['steps']], ['a', 'b', 'c'])
+        flat = [{'id': 'p', 'type': 'PAGE', 'flowStartingPoints': start}]
+
+        def flatten(node, parent):
+            flat.append({**{key: value for key, value in node.items() if key != 'children'}, 'parentId': parent})
+            for child in node.get('children', ()):
+                flatten(child, node['id'])
+
+        flatten(section, 'p')
+        for document in ({'page': {'flowStartingPoints': start, 'children': [section]}}, {'nodes': flat},
+                         {'flowStartingPoints': start, 'roots': [section]}, {'flowStartingPoints': start, 'nodes': {'s': section}}):
+            with self.subTest(document=list(document)):
+                self.assertEqual(prototype_journey.compile_journey(document), plain)
+        self.assertEqual(prototype_journey.compile_journey({'roots': [section]})['flow_id'], 'a')
+
     def test_export_refuses_what_it_cannot_run(self):
         journey = prototype_journey.compile_journey({'roots': [_screen('a')]})
         for value, platform, message in (({}, 'ios', 'Invalid prototype journey schema'), (journey, 'tv', 'Unsupported journey target platform: tv')):

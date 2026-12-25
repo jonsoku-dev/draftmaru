@@ -45,7 +45,9 @@ def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list
             return
         nid = str(node.get('id') or '')
         ntype = str(node.get('type') or '')
-        next_frame = nid if (current_frame_id is None and ntype in ('FRAME', 'COMPONENT', 'INSTANCE', 'SECTION')) else current_frame_id
+        if ntype == 'SECTION':  # A section only holds screens; it is not one.
+            current_frame_id = None
+        next_frame = nid if (current_frame_id is None and ntype in ('FRAME', 'COMPONENT', 'INSTANCE')) else current_frame_id
         if nid:
             nodes_by_id[nid] = node
             if next_frame:
