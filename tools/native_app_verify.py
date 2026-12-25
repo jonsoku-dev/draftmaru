@@ -469,13 +469,16 @@ def inspect_app_identity(spec: dict, readiness: dict) -> dict:
         xcode = xcode_res.stdout.strip()
     mode = 'xctest' if app['xctest'] else 'direct'
     parts: list[str] = []
-    if app['app_path']:
-        parts.append(_hash_ios_bundle(Path(app['app_path']), app['bundle_id']))
-    elif mode == 'direct':
+    if mode == 'direct' and not app['install']:
         container = platform_setup.command('xcrun', 'simctl', 'get_app_container', udid, app['bundle_id'], 'app')
         if container.returncode or not container.stdout.strip():
             raise ValueError('App not installed in iOS Simulator: ' + app['bundle_id'])
         parts.append(_hash_ios_bundle(Path(container.stdout.strip()), app['bundle_id']))
+    if app['app_path']:
+        local = _hash_ios_bundle(Path(app['app_path']), app['bundle_id'])
+        if parts and parts != [local]:
+            raise ValueError('Installed app does not match local spec app_path')
+        parts = [local]
     if app['xctest']:
         pbx = Path(app['xctest']['project']) / 'project.pbxproj'
         parts.append(sha(pbx.read_bytes()))

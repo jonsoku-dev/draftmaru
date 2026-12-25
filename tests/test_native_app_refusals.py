@@ -233,6 +233,16 @@ class IosRuns(NativeTarget):
         self.assertEqual(code, 0)
         self.assertEqual([call.rsplit(' ', 1)[1] for call in self.calls('content_size ')], ['accessibility-extra-large', 'small'])
 
+    def test_app_in_the_simulator_must_be_the_approved_one(self):
+        spec = self.spec(app={'app_path': 'Shop.app'})
+        self.assertEqual(self.run_spec(spec)[0], 0)
+        old = self.home / 'old'
+        old.mkdir()
+        self.put(container=str(self.app('old/Shop.app')))
+        (old / 'Shop.app/Shop').write_bytes(b'old binary')
+        self.refuses('Installed app does not match local spec app_path', self.run_spec, spec)
+        self.assertEqual(self.run_spec(self.spec(app={'app_path': 'Shop.app', 'install': True}))[0], 0)
+
     def test_unknown_text_size_returns_to_the_default(self):
         self.put(size='unknown\n')
         self.run_spec(self.spec(), large_override=True)

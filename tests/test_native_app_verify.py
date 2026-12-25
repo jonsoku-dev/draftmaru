@@ -767,6 +767,8 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
                 cmds.append(argv)
                 if argv[:2] == ('xcodebuild', '-version'):
                     raise AssertionError('xcodebuild -version should not rerun when readiness includes xcode')
+                if argv[2] == 'get_app_container':
+                    return reply(str(app_dir))
                 if argv[:4] == ('xcrun', 'simctl', 'io', 'SIM-UDID-9') and 'screenshot' in argv:
                     return reply(png)
                 return reply('')
@@ -912,6 +914,7 @@ class LargeTextTests(fakes.Target):
   "simctl ui {fakes.UDID} content_size "*) printf "$5" > "{size}"; exit;;
   "simctl launch "*) touch "{launched}"; exec sleep 60;;
   "simctl terminate "*) exit;;
+  "simctl get_app_container "*) echo "$PWD/Demo.app"; exit;;
 """, 1))
         app = Path('Demo.app')
         app.mkdir()
