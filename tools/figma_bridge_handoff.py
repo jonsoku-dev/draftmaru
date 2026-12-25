@@ -100,6 +100,12 @@ def expected_handoff(data):
             'screens': screens}
 
 
+def first_mode_values(data):
+    """Native token values of the first mode, which every new layer shows. Empty with less than two modes."""
+    modes = data.get('token_modes') or []
+    return {path: _facade()._expected_mode_contract(path, modes[0], data['tokens'])[1] for path in data['tokens']} if len(modes) > 1 else {}
+
+
 def production_contract(data, graph, *, readable=False, source_graph_sha256=None):
     """Project selected graph meaning onto actual compiler-supported semantic targets."""
     from annotation_contract import derive_notes
@@ -140,6 +146,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
                 raise ValueError('Resolved functional states differ from selected canonical graph: ' + identity)
             element['states'] = note['functional_states']
     token_paths = {path.replace('.', '/'): path for path in data['tokens']}
+    shown = first_mode_values(data)
     for role in plan['roles']:
         token = role['token'].replace('.', '/')
         if token not in token_paths:
@@ -160,7 +167,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
         alias = data['tokens'][token_paths[token]].get('alias')
         if role.get('alias') and role['alias'].replace('.', '/') != (alias or '').replace('.', '/'):
             raise ValueError('Selected semantic alias differs from resolved design: ' + token)
-        role.update(token=token, native_value=value, native_type=kind)
+        role.update(token=token, native_value=shown.get(token_paths[token], value), native_type=kind)
         if role.get('alias'):
             role['alias'] = role['alias'].replace('.', '/')
         if role['kind'] == 'typography' and kind == 'FLOAT':
@@ -174,6 +181,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
             for prop, path in props.items():
                 if prop in properties:
                     scalar_type, scalar = _facade().variable_value(data['tokens'][path])
+                    scalar = shown.get(path, scalar)
                     if scalar_type == 'FLOAT' and scalar > 0:
                         return {'token': path.replace('.', '/'), 'native_value': scalar}
         raise ValueError('Actual used positive numeric source ' + purpose + ' token required for native documentation')
@@ -344,7 +352,7 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
                 converted_vbm[mode_name] = native_val
             tok['values_by_mode'] = converted_vbm
     payload_source = dict(data, tokens=payload_tokens)
-    payload = dict(payload_source, source_sha256=digest, variable_values=values, native_handoff=native,
+    payload = dict(payload_source, source_sha256=digest, variable_values=values, first_mode_values=first_mode_values(data), native_handoff=native,
                    expected_native_handoff=expected, foundations=foundation,
                    technical_existing_only=technical_existing, selected_direction=selected, native_admission=admission)
     if specifications is not None:

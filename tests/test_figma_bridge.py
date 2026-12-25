@@ -205,7 +205,7 @@ const figma = { root, fileKey:'fixturefile', get currentPage() { return current;
   async loadFontAsync(name) { assert.ok(name.family && name.style); }, viewport:{ scrollAndZoomIntoView(){} },
   showUI(){}, ui:{postMessage(message){ messages.push(message); }},
   variables:{
-    createVariableCollection(name) { const collection = new Node('COLLECTION', name); collection.defaultModeId = 'default'; collection.modes = [{modeId:'default',name:'Mode 1'}]; Object.defineProperty(collection,'variableIds',{get(){return variables.filter(v=>v.variableCollectionId===collection.id&&!v.removed).map(v=>v.id);}});collections.push(collection); return collection; },
+    createVariableCollection(name) { const collection = new Node('COLLECTION', name); collection.defaultModeId = 'default'; collection.modes = [{modeId:'default',name:'Mode 1'}]; collection.renameMode=(id,name)=>{collection.modes.find(mode=>mode.modeId===id).name=name;}; collection.addMode=name=>{const modeId='mode-'+collection.modes.length;collection.modes.push({modeId,name});return modeId;}; Object.defineProperty(collection,'variableIds',{get(){return variables.filter(v=>v.variableCollectionId===collection.id&&!v.removed).map(v=>v.id);}});collections.push(collection); return collection; },
     createVariable(name, collection, type) { assert.equal(collection.type, 'COLLECTION'); assert.ok(['COLOR','STRING','FLOAT','BOOLEAN'].includes(type)); const variable = new Node('VARIABLE', name); variable.resolvedType = type; variable.variableCollectionId = collection.id; variable.valuesByMode = {}; variable.setValueForMode = (mode, value) => {variable.valuesByMode[mode] = value;}; variable.resolveForConsumer=()=>{let value=variable.valuesByMode.default;const seen=new Set();while(value?.type==='VARIABLE_ALIAS'){assert(!seen.has(value.id));seen.add(value.id);value=variables.find(v=>v.id===value.id).valuesByMode.default;}return {resolvedType:type,value};};variables.push(variable); return variable; },
     createVariableAlias(variable) { assert.ok(variable.id); return {type:'VARIABLE_ALIAS', id:variable.id}; },
     setBoundVariableForPaint(paint, field, variable) { assert.equal(field, 'color'); return {...paint,opacity:1,boundVariables:{color:{type:'VARIABLE_ALIAS',id:variable.id}}}; },
@@ -812,6 +812,23 @@ await send({{type:'export'}});fs.writeFileSync({json.dumps(str(exported))},JSON.
         self.assertTrue(report['ok'], report)
         next(node for node in native['nodes'] if node.get('semanticKey') == 'component:button/sm_neutral')['variantProperties']['tone'] = 'brand'
         self.assertFalse(validate_foundations(native, contract)['ok'])
+
+    def test_an_import_shows_the_values_of_the_first_token_mode(self):
+        source = design()
+        source['tokens']['palette.blue']['values_by_mode'] = {'Dark': '#ffffff'}
+        source['tokens']['space.card']['values_by_mode'] = {'Dark': '20px'}
+        source['tokens']['font.body']['values_by_mode'] = {'Dark': 'Menlo'}
+        for modes, size, family, ink in ((['Light', 'Dark'], 16, 'Arial', 0x12 / 255), (['Dark', 'Light'], 20, 'Menlo', 1)):
+            with self.subTest(modes=modes):
+                self.run_import({**source, 'token_modes': modes}, f"""
+await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'imported',JSON.stringify(messages.at(-2)));
+const spacing=variables.find(item=>item.name==='space/card'),modes=collections[0].modes;
+assert.deepEqual(modes.map(mode=>[mode.name,spacing.valuesByMode[mode.modeId]]),{json.dumps([[mode, 20 if mode == 'Dark' else 16] for mode in modes])});
+const label=imported()[0].findOne(node=>meta(node).semantic_id==='go/label');
+assert.deepEqual([label.fontSize,label.fontName.family,label.fills[0].color.r],[{size},{json.dumps(family)},{ink}]);
+assert.equal(label.parent.paddingTop,{size});
+await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'reused');
+""")
 
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()

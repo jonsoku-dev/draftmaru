@@ -218,7 +218,7 @@ function applyProps(node, label, props, variables, fonts) {
     "min-width": ["minWidth"], "max-width": ["maxWidth"], "min-height": ["minHeight"], "max-height": ["maxHeight"] };
   for (const [prop, path] of Object.entries(props)) {
     const variable = variables.get(path);
-    const [kind, value] = PAYLOAD.variable_values[path];
+    const [kind, base] = PAYLOAD.variable_values[path], value = PAYLOAD.first_mode_values?.[path] ?? base;
     if (["background", "color", "borderColor", "border-color"].includes(prop) && kind === "COLOR") {
       /** @type {SolidPaint} */
       let paint = { type: "SOLID", color: { r: value.r, g: value.g, b: value.b }, opacity: 1 };
@@ -304,7 +304,7 @@ function validateProductionColors(payload) {
   for (const role of planned) {
     if (typeof role.token !== "string") fail("missing planned token name");
     const path = role.token.replace(/\//g, "."), value = colors.get(path);
-    if (!value || role.native_type !== "COLOR" || !valid(role.native_value) || !equal(value, role.native_value)) fail(`planned value differs from source ${role.token}`);
+    if (!value || role.native_type !== "COLOR" || !valid(role.native_value) || !equal(payload.first_mode_values?.[path] ?? value, role.native_value)) fail(`planned value differs from source ${role.token}`);
     const source = payload.tokens[path];
     if (role.alias && role.alias.replace(/\//g, ".") !== source.alias) fail(`planned alias differs from source ${role.token}`);
     if (!Array.isArray(role.bindings) || !role.bindings.length || role.bindings.some(binding => !["fills", "strokes"].includes(binding.field) || slots.get(binding.key + "\0" + binding.field) !== path)) fail(`no actual authored screen consumer ${role.token}`);
@@ -945,9 +945,9 @@ async function importDesign(fresh) {
   const fonts = new Map();
   for (const [path, token] of Object.entries(PAYLOAD.tokens)) {
     if (token.type !== "fontFamily") continue;
-    const candidate = { family: token.value, style: "Regular" };
+    const candidate = { family: PAYLOAD.first_mode_values?.[path] ?? token.value, style: "Regular" };
     try { await figma.loadFontAsync(candidate); fonts.set(path, candidate); }
-    catch (_) { throw new Error(`Declared native font unavailable: ${token.value}`); }
+    catch (_) { throw new Error(`Declared native font unavailable: ${candidate.family}`); }
   }
   authoredFont = fonts.values().next().value || font;
   const previousPage = figma.currentPage;
