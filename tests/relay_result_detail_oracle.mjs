@@ -52,6 +52,11 @@ try {
     await settled("document.querySelector('.relay-heading [role=status]').dataset.state === 'offline'", 'relay did not render offline');
     assert.equal(await result(), 'Last operation partly failed · 1 of 2 items failed', 'a connection fault must not replace the item count');
     assert.match(await evaluate("document.querySelector('.relay-caption').innerText"), /43180/, 'the connection fault keeps its own caption');
+    await post('offline', { ...partial, error: 'Local relay rejected the request', diagnostics: { reason: 'control-request-rejected', port: '43180' } });
+    await settled("document.querySelector('.relay-caption').innerText.includes('The cause is under Connection details')", 'relay did not render the refusal');
+    await evaluate("document.querySelector('.relay-footer details').open = true");
+    assert.match(await evaluate("document.querySelector('.relay-details').innerText"), /Local relay rejected the request/,
+      'the details must name the cause that the caption sends the user to');
     await post('offline', { ...partial, error: 'Local relay is unavailable', locale: 'ko', diagnostics: { reason: 'server-unreachable', port: '43180' } });
     await settled("document.documentElement.lang === 'ko'", 'relay did not switch to Korean');
     assert.equal(await result(), '마지막 작업 일부 실패 · 2개 중 1개 항목 실패', 'the item count must be localized');
