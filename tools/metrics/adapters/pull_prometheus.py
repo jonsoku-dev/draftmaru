@@ -1,6 +1,7 @@
 """Prometheus / OpenMetrics text exposition PullAdapter."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import format_number
@@ -15,7 +16,9 @@ def _escape_label(value: str) -> str:
 def _format_labels(labels: dict[str, str]) -> str:
     if not labels:
         return ''
-    pairs = [f'{key}="{_escape_label(str(labels[key]))}"' for key in sorted(labels)]
+    # The settings accept tags such as `cost-center`. An invalid or repeated name makes a scraper refuse the whole answer.
+    names = {re.sub(r'^(?=[0-9])|[^A-Za-z0-9_]', '_', key): key for key in sorted(labels)}
+    pairs = [f'{name}="{_escape_label(str(labels[key]))}"' for name, key in names.items()]
     return '{' + ','.join(pairs) + '}'
 
 

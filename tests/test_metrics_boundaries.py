@@ -206,6 +206,11 @@ class SinkTests(MetricsCase):
                 self.assertNotIn('private', result.error)
         self.assertEqual(len(server.received), 2)
 
+    def test_prometheus_gets_valid_label_names_for_every_tag_that_the_settings_accept(self):
+        hub = self.hub(privacy={'static_tags': {'cost-center': '7', '1st.team': 'a', 'cost_center': '8'}})
+        hub.set_gauge('draftmaru_active_operation_age_seconds', 1, {'state': 'ok'})
+        self.assertIn('{_1st_team="a",cost_center="8",state="ok"} 1', hub.render_pull('prometheus')[1].decode())
+
     def test_otlp_sink_encodes_gauges_and_events_without_a_snapshot(self):
         server = self.receiver()
         sink = self.sink(type='otlp-http', url=server.url)
