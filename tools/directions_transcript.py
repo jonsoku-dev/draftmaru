@@ -376,8 +376,9 @@ def _app_human(draft, path, expected, *, request=None):
             continue
         if request:
             choice = candidates[0] if re.fullmatch(
-                r'(?:(?:이\s*)?(?:시안|디자인)(?:으로)?\s*확정(?:해\s*(?:줘|주세요))?|'
-                r'approve (?:the )?design|デザイン確定)[.!。]?', text, re.I) else None
+                r'(?:(?:이\s*)?(?:시안|디자인)(?:으로|을|를)?\s*확정(?:해\s*(?:줘|주세요)|할게요?|합니다)?|'
+                r'(?:I )?approve (?:the |this )?design|(?:the|this) design is (?:final|approved)|'
+                r'(?:この)?デザイン(?:を|で)?確定(?:します|して(?:ください|下さい))?)[.!。]?', text, re.I) else None
         else:
             choice = _exact_choice(candidates, text)
         if choice and _review_time(message['timestamp']) >= presented:

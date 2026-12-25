@@ -153,6 +153,18 @@ class AppApprovalTests(unittest.TestCase):
                 turn(f.user_event, 'B')
                 self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
 
+    def test_the_approval_of_the_guide_and_its_polite_forms_count(self):
+        for answer, approved in (('The design is final.', True), ('I approve the design', True), ('시안을 확정합니다.', True), ('デザインを確定してください', True),
+                                 ('Is the design final?', False), ('The design is not final.', False), ('시안 확정 전이에요', False)):
+            with self.subTest(answer), reviewed() as (manifest, transcript, out, shown):
+                turn(transcript, shown, 'assistant')
+                turn(transcript, answer)
+                if approved:
+                    self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['candidate_id'], 'A')
+                else:
+                    with self.assertRaises(directions.SelectionRequired):
+                        directions.record_direct_admission(manifest, transcript, out)
+
     def test_an_interrupted_or_foreign_history_does_not_approve(self):
         def call(transcript, name, arguments, answer=None):
             rows = [{'type': 'function_call', 'name': name, 'call_id': 'call-1', 'arguments': json.dumps(arguments)}]
