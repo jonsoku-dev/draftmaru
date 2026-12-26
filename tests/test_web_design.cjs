@@ -1041,6 +1041,13 @@ test('unsupported mask union and partial filter chains are explicitly reported a
   assert(captured.limitations.includes('unsupported CSS filter chain'));
 });
 
+test('a page read without a usable screen ID, extent or layer limit is refused', () => {
+  const context = vm.createContext({});
+  vm.runInContext(captureSource, context);
+  for (const wrong of [{ screenId: 'page' }, { screenId: 'WEB-a', extent: 'window' }, { screenId: 'WEB-a', maxLayers: 0 }, { screenId: 'WEB-a', maxLayers: 5001 }, { screenId: 'WEB-a', maxLayers: 1.5 }])
+    assert.throws(() => context.captureWebDesign(wrong), /Provide a WEB- screen ID, a supported extent and a 1–5000 layer bound/, JSON.stringify(wrong));
+});
+
 test('color filter chains transform opaque leaf solid paints with ordered CSS matrix math', () => {
   const rect = { x: 20, y: 30, width: 100, height: 60 };
   const style = { display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(100, 80, 60)',
