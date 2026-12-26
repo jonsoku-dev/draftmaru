@@ -6,7 +6,7 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## 4.4.0 · 2026-12-26
 
-A new user now starts with their own work: one command puts a web page into Figma, and Draftmaru suggests a first task from the present project. The example apps are gone. The known defects that lost work, stopped it or reported something false are fixed.
+A new user now starts with their own work: one command puts a web page into Figma, and Draftmaru suggests a first task from the present project. The example apps are gone. Many defects that lost work, stopped it or reported something false are fixed.
 
 - Areas: plugin core · panel · startup check · skills · tools · library · docs · tests
 - Changes:
