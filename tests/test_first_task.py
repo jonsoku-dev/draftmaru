@@ -128,7 +128,10 @@ class FirstTask(unittest.TestCase):
 
     def test_a_damaged_chat_does_not_stop_the_suggestions(self):
         self.codex('a', 'Build the cart')
-        (self.home / 'codex/sessions/2026/12/20/b.jsonl').write_bytes(b'\xff\xfe\n[]\n{"type": "session_meta"}\n{"type"')
+        chats = self.home / 'codex/sessions/2026/12/20'
+        (chats / 'b.jsonl').write_bytes(b'\xff\xfe\n[]\n{"type": "session_meta"}\n{"type"')
+        (chats / 'gone.jsonl').symlink_to(self.home / 'missing')
+        (chats / 'folder.jsonl').mkdir()
         self.assertEqual(self.wrote(CODEX_THREAD_ID='x'), [['Build the cart']])
 
     def test_outside_a_project_it_names_the_projects_of_recent_chats(self):
