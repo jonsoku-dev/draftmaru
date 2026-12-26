@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Set up Draftmaru in one run: plugin, Python packages, private workspace, local server, connection check.
 
-A page in your browser shows the progress, in the language of the Draftmaru panel. When a step is stuck, it shows why, what to do, and a prompt to paste into Codex.
+A page in your browser shows the progress, in the language of the Draftmaru panel. When a step is stuck, it shows why, what to do, and a prompt to paste into the chat.
 Run this command again at any time. It continues from the first step that is not done, and starts the server when it is stopped.
 With --update it first installs the newest version, then brings the workspace and the local server to that version.
 """
@@ -692,7 +692,7 @@ def drive(options, board):
         else:
             board.ready()
             offered = True
-            tell(f'Draftmaru is ready. Startup check: {checked}', 'Start a new Codex chat and ask, for example:',
+            tell(f'Draftmaru is ready. Startup check: {checked}', 'Start a new chat in Codex or Claude Code and ask, for example:',
                  '  $draftmaru Look at what I am working on and suggest a first task.',
                  *(['The page stays live until you close it. The local server keeps running after that.'] if live else []))
             if not live:

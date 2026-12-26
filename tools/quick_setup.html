@@ -246,7 +246,7 @@ function draw() {
   $('prompt-area').hidden = !prompts.length;
   $('prompt-title').textContent = stopped ? t.command : last.ready ? t.tryIt : t.prompts;
   $('prompt-lead').textContent = stopped ? '' : last.ready ? t.tryLead : t.promptsLead;
-  $('prompts').replaceChildren(...prompts.map(text => copyBox(fill(text, facts).trim(), stopped ? '' : 'Codex', stopped)));
+  $('prompts').replaceChildren(...prompts.map(text => copyBox(fill(text, facts).trim(), stopped ? '' : 'Codex · Claude Code', stopped)));
   $('detail-area').hidden = mood !== 'stuck' || !facts.detail || prompts.some(text => text.includes('{detail}'));
   $('detail-title').textContent = t.detail;
   $('detail').textContent = facts.detail;

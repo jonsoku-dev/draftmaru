@@ -65,7 +65,7 @@ The command installs the plugin, installs the Python packages in their own envir
 A page opens in your browser. It uses the language of the Draftmaru panel: English, Japanese or Korean.
 
 - It shows each step, and how Codex, the local server and Figma are connected.
-- If a step is stuck, it says why and what to do. Each problem has prompts that you can copy into Codex. The page changes as soon as the problem is solved.
+- If a step is stuck, it says why and what to do. Each problem has prompts that you can copy into Codex or Claude Code. The page changes as soon as the problem is solved.
 - **Stop server** ends the local server. The server first checks that no task is in progress. Your Figma files, workspace and settings stay. **Start server** brings it back.
 
 ### What you do in Figma
