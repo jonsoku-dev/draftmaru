@@ -67,6 +67,15 @@ class WebPageTest(unittest.TestCase):
             self.assertEqual([row['code'] for row in wrong], ['forbidden-text:Payment failed'])
             self.assertEqual(self.issues(port, path, html, {'action': 'tap', 'target': {'text': 'Buy now'}, 'checks': {'expect_text': ['Bought']}}), [])
 
+    def test_the_page_says_how_dense_its_screen_is(self):
+        html = '<!doctype html><body style="margin:0;overflow:hidden"><button id=buy style="position:absolute;left:600px;width:30px;height:30px">Buy</button><button id=small style="width:30px;height:30px">OK</button>'
+        with browser() as (port, path):
+            manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path}],
+                        'steps': [{'action': 'open_url', 'url': 'data:text/html,' + urllib.parse.quote(html), 'checks': {'check_touch_targets': True}}]}
+            run = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])['runs'][0]
+        self.assertEqual(run['density'], 2)
+        self.assertLessEqual({('offscreen', 'buy', None), ('small-touch-target', 'small', 30)}, {(row['code'], row['id'], row.get('width_pt')) for row in run['steps'][0]['issues']})
+
     def test_empty_elements_do_not_use_up_the_limit(self):
         html = '<!doctype html><body>' + '<div></div>' * 5000 + '<div style="height:1px"></div>' * 600 + '<p>After them</p>'
         with browser() as (port, path):

@@ -107,8 +107,8 @@ def _validate_target(target: dict, index: int) -> dict:
     if snapshot is not None:
         snapshot = _require_str(snapshot, f'targets[{index}].snapshot', pattern=_SNAPSHOT_RE)
 
-    # None: an Android device says it itself, or the check of touch targets cannot run.
-    density = target.get('density', None if platform == 'android' else 1.0)
+    # None: the page or the Android device says it itself, or the check of touch targets cannot run.
+    density = target.get('density', 1.0 if platform == 'ios' else None)
     if density is not None and (type(density) not in (int, float) or density <= 0):
         raise ValueError(f'targets[{index}].density must be positive')
 
@@ -771,6 +771,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
         self._prebuffer = bytearray()
         self._msg_id = 0
         self._lifecycle: list[dict] = []
+        self._density = target.get('density') or 1.0
         self._dialog = ''
 
     def _ensure_ws(self) -> socket.socket:
@@ -885,7 +886,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
                 single = [node if node.get('is_leaf_text', True) else {**node, 'text': ''} for node in current_nodes or ()]
                 found = any(native_app_tree._matches_selector(node, step['target']) for node in single)
                 node = native_app_tree.find_target_node(single if found else current_nodes, step['target'])
-                density = self.target.get('density') or 1.0
+                density = self._density
                 x, y = (value / density for value in _extract_node_coords(node))
                 missed = f'{framework_adapters.TOUCH_MISSED_EXPR}({x},{y},{[value / density for value in node["bounds"]]})'
                 if (self._cdp_call('Runtime.evaluate', {'expression': missed, 'returnByValue': True}).get('result') or {}).get('value') is True:
@@ -969,9 +970,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "}return out;})()"
     )
 
+    # On a Retina screen the picture has two pixels for one CSS pixel, so without the ratio half of it looks empty.
     # The status also of a page that a tap opened. Chrome shows its own page when no server answers. Null: not a page of a web server.
-    _PAGE_STATUS_EXPR = ("location.protocol==='chrome-error:'?'no-page':/^http/.test(location.protocol)?"
-                         "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0:null")
+    _PAGE_EXPR = ("[devicePixelRatio,location.protocol==='chrome-error:'?'no-page':/^http/.test(location.protocol)?"
+                  "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0:null]")
 
     def observe(self) -> dict:
         dom_res = self._cdp_call('Runtime.evaluate', {'expression': self._DOM_SNAPSHOT_EXPR, 'returnByValue': True})
@@ -979,12 +981,13 @@ class WebViewCdpDriver(BaseDeviceDriver):
         shot_res = self._cdp_call('Page.captureScreenshot', {'format': 'png'})
         png = base64.b64decode(shot_res['data'].encode('ascii'))
         screen = native_app_tree.validate_png(png)
-        dpr = float(self.target.get('density') or 1.0)
-        nodes = framework_adapters.normalize_cdp_dom(raw_val, viewport=screen, dpr=dpr) if isinstance(raw_val, list) else None
-        status = (self._cdp_call('Runtime.evaluate', {'expression': self._PAGE_STATUS_EXPR, 'returnByValue': True}).get('result') or {}).get('value')
+        ratio, status = (self._cdp_call('Runtime.evaluate', {'expression': self._PAGE_EXPR, 'returnByValue': True}).get('result') or {}).get('value') or (None, None)
+        self._density = float(self.target.get('density') or ratio or 1.0)
+        nodes = framework_adapters.normalize_cdp_dom(raw_val, viewport=screen, dpr=self._density) if isinstance(raw_val, list) else None
         return {
             'nodes': nodes,
             'page_status': status,
+            'density': self._density,
             'png': png,
             'screen': screen,
             'keyboard_bounds': None,
@@ -1067,6 +1070,7 @@ def _execute_single_run(
             needs_effect = step['action'] in native_app_tree.EFFECT_ACTIONS
             if needs_effect and obs is None:
                 obs = driver.observe()
+                density = target.get('density') or obs.get('density')
                 _, current_nodes = _read_tree(obs, target)
             if touch and step.get('coords') and ('target' not in step or current_nodes is None):
                 _refuse_touch_outside(step['coords'], obs['screen'], density if target['platform'] == 'web' else 1.0)
