@@ -62,6 +62,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | `::before` and `::after` | Shapes, text and icons at their computed place, with counters and quotation marks. This includes the tick or knob that a style sheet draws on a checkbox, radio button or switch. A turned SVG icon stays turned. |
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Linear and radial gradients | Editable fills. More gradients behind one box become frames below its content. Conic and repeating gradients are listed as left out. |
+| Gradient behind letters (`background-clip: text`) | A linear gradient on the text, with the colors that the page shows behind these words. Radial and conic gradients become one color and are listed. |
 | Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG with up to 50 copies becomes one vector with all of them. A larger pattern is drawn once and listed. |
 | Background of the whole page | A frame `page-background` behind everything. A background that stays in place while the page scrolls is drawn once inside its box and listed. |
 | Order of the layers (`z-index`) | The order in which the browser paints. A layer in front of something that covers the rest of its row leaves the frame of that row. |

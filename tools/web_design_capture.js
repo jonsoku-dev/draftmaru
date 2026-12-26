@@ -463,13 +463,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||textShadow(style);
   }
   const vertical=style=>/^(?:vertical|sideways)-/.test(style.writingMode||'');
-  function typography(style, characters, el, holder=el) {
+  function typography(style, characters, el, holder=el, words=null) {
     if(vertical(style))limitations.add('vertical text drawn horizontally');
     characters = textTransform(style, characters);
     // A solid fill hides the gradient behind the letters.
-    const clipped=(style.backgroundClip==='text'||style.webkitBackgroundClip==='text')&&color(style.webkitTextFillColor||style.color)?.length!==7;
-    const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
-    const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
+    const clipped=letterGround(style,el), cssGradient=clipped?firstTextGradient(clipped.s.backgroundImage||''):null;
+    const gradient=cssGradient?.startsWith('linear-gradient(')?gradientBehind(cssGradient,clipped,words):null;
     // The block around an inline element places its text. With "plaintext" the first letter decides the direction.
     let block=holder, up;
     while(block&&['inline','contents','ruby'].includes(getComputedStyle(block).display)&&(up=block.assignedSlot||block.parentElement||block.getRootNode?.().host))block=up;
@@ -481,6 +480,33 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
       textAlignHorizontal:({center:'center',right:'right',left:'left',end:rtl?'left':'right'})[around.textAlign?.replace('-webkit-','')]||(rtl?'right':'left'),
       color:gradient?undefined:ink(style)||'#000000'};
     const measuredSpacing=/^(-?(?:\d+\.?\d*|\.\d+))px$/.exec(typeof style.letterSpacing==='string'?style.letterSpacing.trim():'');
+  // The element whose background shines through these letters: their own, or one around them.
+  function letterGround(style, el) {
+    if(color(style.webkitTextFillColor||style.color)?.length===7)return null;
+    const clips=s=>[s.backgroundClip,s.webkitBackgroundClip].includes('text');
+    if(clips(style))return {s:style,owner:el};
+    for(let up=el?.parentElement;up;up=up.parentElement){const s=getComputedStyle(up);if(clips(s))return {s:drawnStyle(s,scaleOf(up).scale),owner:up};}
+    return null;
+  }
+  // The gradient runs over the whole box of that element, and the words show only the part behind them.
+  function gradientBehind(css, {s,owner}, words) {
+    if(!owner?.getClientRects||!words)return linearGradient(css);
+    let ground=box(owner.getBoundingClientRect()), before=0;
+    // An inline element that wraps has its lines one after the other in one long box.
+    const lines=[...owner.getClientRects()].map(line=>box(line)), middle=words.y+words.height/2;
+    if(lines.length>1)for(const line of lines){
+      if(middle>=line.y&&middle<=line.y+line.height){ground={...line,x:line.x-before,width:lines.reduce((sum,{width:part})=>sum+part,0)};break;}
+      before+=line.width;
+    }
+    const sides=['Left','Top','Right','Bottom'], origin=splitCssList(s.backgroundOrigin||'')[0], [across='auto',down='auto']=/cover|contain/.test(s.backgroundSize)?[]:splitCssList(s.backgroundSize||'')[0].split(/\s+(?![^()]*\))/).filter(Boolean);
+    if(origin!=='border-box')ground=within(ground,...sides.map(side=>borderOf(s,side)+(origin==='content-box'?numeric(s['padding'+side]):0)));
+    const tile=placeCssImage({size:[across,down].map(size=>size==='auto'?'100%':size).join(' '),position:splitCssList(s.backgroundPosition||'')[0],repeat:'no-repeat'},'',ground)?.box||ground;
+    const whole=linearGradient(css,tile);if(!whole)return null;
+    const turn=whole.angle*Math.PI/180, x=Math.sin(turn), y=-Math.cos(turn), reach=area=>Math.abs(area.width*x)+Math.abs(area.height*y), from=reach(tile), to=reach(words);
+    const shift=(words.x+words.width/2-tile.x-tile.width/2)*x+(words.y+words.height/2-tile.y-tile.height/2)*y;
+    const stops=to>0?insideStops(whole.stops.map(stop=>({...stop,position:Math.round((.5+((stop.position-.5)*from-shift)/to)*1e4)/1e4}))):null;
+    return stops&&{angle:Math.round(whole.angle*100)/100,stops:fadeStops(stops)};
+  }
     if(measuredSpacing){const value=Number(measuredSpacing[1]);if(Number.isFinite(value))text.letterSpacing=value;}
     if(/^(?:italic|oblique)/.test(style.fontStyle||''))text.italic=true;
     const line=el&&textLine(el);
@@ -1649,7 +1675,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
       if(!segment)return;
       const value=preserved?segment.characters.replace(/[\r\n]+/g,'').replace(/\u00a0/g,' '):segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
-        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement);
+        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement,segment.box);
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){
@@ -2116,7 +2142,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
         // Reuse visually equivalent controls only. Identity also contains geometry
         // when its height and visual treatment match a prior control.
         pushOval(id,path,b,p);pushShadows(id,path,b,p);
-        const text=typography(s,label,el);const roleToken=tag==='a'?'link':'button';
+        const text=typography(s,label,el,el,{...labelBox,x:b.x+labelBox.x,y:b.y+labelBox.y});const roleToken=tag==='a'?'link':'button';
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
