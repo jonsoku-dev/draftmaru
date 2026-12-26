@@ -293,6 +293,17 @@ class RunTests(unittest.TestCase):
             self.assertEqual(quick_setup.update_plugin(str(ROOT), None), Path('/new/2.0.0'))
         self.assertEqual([call[2:] for call in calls], [['marketplace', 'upgrade', 'market', '--json'], ['add', f'{name}@market', '--json']])
 
+    def test_an_update_leaves_the_plugin_folder_before_codex_removes_it(self):
+        self.installed('git')
+        plugin = quick_setup.installed_copies(quick_setup.NAME)[0][1].resolve()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(plugin)
+        folders = []
+        with mock.patch.object(quick_setup, 'reply', lambda *_args: folders.append(Path.cwd()) or {'errors': [], 'installedPath': '/new'}):
+            quick_setup.update_plugin(str(ROOT), None)
+        self.assertEqual(len(folders), 2)
+        self.assertNotIn(plugin, folders)
+
     def test_an_update_of_a_folder_only_reinstalls(self):
         name, calls = self.installed('local'), []
         with mock.patch.object(quick_setup, 'reply', lambda args, *_rest: calls.append(args) or {'installedPath': '/new/2.0.0'}):
@@ -305,6 +316,15 @@ class RunTests(unittest.TestCase):
                 self.assertRaises(SystemExit):
             quick_setup.main(['--update', '--no-wait'])
         self.assertEqual(run.call_args.args[1][1:], ['-B', '/new/2.0.0/tools/quick_setup.py', '--no-wait', '--all-workspaces'])
+
+    def test_the_new_version_goes_on_when_the_update_removed_the_folder_that_the_command_ran_in(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        old = tempfile.mkdtemp()
+        os.chdir(old)
+        os.rmdir(old)
+        with mock.patch.object(quick_setup, 'drive', lambda *_args: 0):
+            self.assertEqual(quick_setup.main(['--no-page']), 0)
+        self.assertEqual(Path.cwd(), quick_setup.ROOT)
 
     def test_an_interrupted_update_says_how_to_go_on(self):
         output = io.StringIO()
