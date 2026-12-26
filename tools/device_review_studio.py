@@ -22,6 +22,7 @@ import threading
 import blob_store
 import design_device_diff
 import daemon_rpc
+import figma_workspace
 import local_endpoint
 import private_io
 import runtime_limits
@@ -279,7 +280,7 @@ def render_studio_html(
         '};\n'
         'document.getElementById("btn-signoff").onclick = function(){\n'
         '  postApi("/api/signoff", {figma_file_key: state.figma_file_key, figma_page_id: state.figma_page_id, figma_revision: state.figma_revision, graph_sha256: state.graph_sha256},\n'
-        '    function(res){ return "Sign-off gate: " + res.release_gate; });\n'
+        '    function(res){ return "Sign-off gate: " + res.release_gate + ". Receipt: signoffs/" + res.payload_sha256.slice(0, 12) + ".json in the workspace"; });\n'
         '};\n'
         'render();\n'
         '})();\n'
@@ -491,6 +492,7 @@ class DeviceReviewStudioServer:
                             reviewer=body.get('reviewer', 'codex-user'),
                             notes=body.get('notes', ''),
                         )
+                        private_io.atomic_write_json(figma_workspace.private_dir(studio.workspace) / 'signoffs' / f"{receipt['payload_sha256'][:12]}.json", receipt)
                         self._send_json(200, receipt)
                         return
                 except (KeyError, ValueError, RuntimeError, OSError) as exc:

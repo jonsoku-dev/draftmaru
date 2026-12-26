@@ -1324,6 +1324,7 @@ The comparison has three layers:
 - After a run, the theme, the text size and the language return to what the device had before, also with an agent. If `adb` or `simctl` cannot read the earlier value, the setting stays and a warning names it.
 - To compare only the pictures, give a Figma frame with an empty `nodes` list. To compare only the values, leave out the pictures.
 - A comparison is also `unverified` when only one of the two pictures is there, when a visible text or a layer named `id:` of the design is not on the device, or when the device gives no color, font or padding and the pictures were not compared. Leave out layers that the app does not draw, such as a status bar.
+- `SIGNOFF.json` is the receipt that **Generate Sign-Off Receipt** of the review page saves in `WORKSPACE/signoffs/`. The page names the file. The button works while `serve` runs.
 - `verify-signoff` judges the targets of the receipt again. A receipt that an earlier version approved with an unobserved target is `unverified`.
 - Replace the node IDs in the example with IDs from a current read.
 - The kinds of `plan-run` are `fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops` and `design-look`. None of them needs a reopen. To export assets, use the [asset exchange](asset-exchange.md).

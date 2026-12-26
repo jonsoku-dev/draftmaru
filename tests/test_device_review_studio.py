@@ -814,6 +814,9 @@ class StudioRequestTests(unittest.TestCase):
         self.assertEqual((control.call_args.kwargs['file_key'], control.call_args.kwargs['page_id']), ('designfile1', '1:1'))
         status, raw = self.ask('POST', '/api/signoff', b'{}')
         self.assertEqual((status, json.loads(raw)['release_gate']), (200, 'approved'))
+        saved, = (self.ws / 'signoffs').iterdir()
+        self.assertEqual(json.loads(saved.read_text()), json.loads(raw))
+        self.assertIn(f'signoffs/{saved.name} in', StudioPageTests().page(200, json.loads(raw), press=True)['messages'][-1])
 
     def test_buttons_name_what_the_report_lacks(self):
         self.serve({'issues': [], 'figma_page_id': '1:1'})
