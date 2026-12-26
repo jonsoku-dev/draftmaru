@@ -9,6 +9,9 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import asset_place
+
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples/asset-exchange'
 
@@ -29,6 +32,11 @@ class Preview(HTMLParser):
 
 
 class AssetExampleProjectionTests(unittest.TestCase):
+    def test_the_pictures_can_be_placed_in_figma(self):
+        for path in sorted((EXAMPLE / 'assets').iterdir()):
+            with self.subTest(path.name):
+                asset_place._validate_bytes(path.suffix[1:], path.read_bytes())
+
     def test_pinned_graph_edits_rebuild_the_offline_cards_and_preserve_assets(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / 'cards'

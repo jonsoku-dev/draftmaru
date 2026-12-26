@@ -1,8 +1,9 @@
 """Shared ground of the component kit and the screen patterns: tokens, icons, layer helpers and component sets.
 
 A ``Kit`` collects design-ops. Families are built when something first uses them, so a document carries only what it needs.
-Layers are plain dicts in the document format plus four private keys: ``_link`` (layer field -> component property),
-``_values`` (component properties of an instance), ``_tone`` (colour of an icon) and ``_as`` (a fixed name).
+Layers are plain dicts in the document format plus five private keys: ``_link`` (layer field -> component property),
+``_values`` (component properties of an instance), ``_tone`` (colour of an icon), ``_as`` (a fixed name) and
+``_at`` (the place among its neighbours that its name counts).
 """
 from __future__ import annotations
 
@@ -373,6 +374,7 @@ class Kit:
             if tone := node.pop('_tone', None):
                 tones.setdefault(TONES[tone], []).append(f'{name}/Stroke')
             node.pop('_as', None)
+            node.pop('_at', None)
             # A size bound by itself loses HUG, FILL or the other side, so a least and a greatest size carry the token instead.
             filled = {side for child in node.get('children', []) for side in ('w', 'h') if child.get(side) == 'fill'}
             if node.get('layout') and node['type'] != 'INSTANCE' and 'h' not in filled:
@@ -384,7 +386,7 @@ class Kit:
             for side in {'w', 'h', 'size'} & node.keys():
                 node[side] = [self.plain(item) for item in node[side]] if side == 'size' else self.plain(node[side])
             if 'children' in node:
-                node['children'] = [walk(child, child.get('_as') or f'{name}/{at}{child["type"][:2].lower()}') for at, child in enumerate(node['children'])]
+                node['children'] = [walk(child, child.get('_as') or f'{name}/{child.get("_at", at)}{child["type"][:2].lower()}') for at, child in enumerate(node['children'])]
             return node
 
         root = walk(layer, layer['_as'])

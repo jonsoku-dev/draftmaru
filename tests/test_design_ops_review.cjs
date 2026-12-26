@@ -144,6 +144,11 @@ test('a document that runs again keeps its order, and names what it no longer ha
     const result = applied(await runOps(f.fake, doc(next)));
     assert.deepEqual([letters(list), codes(result)], [order, left], next);
   }
+  // A layer that the document leaves empty inside another one is named too, but not when the document has only that layer.
+  const outer = {op: 'create', key: 'outer', as: 'outer', type: 'FRAME'}, inside = {op: 'create', key: 'chips', as: 'chips', parent: 'outer', type: 'FRAME'}, chip = {op: 'create', key: 'chip', parent: 'chips', type: 'RECTANGLE', props: {name: 'Chip'}};
+  const {id} = applied(await runOps(f.fake, [outer, inside, chip])).refs.outer;
+  assert.match(applied(await runOps(f.fake, [outer, inside])).warnings[0].message, /^1 layers .*"Chip"/);
+  assert.deepEqual(codes(applied(await runOps(f.fake, [{op: 'create', key: 'chips', parent: id, type: 'FRAME', props: {opacity: 0.5}}]))), []);
   // Layers of someone else keep their place.
   const [, [mine]] = row(f, 'm', list);
   list.insertChild(1, mine);

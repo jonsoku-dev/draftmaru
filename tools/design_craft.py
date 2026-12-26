@@ -731,6 +731,7 @@ def main(argv=None):
         sub.add_argument('--exact-brand', action='store_true', help='keep the brand colour on buttons; their label turns dark where white cannot be read')
         sub.add_argument('--density', choices=[k for k in craft()['space']['density'] if k != 'basis'])
         sub.add_argument('--modes', default='light,dark')
+        sub.add_argument('--single-mode', dest='modes', choices=('light', 'dark'), default=argparse.SUPPRESS, help='this colour mode only, for a file whose Figma plan allows one mode (Starter); the same option as in the kit and the patterns')
         sub.add_argument('--font', help='body family'), sub.add_argument('--heading-font')
         if name != 'check-contrast':
             sub.add_argument('--prefix', help='name before every collection and style (default: Kit and the surface; "" for none); the theme file remembers it')

@@ -40,9 +40,9 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
 3. **Choose material.** Do this only for a new start. Each command prints a design-ops document that you can run or edit.
 
    ```sh
-   python3 -B tools/design_craft.py theme --brand "#2F6B4F" --script ko > ./run/theme.json
-   python3 -B tools/design_craft.py ops --brand "#2F6B4F" --script ko > ./run/theme-ops.json
-   python3 -B tools/design_kit.py build button --brand "#2F6B4F" --script ko > ./run/button.json
+   python3 -B tools/design_craft.py theme --brand "#2F6B4F" --script ko --surface mobile > ./run/theme.json
+   python3 -B tools/design_craft.py ops --brand "#2F6B4F" --script ko --surface mobile > ./run/theme-ops.json
+   python3 -B tools/design_kit.py build button --brand "#2F6B4F" --script ko --surface mobile > ./run/button.json
    python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --script ko --width 390 --mode both > ./run/settings.json
    ```
 
@@ -61,7 +61,7 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
    | `--single-mode light` | Use one mode only. A file on a plan that allows one mode (Starter) needs this |
    | `--at X,Y` | Set the place yourself. Without it, the screen goes to the right of existing screens, and a later run keeps the place where you moved it. A place that you set does not avoid existing screens |
 
-   Replace every sample text and number with real product content. The `note` on standard error and the lint rule `sample-content` list what is left. An empty list (`"classes": []`) removes that part. On a landing page, `"sections": {"landing": ["Opening", "Classes"]}` selects and orders the sections. To color an icon, change the stroke inside the instance, for example `"target": "card/Icon/Stroke"`.
+   Replace every sample text and number with real product content. The `note` on standard error and the lint rule `sample-content` list what is left. An empty list (`"classes": []`) removes that part. On a landing page, `"sections": {"landing": ["Opening", "Classes"]}` selects and orders the sections. If Draftmaru 4.3.0 or earlier built a screen with parts left out in one of these ways, delete that screen in Figma before you build it again. Otherwise its old layers are mixed into other sections. To color an icon, change the stroke inside the instance, for example `"target": "card/Icon/Stroke"`.
 
 4. **Check.** `check` shows every error of the document with its location, without Figma. For a new screen, find big problems first in an approximate preview. The preview is not a Figma render.
 

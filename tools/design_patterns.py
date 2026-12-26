@@ -35,10 +35,11 @@ from design_craft import default_prefix
 from design_kit import SURFACES, chosen_options, command_words, placed, shared_options
 from design_kit_core import LOCALES, Kit
 from design_pattern_base import PATTERNS, PHONE, Screen
-from design_pattern_content import left_out, merge, sample_note, without
+from design_pattern_content import in_place, left_out, merge, refilled, sample_note, without
 
 CONTENT = Path(__file__).resolve().parents[1] / 'library' / 'design-ops' / 'patterns'
 WIDTHS = (390, 768, 1440)
+OLD_KEYS = 'if Draftmaru 4.3.0 or earlier built this screen in Figma, and parts were already left out of it, delete that screen before you run this document; its layers have other keys and would be mixed into other sections'
 NARROWEST, WIDEST = 320, 1920
 # Regular exists under this name in every family; bold serif cuts are named differently from family to family.
 SERIFS = {'latin': 'Newsreader', 'ko': 'Noto Serif KR', 'ja': 'Noto Serif JP'}
@@ -91,7 +92,9 @@ def compose(name, *, brand='#2E6A57', surface=None, script='latin', width=None, 
     # Another heading face must not restyle the screens that share the surface.
     if prefix is None and face:
         prefix = f'{default_prefix(surface)} {face if heading else "serif"}'
-    kit = Kit(brand, surface, script, prefix=prefix, fonts=fonts, voice=voice, modes=modes, exact_brand=exact_brand)
+    def new_kit():
+        return Kit(brand, surface, script, prefix=prefix, fonts=fonts, voice=voice, modes=modes, exact_brand=exact_brand)
+    kit = new_kit()
     views = []
     for step, tone in enumerate(tones):
         try:
@@ -107,6 +110,9 @@ def compose(name, *, brand='#2E6A57', surface=None, script='latin', width=None, 
             raise ValueError(f'the content does not have the shape of {LOCALES[script]}.json ({type(problem).__name__}: {problem}); keep the keys and the number of parts in each row') from problem
         if gone:
             screen = without(screen, gone)
+        if gone or words['sections'].get(name):
+            # A kit of its own, so that components of the parts that are left out stay out of the document.
+            screen = in_place(screen, meta['variants'][variant](Screen(new_kit(), refilled(name, words, content, sample), width, meta['title'])))
         screen['_as'] = f'screen/{name}/{variant}/{width}/{tone}'
         views.append(screen['_as'])
         screen.update(placed(at, step * (width + 80)))
@@ -121,7 +127,7 @@ def compose(name, *, brand='#2E6A57', surface=None, script='latin', width=None, 
     if images:
         document['images'] = images
     shown = [*kit.body, *(op for op in kit.library if op.get('as') in kit.pictures)]
-    return document, [*kit.theme['notes'], *filter(None, [sample_note(name, shown, content, sample)])]
+    return document, [*kit.theme['notes'], *([OLD_KEYS] if gone or words['sections'].get(name) else []), *filter(None, [sample_note(name, shown, content, sample)])]
 
 
 def main(argv=None):

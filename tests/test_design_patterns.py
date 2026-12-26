@@ -277,6 +277,37 @@ class PatternTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one piece'):
             patterns.build('signin', content={'sections': {'signin': ['Form']}})
 
+    def test_leaving_out_a_part_keeps_the_keys_of_the_others(self):
+        # A second run updates the layer with the same key, so the key of a part that is gone must not go to another part.
+        def keyed(**options):
+            found = {}
+
+            def walk(layer):
+                found[layer['key']] = (layer['type'], layer['name'])
+                for child in layer.get('children', []):
+                    walk(child)
+            walk(next(op for op in patterns.build(name, variant=variant, width=width, **options)['ops'] if op.get('as', '').startswith('screen/')))
+            return found
+        cases = [('landing', {'sections': {'landing': wanted}}) for wanted in (['Opening', 'How it works'], ['Next step', 'Classes'])]
+        cases += [(name, {path.split('.')[0]: {path.split('.')[1]: []} if '.' in path else []}) for name, lists in design_pattern_content.PARTS.items() for path in lists]
+        for name, chosen in cases:
+            for variant in patterns.PATTERNS[name]['variants']:
+                for width in (min(patterns.WIDTHS), max(patterns.WIDTHS)):
+                    if (variant, 'kilns' in chosen.get('dashboard', {})) == ('plan', True):
+                        continue
+                    with self.subTest(name=name, variant=variant, width=width, content=chosen):
+                        whole, part = keyed(), keyed(content=chosen)
+                        self.assertEqual({key: whole[key] for key in part.keys() & whole.keys()}, {key: part[key] for key in part.keys() & whole.keys()})
+                        self.assertGreater(len(part.keys() & whole.keys()), 1)
+
+    def test_a_screen_with_a_part_left_out_says_what_to_do_with_one_of_an_earlier_version(self):
+        said = lambda name, **options: patterns.OLD_KEYS in patterns.compose(name, **options)[1]
+        self.assertTrue(said('landing', content={'classes': []}))
+        self.assertTrue(said('landing', content={'sections': {'landing': ['Opening', 'How it works']}}))
+        self.assertTrue(said('dashboard', content={'dashboard': {'kpis': []}}))
+        self.assertFalse(said('landing'))
+        self.assertFalse(said('signin', content={'classes': []}))  # It shows no classes, so its keys are the same.
+
     def test_sample_content_is_said(self):
         note = lambda **options: [note for note in patterns.compose('landing', **options)[1] if 'sample' in note]
         self.assertRegex(note()[0], r'landing \d+.* drawings')

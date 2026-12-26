@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import copy
 import json
 import re
 
@@ -45,6 +46,20 @@ def rows(value, path=''):
         yield path, value
 
 
+def _refill(words, path, sample):
+    *above, last = path.split('.')
+    (words[above[0]] if above else words)[last] = (sample[above[0]] if above else sample)[last]
+
+
+def refilled(name, words, content, sample):
+    """The words with sample rows in every list that is empty to leave out a part of the screen."""
+    words = copy.deepcopy(words)
+    for path, value in rows(content or {}):
+        if value == [] and path in PARTS.get(name, {}):
+            _refill(words, path, sample)
+    return words
+
+
 def left_out(name, words, content, sample):
     """``(names of the parts to leave out, empty lists that the screen has to live with)``."""
     empty = {path for path, value in rows(content or {}) if value == []}
@@ -52,8 +67,7 @@ def left_out(name, words, content, sample):
     for path in empty & PARTS.get(name, {}).keys():
         parts += PARTS[name][path]
         if path in MEASURED:
-            *above, last = path.split('.')
-            (words[above[0]] if above else words)[last] = (sample[above[0]] if above else sample)[last]
+            _refill(words, path, sample)
     return parts, sorted(empty - (MEASURED & PARTS.get(name, {}).keys()))
 
 
@@ -69,6 +83,22 @@ def without(layer, names):
             kept.pop()  # The rule belonged to what follows it.
     # Nor does an introduction stay behind alone.
     return None if layer.get('children') and all(child['name'] == 'Intro' for child in kept) and len(kept) < len(layer['children']) else {**layer, 'children': kept}
+
+
+def in_place(layer, whole):
+    """The layer with every child at the place that it has in the whole screen, so that its key does not become the key of a part that is left out."""
+    if 'children' not in layer:
+        return layer
+    free, after, children = list(enumerate(whole.get('children', []))), len(whole.get('children', [])), []
+    for child in layer['children']:
+        found = next((row for row in free if all(row[1].get(field) == child.get(field) for field in ('type', 'name'))), None)
+        if found:
+            free.remove(found)
+            children.append({**in_place(child, found[1]), '_at': found[0]})
+        else:
+            children.append({**child, '_at': after})
+            after += 1
+    return {**layer, 'children': children}
 
 
 def in_order(parts, wanted):
