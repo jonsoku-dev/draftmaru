@@ -274,6 +274,15 @@ class PrototypeShapes(unittest.TestCase):
                 before = [journey['steps'][index - 1].get('target') for index, step in enumerate(journey['steps']) if step.get('target') == {'text': 'Details'}]
                 self.assertEqual(before, [{'text': 'Menu'}])
 
+    def test_a_changed_variant_is_found_by_its_own_text(self):
+        inner = {'id': 'inner', 'type': 'FRAME', 'reactions': [_link('on', navigation='CHANGE_TO')], 'children': [{'id': 't', 'type': 'TEXT', 'characters': 'Off'}]}
+        for name, text, back in (('Toggle', 'On', {'text': 'On'}), ('id:toggle', 'On', {'id': 'toggle'}), ('Toggle', '', {'text': 'Off'})):
+            on = {'id': 'on', 'type': 'COMPONENT', 'name': 'State=On', 'reactions': [_link('off', navigation='CHANGE_TO')], 'children': [{'id': 'v', 'type': 'TEXT', 'characters': text}]}
+            screen = {'id': 'a', 'type': 'FRAME', 'name': 'a', 'children': [{'id': 'i', 'type': 'INSTANCE', 'name': name, 'children': [inner]}]}
+            with self.subTest(name=name, text=text):
+                steps = self.steps(screen, {'id': 'set', 'type': 'COMPONENT_SET', 'name': 'Toggle', 'children': [{'id': 'off', 'type': 'COMPONENT', 'name': 'State=Off'}, on]})
+                self.assertEqual([step.get('target') for step in steps], [None, {'text': 'Off'}, back])
+
     def test_selector_uses_what_the_layer_offers(self):
         for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):
             with self.subTest(node=node):

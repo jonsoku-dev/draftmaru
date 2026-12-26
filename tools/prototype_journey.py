@@ -206,11 +206,12 @@ def _reaction_to_action(trigger_type: str, nav: str) -> str:
     return 'tap'
 
 
-def _selector_for_node(node: dict) -> dict:
+def _selector_for_node(node: dict, variant: dict | None = None) -> dict:
+    """How the app knows the layer. ``variant`` is what an instance shows now in place of the first one."""
     if given := _app_id(node):
         return {'id': given}
     # The link is often on the frame of a button. The app shows the text in it, not the name of the layer.
-    if label := _label(node) or _label(node, linked=True):
+    if label := variant and _label(variant) or _label(node) or _label(node, linked=True):
         return {'text': _text(label)}
     for key in ('semanticKey', 'semantic_id'):
         val = node.get(key)
@@ -357,7 +358,7 @@ def compile_journey(
             if step_action == 'open_url':
                 step_entry['url'] = str(action_obj.get('url') or 'https://example.invalid')
             elif step_action not in ('back', 'wait_idle'):
-                step_entry['target'] = _selector_for_node(shown_by if shown_by and source_node is place_node else source_node)
+                step_entry['target'] = _selector_for_node(shown_by, place_node) if shown_by and source_node is place_node else _selector_for_node(source_node)
             if in_branch or action_obj.get('type') == 'CONDITIONAL':
                 step_entry['branch_note'] = 'Compiled default primary branch'
 
