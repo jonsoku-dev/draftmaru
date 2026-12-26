@@ -838,6 +838,7 @@ Run the [setup command](#quick-setup) again. Its page says what is wrong and giv
 |---|---|
 | `marketplace 'draftmaru-local' is already added from a different source` | [Uninstall](#uninstall) the earlier one, then add the new source. |
 | Codex does not know `$draftmaru` | Check `codex plugin list` for `installed, enabled`. Then start a new chat. |
+| Codex says that it has no connection to Figma | Put `$draftmaru` in front of your request. Codex shows its model only the names of the skills, and a small model can miss the right one. |
 | `codex plugin marketplace add` finds no marketplace | Register the folder that contains `plugin.json` and `.agents`. |
 | `installed-files-missing` | Reinstall the plugin with the `codex plugin add` command of your method. |
 | **Import plugin from manifest…** is missing | You are in the browser. Use Figma Desktop and open a Design file first. |

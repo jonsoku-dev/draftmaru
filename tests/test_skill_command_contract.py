@@ -1,6 +1,7 @@
 """Exercise the CLI paths published by the Draftmaru skill documents."""
 import json
 from pathlib import Path
+import re
 import shlex
 import string
 import subprocess
@@ -13,6 +14,15 @@ SCRIPTS = ROOT / "skills/draftmaru/scripts"
 
 
 class SkillCommandContractTests(unittest.TestCase):
+    def test_a_skill_name_says_what_draftmaru_does_and_leads_to_the_main_skill(self):
+        # Codex 0.176.0 and newer shows a model only the names of the skills, so the name "draftmaru" alone says nothing about Figma.
+        entry = ROOT / "skills/draw-edit-review-figma/SKILL.md"
+        _, head, body = entry.read_text(encoding="utf-8").split("---\n", 2)
+        self.assertIn("name: draw-edit-review-figma\n", head)
+        self.assertIn("disable-model-invocation: true\n", head)  # Claude Code shows descriptions and finds the main skill.
+        target = re.search(r"\]\((.+?)\)", body)[1]
+        self.assertEqual((entry.parent / target).resolve(), ROOT / "skills/draftmaru/SKILL.md")
+
     def test_published_graph_ssot_and_trace_commands_run_and_reject_bad_coverage(self):
         readme = (ROOT / "skills/draftmaru/SKILL.md").read_text(encoding="utf-8")
         contract = (ROOT / "skills/draftmaru/references/graph-contract.md").read_text(encoding="utf-8")

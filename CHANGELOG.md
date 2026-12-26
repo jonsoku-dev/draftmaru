@@ -4,6 +4,15 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+Small Codex models now find Draftmaru by themselves when a request names Figma.
+
+- Areas: skills · docs · tests
+- Changes:
+  - New entry skill `draw-edit-review-figma`, which only leads to the main skill. Codex 0.176.0 and newer shows a model the names of the skills without their descriptions, and the name `draftmaru` does not say that it works in Figma. `gpt-6-luna` answered that it has no connection to Figma. It opened the skill in 0 of 30 requests before and in 28 of 30 with the new name. `$draftmaru` works as before, and Claude Code does not list the entry.
+- If you patched your copy: None
+
 ## 4.4.1 · 2026-12-26
 
 A benchmark shows how well the models of Codex and Claude Code work with Draftmaru, and the setup names both hosts.
