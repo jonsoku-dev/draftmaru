@@ -93,6 +93,9 @@ def accepted_export(root, operation_id, key, file_key, page_id, revision):
             raw = asset_io.read_file(parent, filename, MAX_EXPORT_READBACK_BYTES, private=True)[0]
         payload = {field: receipt[field] for field in CLAIM_FIELDS}
         payload.update(status='ok', readback_json=raw.decode('utf-8'))
+        # The plugin adds this field when nothing changed on the page during the read.
+        if 'change_fence' in receipt:
+            payload['change_fence'] = receipt['change_fence']
         accepted_sha = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         if not hmac.compare_digest(accepted_sha, str(receipt.get('result_payload_sha256', ''))):
             raise ValueError('Native asset bytes differ from the accepted control result')
