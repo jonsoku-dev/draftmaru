@@ -107,6 +107,24 @@ def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list
     return nodes_by_id, owner_frame, starts
 
 
+def _app_id(node: dict) -> str:
+    """The element ID that somebody gave the layer. The semanticKey of Draftmaru is not one, because the app does not have to know it."""
+    name = str(node.get('name') or '')
+    for val in (*(node.get(key) for key in ('testID', 'accessibilityIdentifier', 'testTag', 'data-testid')), name[3:] if name.startswith('id:') else ''):
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ''
+
+
+def _first_text(node: dict) -> str:
+    if node.get('visible') is False:
+        return ''
+    txt = node.get('characters') or node.get('text')
+    if isinstance(txt, str) and txt.strip():
+        return txt.strip()
+    return next(filter(None, (_first_text(child) for child in node.get('children') or () if isinstance(child, dict))), '')
+
+
 def _screen_summary(node: dict | None, screen_id: str) -> dict:
     if node is None:
         return {'screen_id': screen_id, 'name': screen_id, 'expect_text': [], 'expect_id': []}
@@ -114,14 +132,14 @@ def _screen_summary(node: dict | None, screen_id: str) -> dict:
     ids: list[str] = []
 
     def collect(cur: dict) -> None:
-        if not isinstance(cur, dict):
+        if not isinstance(cur, dict) or cur.get('visible') is False:
             return
         txt = cur.get('characters') or cur.get('text')
         if isinstance(txt, str) and txt.strip() and len(texts) < 4:
             texts.append(txt.strip())
-        sem = cur.get('semanticKey') or cur.get('semantic_id')
-        if isinstance(sem, str) and sem.strip() and len(ids) < 4:
-            ids.append(sem.strip())
+        given = _app_id(cur)
+        if given and len(ids) < 4:
+            ids.append(given)
         for child in cur.get('children') or ():
             collect(child)
 
@@ -183,13 +201,15 @@ def _reaction_to_action(trigger_type: str, nav: str) -> str:
 
 
 def _selector_for_node(node: dict) -> dict:
-    for key in ('semanticKey', 'semantic_id', 'testID', 'accessibilityIdentifier', 'testTag', 'data-testid'):
+    if given := _app_id(node):
+        return {'id': given}
+    # The link is often on the frame of a button. The app shows the text in it, not the name of the layer.
+    if txt := _first_text(node):
+        return {'text': txt}
+    for key in ('semanticKey', 'semantic_id'):
         val = node.get(key)
         if isinstance(val, str) and val.strip():
             return {'id': val.strip()}
-    txt = node.get('characters') or node.get('text')
-    if isinstance(txt, str) and txt.strip():
-        return {'text': txt.strip()}
     name = node.get('name')
     if isinstance(name, str) and name.strip():
         return {'text': name.strip()}

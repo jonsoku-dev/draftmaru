@@ -96,7 +96,7 @@ class PrototypeJourneyTest(unittest.TestCase):
         actions = [step['action'] for step in journey['steps']]
         # A step that starts on another screen than the last one ended on is reached again from the start.
         self.assertEqual(actions, ['launch', 'tap', 'back', 'launch', 'tap', 'swipe', 'open_url', 'launch', 'tap', 'swipe', 'tap'])
-        self.assertEqual(journey['steps'][1]['target'], {'id': 'cta.start'})
+        self.assertEqual(journey['steps'][1]['target'], {'text': '시작하기'})
         self.assertEqual(journey['steps'][1]['figma_frame_id'], '20:1')
 
         manifest = prototype_journey.export_platform_spec(
@@ -278,6 +278,18 @@ class PrototypeShapes(unittest.TestCase):
         for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):
             with self.subTest(node=node):
                 self.assertEqual(self.steps(_screen('a', _link('b'), **node))[1]['target'], selector)
+
+    def test_a_button_is_found_by_what_the_app_shows(self):
+        label = {'id': 'l', 'type': 'TEXT', 'characters': 'Buy now'}
+        hidden = {'id': 'h', 'type': 'TEXT', 'characters': 'Old label', 'visible': False}
+        for node, selector in (({'name': 'Button/Primary', 'children': [hidden, label]}, {'text': 'Buy now'}), ({'name': 'id:buy', 'children': [label]}, {'id': 'buy'}),
+                               ({'name': 'action:buy', 'semanticKey': 'action:buy', 'children': [label]}, {'text': 'Buy now'}),
+                               ({'semanticKey': 'action:buy'}, {'id': 'action:buy'})):
+            with self.subTest(node=node):
+                launch, tap = self.steps(_screen('a', _link('b'), **node))[:2]
+                self.assertEqual(tap['target'], selector)
+                self.assertEqual((launch['checks']['expect_text'], launch['checks']['expect_id']),
+                                 (['Buy now'] if 'children' in node else [], ['buy'] if node.get('name') == 'id:buy' else []))
 
     def test_start_is_found_in_every_document_form(self):
         start = [{'nodeId': 'b', 'name': 'Second'}]
