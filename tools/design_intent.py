@@ -16,7 +16,7 @@ MAY_EXCLUDE = (r"\b(?:no|not|never|none|without|except|cannot|instead|rather|avo
 # Any word that can stop the author. It can also name a part of the product, so alone it is only a doubt.
 _NOT_ON = r"\b(?:do\s+not|don['’]?t|never)\s+(?:proceed|continue|start|go\s+(?:on|ahead))"
 _STOP_EN = r'(?:cancel|stop|pause|abort|halt|revoke|reselect|wait)'
-_STOP_KO = r'(?:취소|중단|중지|정지|스톱|보류|다시\s*선택)'
+_STOP_KO = r'(?:취소|중단|중지|정지|스톱|보류|다시\s*선택(?!(?:할\s*)?\s*필요\s*없|.{0,4}안\s*해도))'
 _STOP_JA = r'(?:キャンセル|中止|中断|停止|ストップ|保留|取り消し)'
 _MAY_STOP = re.compile(rf'\b{_STOP_EN}\b|\bhold\s+(?:off|on)\b|{_NOT_ON}|{_STOP_KO}|그만|멈춰|잠깐|잠시만|기다려|기다리|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|'
                        rf'{_STOP_JA}|待って|[止や]め(?:て|る|よう|ます)|(?:進め|続け|始め)ないで', re.I)
@@ -56,6 +56,18 @@ _ORDER = re.compile('|'.join((
     rf"(?:^\W*|、|まだ|これ以上|{_WORK_JA})\s*(?:進め|続け|始め)ないで")), re.I)
 
 
+# A plain ban of the whole work: "Do not create it." "Do not make the header bigger" only changes the design.
+_BANNED = re.compile('|'.join((
+    rf"\b(?:do\s+not|don['’]?t|never)\s+(?:create|build|design|make|draw|produce)\b(?!\s+(?:\w+\s+)?app\b)(?:{_THE_WORK}|\s+(?:anything|more))*(?:{_END}|\s*,)",
+    rf"^\W*(?:(?:{_NOW_KO}|{_WORK_KO}|이거|그거|이건|그건|아직|더|더\s*이상|아무것도|본제작(?:은|을)?)\s*)*(?:(?:만들|제작하|디자인하|그리)지\s*(?:마|말)|(?:제작|생성)\s*금지)",
+    rf"^\W*(?:(?:まだ|もう|これ以上|何も|それ[をは]?|これ[をは]?|{_WORK_JA})[、\s]*)*(?:作ら|作成し|制作し|描か|デザインし)ないで")), re.I)
+
+
+# "Do not stop" and "I'll wait" let the work go on.
+_NO_STOP = (r"\b(?:do\s+not|don['’]?t|never|no\s+need\s+to|without)\s+(?:stop|cancel|paus|wait|abort)\w*|\b(?:I|we)(?:['’]ll|\s+will|\s+can)\s+wait\b|\bcan(?:['’]?t|not)\s+wait\b|"
+            r'(?:취소|중단|중지|보류)(?:하)?지\s*(?:마|말)|멈추지\s*(?:마|말)|기다리(?:고\s*있|겠)|待って(?:い)?ます|(?:中止|中断|停止)しないで|止めないで')
+
+
 def _sentence(pattern, text, ignored):
     parts = re.split(r'[.!?。！？\n]+', re.sub(ignored, ' ', _without_urls(text), flags=re.I | re.M))
     return next((part.strip() for part in parts if pattern.search(part.strip())), None)
@@ -73,7 +85,11 @@ def authoring_held(text):
 
 def stop_unclear(text):
     """The sentence with a stop word that can also name a part of the product, or None. Only the user can tell."""
-    return None if stop_order(text) else _sentence(_MAY_STOP, text, _CONTROL)
+    return None if stop_order(text) else _sentence(_MAY_STOP, text, _CONTROL + '|' + _NO_STOP)
+
+
+def work_banned(text):
+    return _sentence(_BANNED, text, _CONTROL + '|' + _PRODUCT) is not None
 
 
 def goes_on(text):
@@ -83,13 +99,21 @@ def goes_on(text):
                 and not re.search(_NOT_ON + r"|\bnot\s+(?:go|continue|proceed)|지\s*(?:마|말|않)|ないで|안\s*(?:해|하)", text, re.I))
 
 
+_LOOK_ONLY = r'research[ -]?only|inspect[ -]?only|조사만|리서치만|분석만|검토만|열람만|調査のみ'
+
+
+def scope_unclear(text):
+    """The user can mean that the design work ends too. A ban on the app code alone does not say so."""
+    return bool(re.search(_LOOK_ONLY + r'|구현(?:하지\s*(?:마|말)|\s*금지)|(?:do\s+not|don.t|never)\s+(?:implement|(?:build|make|create)\s+(?:\w+\s+)?app)\b', text, re.I))
+
+
 def authoring_excluded(text):
     if re.search(r'^\s*(?:please\s+)?(?:how\s+(?:do|can|to|should)|explain)\b|'
                  r'(?:방법|절차)(?:만|을|를)?\s*(?:설명|알려)|설명만\s*해|'
                  r'(?:디자인|시안)(?:은|는|을|를)?\s*(?:제외|없이|금지|말고)|'
                  r'\b(?:no|without|skip|exclude)\s+(?:the\s+)?design\b(?!\s+system)', text, re.I):
         return True
-    return bool(re.search(r'research[ -]?only|inspect[ -]?only|references?\s+only|조사만|리서치만|분석만|참고만|참조만|검토만|열람만|調査のみ|(?:do not|don.t|never)\s+(?:create|build|design|make|implement)|(?:만들|제작하|디자인하|구현하)지\s*(?:마|말)|(?:제작|생성|구현)\s*금지', text, re.I))
+    return bool(re.search(_LOOK_ONLY + r'|references?\s+only|참고만|참조만|(?:do not|don.t|never)\s+(?:create|build|design|make|implement)|(?:만들|제작하|디자인하|구현하)지\s*(?:마|말)|(?:제작|생성|구현)\s*금지', text, re.I))
 
 
 # A plain order for one draft, in the words that people use for it.
@@ -115,7 +139,7 @@ def authoring_requested(text):
 
 def native_excluded(text):
     """The text plainly leaves out Figma. A doubtful wording is a question for the host, not a ban."""
-    from review_destination import read
+    from review_destination import read, without_tools
     target = r'(?:figma|피그마|フィグマ)'
     prohibited = (target + r'(?:는|은|에|에서|을|를)?\s*'
                   r'(?:(?:작업|사용|접근|진입)(?:하)?(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)|\s*금지)|들어가(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)))|'
@@ -124,7 +148,7 @@ def native_excluded(text):
                  r'\b(?:proceed|work|respond)\s+(?:in\s+)?text\s+only\b|'
                  r'텍스트(?:로만|만으로)\s*(?:진행|작업|응답|설명|답변|해줘)|^\s*텍스트만[.!]?\s*$|'
                  r'텍스트\s*전용(?:으로)?\s*(?:진행|작업)|文字のみ')
-    return read(text) == ('local', True) or bool(re.search(prohibited + '|' + text_only, text, re.I))
+    return read(text) == ('local', True) or bool(re.search(prohibited + '|' + text_only, without_tools(text), re.I))
 
 
 UI = (r'\b(?:apps?|applications?|websites?|web|landing|dashboard|pages?|games?|campaign|screens?|ui|front[- ]?end)\b|'

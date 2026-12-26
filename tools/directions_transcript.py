@@ -90,6 +90,33 @@ def _correlate_question_answers(questions_by_id, pairs, *, check_question_text=F
     return matched, tuple(dict.fromkeys(matched_qids))
 
 
+def _picks(pairs, qids):
+    return [value.strip() for qid, values, _ in pairs if qid in qids for value in values if value.strip()]
+
+
+def _stops(message, figma, said=None):
+    """The user stops the work, forbids it or leaves out Figma.
+
+    The host wrote the description of an option on a card. There "Do not build dark mode" is no ban of the work, but a plain stop counts."""
+    from design_intent import authoring_held, work_banned
+    from review_destination import bans_figma
+    said = said or message.get('question_picks') or [message['text']]
+    return (any(authoring_held(t) for t in [*said, *message.get('question_reply_matches', [])])
+            or any(work_banned(t) or figma and bans_figma(t) for t in said))
+
+
+def _doubtful(said, figma):
+    from design_intent import scope_unclear, stop_unclear
+    from review_destination import bans_work
+    return any(stop_unclear(t) or scope_unclear(t) or figma and bans_work(t) for t in said)
+
+
+def _require_no_doubt(doubt):
+    if doubt:
+        raise ValueError(f'This message can mean that the user stops the work or excludes Figma: "{doubt.strip()[:200]}". '
+                         'Ask the user once whether to go on with the request. An answer such as "yes" or "go on" clears this, and so does the request or the choice itself')
+
+
 def _matches_direct_request(message, request):
     needle = request.strip()
     if message.get('question_reply_matches'):
@@ -173,7 +200,7 @@ def _messages(path, *, app_review=False, include_question_replies=False, check_t
                     role = 'user'
                     text = payload.get('output') if isinstance(payload.get('output'), str) else json.dumps(payload.get('output'), ensure_ascii=False)
                     extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
-                             'question_call_id': call_id, 'question_ids': qids,
+                             'question_call_id': call_id, 'question_ids': qids, 'question_picks': _picks(pairs, qids),
                              'question_answers': [(calls_by_id[call_id][qid].get('question') or '', values[0].strip())
                                                   for qid, values, _ in pairs if len(values) == 1 and qid in qids]}
         elif record.get('type') == 'event_msg' and payload.get('type') in ('user_message', 'agent_message'):
@@ -186,7 +213,7 @@ def _messages(path, *, app_review=False, include_question_replies=False, check_t
                 matched, qids = _correlate_question_answers(all_questions_by_id, pairs, check_question_text=True)
                 if matched:
                     extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
-                             'question_ids': qids}
+                             'question_ids': qids, 'question_picks': _picks(pairs, qids)}
                 else:
                     role = None
         if role in ('user', 'assistant'):
@@ -322,7 +349,7 @@ def _persist_admission(path, result, *, replace_identity=None, replace_bytes=Non
 
 def _app_human(draft, path, expected, *, request=None):
     """Only the current, visible native presentation can authorize app work."""
-    from design_intent import authoring_excluded, authoring_held, native_excluded
+    from design_intent import authoring_excluded
     data, manifest = draft['data'], draft['draft']
     report = _facade()._native_review(manifest['path'], data)
     observed = _facade().read(data['native_review']['readback']).get('observed_at')
@@ -357,7 +384,7 @@ def _app_human(draft, path, expected, *, request=None):
             instruction, presented, decision = message, None, None
             continue
         if message.get('question_reply_matches'):
-            if any(authoring_held(t) or authoring_excluded(t) or native_excluded(t) for t in message['question_reply_matches']):
+            if _stops(message, True) or request and any(authoring_excluded(t) for t in message['question_picks']):
                 instruction = presented = decision = None
             answers = [a for q, a in message.get('question_answers', []) if not request and _compare_prompt(q, data, manifest['sha256'])]
             if presented and len(answers) == 1:
@@ -373,7 +400,7 @@ def _app_human(draft, path, expected, *, request=None):
                         r'(?:계속|알아서)\s*(?:진행)?(?:해\s*(?:줘|주세요)?)?|(?:please\s+)?continue|'
                         r'(?:progress|status)(?:\s+update)?)[.!?。]?', text, re.I):
             continue
-        if request and instruction and (authoring_held(text) or authoring_excluded(text) or native_excluded(text)):
+        if request and instruction and (_stops(message, True) or authoring_excluded(text)):
             instruction = presented = None
         decision = None
         if presented is None:
@@ -410,7 +437,8 @@ def _human(draft, source, *, expected=None):
         raise ValueError('A direct review requires admit-direct, not a candidate selection')
     if 'brief' in data and _facade()._app_review(data):
         return _app_human(draft, path, expected)
-    from design_intent import authoring_held, native_excluded
+    from design_intent import goes_on
+    figma, doubt, ended = data.get('review_destination') == 'figma', None, ''
     messages = _messages(path)
     presented, answer, recorded, revoked_at = False, None, None, 0
     native_report, native_anchor, observed_at = None, False, None
@@ -454,11 +482,17 @@ def _human(draft, source, *, expected=None):
             continue
         text = message['text'].strip()
         wrapped = re.fullmatch(r'<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>', text, re.S)
-        said = [value for _, values, _ in _parse_question_output(wrapped.group(1)) for value in values] if wrapped else message.get('question_reply_matches') or [text]
-        # A stop ends the choice wherever it stands. Only a new choice lets the work go on.
-        if any(authoring_held(t) or data.get('review_destination') == 'figma' and native_excluded(t) for t in said):
-            revoked_at, answer = message['prefix_length'], None
+        said = [value for _, values, _ in _parse_question_output(wrapped.group(1)) for value in values] if wrapped else message.get('question_picks') or [text]
+        if text.startswith('<') and not wrapped:  # A note of the host in a user record.
             continue
+        # A stop ends the choice wherever it stands. Only a new choice lets the work go on.
+        if _stops(message, figma, said):
+            revoked_at, answer, doubt, ended = message['prefix_length'], None, None, '; '.join(said)
+            continue
+        if doubt and any(goes_on(t) for t in said):
+            doubt = None
+        elif _doubtful(said, figma):
+            doubt = '; '.join(said)
         if wrapped:
             try:
                 replies = json.loads(wrapped.group(1))
@@ -489,21 +523,22 @@ def _human(draft, source, *, expected=None):
         if re.search(r'\breselect\b|\brevoke\b|^rework$|\brework\s+(?:the\s+)?(?:directions?|selection)\b|cancel.*selection|선택\s*취소|'
                      r'다시\s*(?:선택|고를)(?!\s*(?:할\s*)?필요\s*없|.{0,4}안\s*해도)(?:할게|하겠|해\s*줘|하자|할래|래|게)|(?:시안|방향)(?:을|를)?\s*다시\s*(?:선택|고르)(?!.{0,6}(?:필요\s*없|안\s*해도))|'
                      r'^(?:reject|none|둘다아니|전부거절)$', text, re.I):
-            revoked_at = message['prefix_length']
-            answer = None
+            revoked_at, answer, ended = message['prefix_length'], None, message['text']
             continue
         # Legacy exact IDs remain valid; title prose must be an unambiguous affirmative decision.
         matched = next((c for identity, c in by_id.items() if re.fullmatch(re.escape(identity) + r'(?:\s+' + re.escape(c['sha256']) + r')?', text.strip(), re.I)), None)
         if matched is None:
             matched = _title_choice(data['candidates'], text)
         if matched:
-            answer = dict(message, candidate=matched)
+            answer, doubt = dict(message, candidate=matched), None
             if expected and message['prefix_length'] == expected.get('prefix_length'):
                 recorded = answer
     if answer is None:
         raise ValueError('No actual exact user selection after current presentation, or choice was revoked. '
                          'Show the whole current selection-prompt.txt' + (' with its Figma links' if data.get('review_destination') == 'figma' else '') +
-                         ' in a final message or as the question of a card. Then the user answers with only one candidate id')
+                         ' in a final message or as the question of a card. Then the user answers with only one candidate id' +
+                         (f'. This message ended the last choice: "{ended.strip()[:200]}"' if ended else ''))
+    _require_no_doubt(doubt)
     if expected is not None:
         if recorded is None or recorded['prefix_length'] <= revoked_at or answer['candidate']['id'] != recorded['candidate']['id']:
             raise ValueError('Selection was revoked or superseded by a newer actual choice')
@@ -525,16 +560,15 @@ def _require_fresh_decision(previous, human):
 
 def _current_instruction(messages, request, figma, expected=None):
     """The last user message that still authorizes the request. A later stop, ban or change ends it."""
-    from design_intent import authoring_excluded, authoring_held, direction_mode, goes_on, native_excluded, stop_unclear
-    from review_destination import bans_work
+    from design_intent import authoring_excluded, direction_mode, goes_on
     answer = recorded = doubt = None
     ended = ''
     for message in messages:
         if message['role'] != 'user':
             continue
-        texts = message.get('question_reply_matches') or [message['text']]
+        texts = message.get('question_picks') or [message['text']]
         matches = _matches_direct_request(message, request)  # The caller has checked the scope of the request itself.
-        if any(authoring_held(t) or (figma and not matches and native_excluded(t)) for t in texts):
+        if _stops(message, figma and not matches):
             answer = recorded = doubt = None
             ended = message['text']
         elif matches:
@@ -547,11 +581,10 @@ def _current_instruction(messages, request, figma, expected=None):
             ended = message['text']
         elif doubt and any(goes_on(t) for t in texts if not t.lstrip().startswith('<')):  # A host note in a user record clears nothing.
             doubt = None
-        elif any(stop_unclear(t) or (figma and bans_work(t)) for t in texts):
+        elif _doubtful(texts, figma):
             doubt = message['text']
-    if answer and doubt:
-        raise ValueError(f'This message can mean that the user stops the work or excludes Figma: "{doubt.strip()[:200]}". '
-                         'Ask the user once whether to go on with the request. An answer such as "yes" or "go on" clears this, and so does the request itself')
+    if answer:
+        _require_no_doubt(doubt)
     if answer is None or (expected is not None and recorded is None):
         raise ValueError('No actual current managed user instruction matches the literal product request' + (
             f'. This later message ended it: "{ended.strip()[:200]}". To go on with this request, the user sends it again' if ended else ''))
