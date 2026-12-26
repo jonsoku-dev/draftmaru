@@ -803,7 +803,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
         status_line = header_bytes.split(b'\r\n', 1)[0].decode('ascii', errors='replace')
         if ' 101 ' not in status_line:
             sock.close()
-            raise ConnectionError(f'CDP WebSocket rejected handshake: {status_line}')
+            raise ConnectionError(f'CDP WebSocket rejected handshake: {status_line}. The browser on port {self.port} has no page {self.ws_path}. '
+                                  f'Open http://{local_endpoint.host_header(self.port)}/json and give the target the path of webSocketDebuggerUrl as ws_path')
         self._sock = sock
         sock.sendall(_ws_encode_client_frame(0x1, b'{"id": 0, "method": "Page.enable"}'))  # Chrome then tells about loading and dialogs.
         return sock

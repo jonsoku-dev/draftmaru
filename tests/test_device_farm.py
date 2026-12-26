@@ -1059,7 +1059,7 @@ class AgentTests(unittest.TestCase):
             device_farm.WebViewCdpDriver({'cdp_port': 80})
         failed = b'{"id":1,"error":"no page"}'
         for reply, error, message in (
-                ((b'',), ConnectionError, 'handshake closed'), ((b'HTTP/1.1 403 No\r\n\r\n',), ConnectionError, 'rejected handshake: HTTP/1.1 403'),
+                ((b'',), ConnectionError, 'handshake closed'), ((b'HTTP/1.1 403 No\r\n\r\n',), ConnectionError, 'rejected handshake: HTTP/1.1 403.*/json and give .* as ws_path'),
                 ((self.HELLO, b''), ConnectionError, 'Unexpected WebSocket EOF'), ((self.HELLO, b'\x88\x00'), ConnectionError, 'closed by target'),
                 ((self.HELLO, b'\x81\x7f' + struct.pack('!Q', 1 << 40)), ValueError, 'exceeds size limit'),
                 ((self.HELLO, bytes([0x81, len(failed)]) + failed), RuntimeError, 'CDP error in Page.enable: no page')):
