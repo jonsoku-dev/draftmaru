@@ -336,6 +336,21 @@ class MultiTabControlTests(unittest.TestCase):
         with patch.object(control, 'RELAY_TTL', 0):
             self.assertEqual(control.native_state(self.root)['native_status'], 'unverified')
 
+    def _two_files_with_an_old_panel_in_the_second(self):
+        server, settings = self.start_server()
+        old = self._poll_payload('tab-b1', 'fileB', '12:2', plan='professional', seat='full')
+        old['runtime'] = {**old['runtime'], 'generation': 'a' * 32}
+        for payload in (self._poll_payload('tab-a1', 'fileA', '12:1', plan='professional', seat='full'), old):
+            self.assertEqual(self.post(server, settings, '/control/poll', payload)[0], 200)
+
+    def test_the_wait_for_the_plugin_ends_although_an_old_panel_polls_last(self):
+        self._two_files_with_an_old_panel_in_the_second()
+        self.assertEqual(control.setup_status(self.root)['next_action'], 'ready')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = control.main(['metrics', 'watch', '--workspace', str(self.root), '--until-ready', '--interval', '0.1', '--count', '1'])
+        self.assertEqual((code, json.loads(output.getvalue())['runtime_status']), (0, 'current-self-reported'))
+
 
 if __name__ == '__main__':
     unittest.main()

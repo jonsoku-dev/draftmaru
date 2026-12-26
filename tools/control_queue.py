@@ -462,7 +462,7 @@ def _live_metrics_state(root):
     runtime_current = False
     if plugin_online:
         try:
-            native = _fc().native_state(root, session_id=client.get('session_id') if client else None)
+            native = _fc().native_state(root)
             runtime_status = native.get('native_status') or 'unverified'
             runtime_current = runtime_status == 'current-self-reported'
         except (OSError, ValueError):
