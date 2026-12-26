@@ -750,7 +750,7 @@ def main(argv=None):
             copies = installed_copies(NAME)
         except SetupStop:
             copies = []
-        if len(copies) != 1 or copies[0][1].resolve() == ROOT:
+        if len(copies) != 1:
             say('Stopped: The installed plugin was replaced while the setup ran. Run the setup command again.')
             return 1
         say(f'\nDraftmaru was updated: {copies[0][1]}')

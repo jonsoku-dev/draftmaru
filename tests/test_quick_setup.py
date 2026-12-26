@@ -322,12 +322,16 @@ class RunTests(unittest.TestCase):
                 self.assertRaises(quick_setup.Replaced):
             setup.setup.check()
         page = mock.Mock(server_port=1234, prefix='/secret/')
-        with mock.patch.object(quick_setup, 'drive', side_effect=quick_setup.Replaced), mock.patch.object(quick_setup, 'open_page', lambda _board: page), \
-                mock.patch.object(quick_setup.os, 'execv', side_effect=SystemExit) as run, contextlib.redirect_stdout(io.StringIO()), \
-                self.assertRaises(SystemExit):
-            quick_setup.main(['--port', '1'])
-        self.assertEqual(run.call_args.args[1][1:], ['-B', str(successor / 'tools/quick_setup.py'), '--port', '1'])
-        self.assertEqual(os.environ.pop(quick_setup.PAGE_ADDRESS), '1234 /secret/')
+        # The release can have the version, and so the folder, of the code that was installed before it.
+        for running in (quick_setup.ROOT, successor.resolve()):
+            with self.subTest(running=running), mock.patch.object(quick_setup, 'ROOT', running), \
+                    mock.patch.object(quick_setup, 'drive', side_effect=quick_setup.Replaced), \
+                    mock.patch.object(quick_setup, 'open_page', lambda _board: page), \
+                    mock.patch.object(quick_setup.os, 'execv', side_effect=SystemExit) as run, contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                quick_setup.main(['--port', '1'])
+            self.assertEqual(run.call_args.args[1][1:], ['-B', str(successor / 'tools/quick_setup.py'), '--port', '1'])
+            self.assertEqual(os.environ.pop(quick_setup.PAGE_ADDRESS), '1234 /secret/')
 
     def test_an_install_that_the_startup_check_fixed_to_a_tag_follows_releases_again(self):
         name, calls = self.installed('git'), []
