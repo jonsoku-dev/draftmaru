@@ -349,7 +349,7 @@ def _persist_admission(path, result, *, replace_identity=None, replace_bytes=Non
 
 def _app_human(draft, path, expected, *, request=None):
     """Only the current, visible native presentation can authorize app work."""
-    from design_intent import authoring_excluded
+    from design_intent import later_excluded
     data, manifest = draft['data'], draft['draft']
     report = _facade()._native_review(manifest['path'], data)
     observed = _facade().read(data['native_review']['readback']).get('observed_at')
@@ -384,7 +384,7 @@ def _app_human(draft, path, expected, *, request=None):
             instruction, presented, decision = message, None, None
             continue
         if message.get('question_reply_matches'):
-            if _stops(message, True) or request and any(authoring_excluded(t) for t in message['question_picks']):
+            if _stops(message, True) or request and any(later_excluded(t) for t in message['question_picks']):
                 instruction = presented = decision = None
             answers = [a for q, a in message.get('question_answers', []) if not request and _compare_prompt(q, data, manifest['sha256'])]
             if presented and len(answers) == 1:
@@ -400,7 +400,7 @@ def _app_human(draft, path, expected, *, request=None):
                         r'(?:계속|알아서)\s*(?:진행)?(?:해\s*(?:줘|주세요)?)?|(?:please\s+)?continue|'
                         r'(?:progress|status)(?:\s+update)?)[.!?。]?', text, re.I):
             continue
-        if request and instruction and (_stops(message, True) or authoring_excluded(text)):
+        if request and instruction and (_stops(message, True) or later_excluded(text)):
             instruction = presented = None
         decision = None
         if presented is None:
@@ -560,7 +560,7 @@ def _require_fresh_decision(previous, human):
 
 def _current_instruction(messages, request, figma, expected=None):
     """The last user message that still authorizes the request. A later stop, ban or change ends it."""
-    from design_intent import authoring_excluded, direction_mode, goes_on
+    from design_intent import direction_mode, goes_on, later_excluded
     answer = recorded = doubt = None
     ended = ''
     for message in messages:
@@ -575,7 +575,7 @@ def _current_instruction(messages, request, figma, expected=None):
             answer, doubt = message, None
             if expected and message['prefix_length'] == expected.get('prefix_length'):
                 recorded = message
-        elif any(authoring_excluded(t) or direction_mode(t)['mode'] in ('direct', 'compare')
+        elif any(later_excluded(t) or (mode := direction_mode(t, later=True)['mode']) == 'compare' or mode == 'direct' and not goes_on(t)
                  or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
             answer = recorded = doubt = None
             ended = message['text']

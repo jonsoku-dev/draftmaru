@@ -299,6 +299,16 @@ class RecordedRequestTests(unittest.TestCase):
                     self.assertTrue(self.precheck(doubt, later)['passed'], later)
                 self.assertFalse(self.precheck(doubt, 'Stop.', 'go on')['passed'])
 
+    def test_a_word_to_go_on_with_this_design_keeps_the_request(self):
+        for text in ('この画面のまま進めてください', 'このデザインのまま進めてください', 'はい、1案で進めてください', '시안은 하나면 충분해요. 계속해 줘', '이 디자인에 맞게 계속해 줘', '이 디자인 그대로 계속해 줘',
+                     'Can you make one screen wider?', 'The two drafts in the inbox look good, go on', '기존 디자인에 맞게 버튼 색 고쳐 줘', 'How do I open the draft?',
+                     'Do not use Figma AI for the pictures.', '로컬 HTML도 같이 저장해줘.'):
+            with self.subTest(text):
+                self.assertTrue(self.precheck(text)['passed'])
+        for text in ('Make one direction for a bakery page', 'Compare two directions', '시안 3개로 진행해 줘', '만들지 마세요', '作らないでください', 'Explain the layout. Do not create it.'):
+            with self.subTest(text):
+                self.assertIn('This later message ended it', self.precheck(text)['blocked_reason'])
+
     def test_a_report_about_figma_does_not_stop_the_work(self):
         for text in ('Why is the button not visible in Figma?', 'The page does not open in Figma', '피그마에 버튼이 안 보여요', 'I cannot find it in Figma, where is it?', 'Figmaに表示されないのですが',
                      'Do it without the Figma MCP', 'Leave it in Figma'):

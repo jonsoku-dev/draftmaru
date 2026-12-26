@@ -202,11 +202,19 @@ class DirectDesignTests(unittest.TestCase):
                         '로그인 화면 시안 하나만 그려 줘', '로그인 화면 시안 하나만 보여 줘', '로그인 화면이 필요해. 시안은 하나면 돼.',
                         '로그인 화면 한 가지 시안으로 디자인해 줘', '로그인 화면 비교 없이 디자인해 주세요', '로그인 화면 시안 하나 부탁해',
                         'ログイン画面のデザインを1案だけ作ってください', 'ログイン画面のデザインを一つ作成してください', '比較なしでログイン画面をデザインしてください',
-                        '既存のデザインシステムに合わせてログイン画面を作ってください', 'https://example.com/ を参考にログイン画面をデザインしてください'):
+                        '既存のデザインシステムに合わせてログイン画面を作ってください', 'https://example.com/ を参考にログイン画面をデザインしてください',
+                        '로그인 화면 하나만 디자인해 줘', '로그인 화면 1개만 그려 줘', '로그인 화면 하나만 피그마에 그려 줘', 'ログイン画面を1つFigmaに作ってください', 'ログイン画面を1つデザインしてください', 'ログイン画面を1つだけ作ってください',
+                        'I only need one draft of the login screen.', 'Make the login screen. One draft is enough.', 'I need a single login screen design', 'I want one login screen',
+                        'Make one design of the nail salon page. Show three designs in the gallery.', '네일샵 화면 시안 하나만 만들어 줘. 추천 디자인 3개를 보여 줘야 해.',
+                        'Make one design of a mail app inbox that shows two drafts and a sent mail.',
+                        'Follow the attached design and make the order page with 3 designs to choose from.'):
             with self.subTest(request):
                 self.assertEqual((design_intent.direction_mode(request)['mode'], design_intent.authoring_requested(request)), ('direct', True))
         for request, mode in (('案を3つ作ってください。1案を選びます', 'compare'), ('Show me two different directions and I pick one design', 'compare'),
-                              ('디자인 두 개 보여 줘. 하나 고를게', 'compare'), ('1案目で進めて', 'inspect-context'), ('ログイン画面を作ってください', 'inspect-context')):
+                              ('디자인 두 개 보여 줘. 하나 고를게', 'compare'),
+                              ('Make three drafts of the login page', 'compare'), ('Use the attached design system and make two designs of the login page', 'compare'),
+                              ('로그인 화면 디자인 세 개 만들어 줘', 'compare'), ('Make one design of each idea. Give me the two drafts, I pick', 'compare'),
+                              ('Make a gallery page that shows three designs', 'inspect-context'), ('1案目で進めて', 'inspect-context'), ('ログイン画面を作ってください', 'inspect-context')):
             with self.subTest(request):
                 self.assertEqual(design_intent.direction_mode(request)['mode'], mode)
 
