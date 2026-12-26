@@ -306,11 +306,11 @@ function nativeEditWrite(job) {
   node[edit.field==='borderRadius'?'cornerRadius':edit.field]=edit.after;
 }
 function nativeEditRemovedLinks(job) {
-  const {before,written,edit}=job;
+  const {before,written}=job;
   if(job.variable)return [];
   const ids=before.fills?[before.fills[0].boundVariables?.color?.id]
-    :edit.field.startsWith('font')?[before.bindings[edit.field]?.id,written.styleId!==before.styleId&&before.styleId]
-    :Object.values(before.bindings).map(binding=>binding?.id);
+    :[...Object.entries(before.bindings).filter(([key,binding])=>binding?.id!==written.bindings[key]?.id).map(([,binding])=>binding?.id),
+      written.styleId!==before.styleId&&before.styleId];
   return [...new Set(ids.filter(Boolean))];
 }
 async function nativeEditRestore(job,figma,plan) {
