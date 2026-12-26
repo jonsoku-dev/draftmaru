@@ -455,15 +455,15 @@ test('SVG patterns without one-to-one PNG geometry are omitted with reasons inst
     if (!observed) return;
     const { capture } = observed;
     // No stretched texture, no stroke-less ring, no image above a later shape, no dropped clip: each SVG is omitted whole.
-    // Only the exact user-space tile survives, as one 80 × 80 circular image.
+    // Only the exact tiles survive: one in user space as an 80 × 80 circle, and one in a rectangle whose corners grow with its SVG.
     assert.deepEqual(plain(capture.canvases.filter(item => item.canvas.status === 'captured').map(item => [item.canvas.captureMode, item.box.width, item.box.height, item.paint.borderRadius])),
-      [['svg-pattern-image', 80, 80, 40]]);
+      [['svg-pattern-image', 80, 80, 40], ['svg-pattern-image', 80, 80, 12]]);
     assert.deepEqual(capture.screen.elements.filter(element => element.kind === 'vector'), []);
     assert.deepEqual(capture.coverage.omissions.map(row => row.reason), [
       'SVG pattern does not fill its shape once (tiled or offset)', 'SVG pattern shape has a stroke',
       'SVG content paints after the pattern image', 'SVG pattern shape has partial opacity',
       'SVG pattern image aspect differs from its shape', 'SVG pattern shape is transformed',
-      'SVG pattern shape is clipped, masked or filtered', 'SVG beside the pattern image is too complex']);
+      'SVG pattern shape is clipped, masked or filtered', 'SVG beside the pattern image is too complex', 'SVG pattern image does not fill its tile once']);
     assert.deepEqual(plain([capture.coverage.complete, capture.coverage.reasons]), [false, ['unsupported content omitted']]);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-patterns-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -735,13 +735,17 @@ test('words above a picture that lies over the rest of their row leave the row',
   const html = `<!doctype html><title>Layers</title><body style="margin:0"><div style="position:relative;height:100px">
     <div id="row"><p style="margin:0;height:50px">Under</p><div style="position:relative;z-index:2;width:90px">Over</div></div>
     <div style="position:absolute;z-index:1;inset:0;background:#ffdd00"></div></div>
-    <div style="position:relative"><div><span style="position:relative;z-index:2">Beside</span></div></div>`;
+    <div style="position:relative"><div><span style="position:relative;z-index:2">Beside</span></div></div>
+    <div style="position:relative"><div style="background:#eeeeee"><p>Card</p><b style="position:relative;z-index:2">Above</b></div><div style="position:absolute;z-index:1;inset:0;background:#00ddff"></div></div>`;
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-layers' });
   if (!observed) return;
   const elements = observed.capture.screen.elements, at = words => elements.findIndex(element => element.text?.characters === words);
   const cover = elements.findIndex(element => element.paint?.background === '#ffdd00');
   assert.ok(at('Under') < cover && cover < at('Over'), 'the browser draws the picture between them');
   assert.equal(elements[at('Beside')].path.length, elements[at('Under')].path.length, 'nothing covers these words, so they stay where they are');
+  const card = elements.find(element => element.paint?.background === '#eeeeee'), over = elements.findIndex(element => element.paint?.background === '#00ddff');
+  assert.deepEqual([elements[at('Card')].path, elements[at('Above')].path], [[card.id], []], 'only the covered word leaves its card');
+  assert.ok(at('Card') < over && over < at('Above'));
 });
 
 test('a picture that its box shows from the side keeps that side', async t => {
@@ -863,12 +867,13 @@ test('width limits in percent, limits that cross and a very fine grid do not sto
   const columns = count => `background:#eeeeee;display:grid;grid-template-columns:repeat(${count},1fr)`;
   const html = `<!doctype html><title>Limits</title><style>body{margin:0}</style><nav aria-label="percent" style="display:flex;min-width:10rem;max-width:90%">a</nav>
     <nav aria-label="crossed" style="display:flex;min-width:320px;max-width:300px">a</nav><nav aria-label="pixels" style="display:flex;min-width:100px;max-width:400px">a</nav>
-    <nav aria-label="fine" style="${columns(96)}">a</nav><nav aria-label="coarse" style="${columns(64)}">a</nav>`;
+    <nav aria-label="wrapped" style="display:flex;flex-wrap:wrap;gap:8px 12px">a</nav><nav aria-label="fine" style="${columns(96)}">a</nav><nav aria-label="coarse" style="${columns(64)}">a</nav>`;
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-limits' });
   if (!observed) return;
   const hints = name => observed.capture.screen.elements.find(element => element.name === name).layoutHints;
   assert.deepEqual(['percent', 'crossed', 'pixels'].map(name => [hints(name).minWidth, hints(name).maxWidth]), [[160, undefined], [320, 320], [100, 400]]);
   assert.deepEqual([hints('fine'), hints('coarse').gridColumns], [undefined, 64]);
+  assert.deepEqual([hints('wrapped').gap, hints('wrapped').counterGap], [12, 8]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-limits-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { result } = await applyPlan(preparePlan(dir, observed.capture));
@@ -1017,11 +1022,22 @@ test('effects on ::before and text styles without a form in Figma are named', as
     ['<p style="font-variant:small-caps">Small <b>1</b></p>', ['CSS small caps']], ['<p style="text-decoration:overline"><b>over</b></p>', ['CSS overline']], ['<p style="text-decoration:underline wavy red">wavy</p>', ['CSS underline style']],
     ...['text-decoration-color:rgba(0,0,0,.15)', 'text-decoration-thickness:3px', 'text-underline-offset:4px'].map(css => [`<p style="text-decoration:underline;${css}">line</p>`, ['CSS underline style']]),
     ['<p style="text-emphasis:dot">marked</p>', ['CSS text emphasis']],
+    ['<p style="border:4px dashed #ff0000;border-top-color:#0000ff">edges</p>', ['mixed-color non-solid borders use the widest side color', 'non-solid CSS border style drawn as solid']],
+    [`<p style="box-shadow:${Array(9).fill('0 1px 2px #000').join()}">deep</p>`, ['unsupported CSS shadow']], [`<img alt="" src="data:image/png;base64,${PATTERN_PNG}" style="filter:sepia(1)">`, ['unsupported CSS filter chain']],
+    [`<p style="height:40px;background:url(data:image/png;base64,${PATTERN_PNG}) 0 0/10px 20px"></p>`, ['repeated CSS background drawn once']],
     [pseudo('content:"Read aloud";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'), []], [pseudo(box) + '<u>under</u> <s>through</s><p style="text-decoration:overline wavy"></p><p style="text-decoration:wavy underline transparent">Clear</p>', []]]) {
     const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Looks</title>' + html), { screenId: 'WEB-looks' });
     if (!observed) return;
     assert.deepEqual(plain(observed.capture.limitations), limitations, html);
   }
+});
+
+test('::before turned out of the page is named as missing', async t => {
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Turned</title><style>p::before{content:"Tilted";display:block;rotate:x 45deg}</style><p>Words</p>'), { screenId: 'WEB-turned-before' });
+  if (!observed) return;
+  const { screen, coverage } = observed.capture;
+  assert.deepEqual(plain(coverage.omissions), [{ elementId: 'el-2-before', reason: '::before or ::after position is unknown' }]);
+  assert.deepEqual(screen.elements.filter(element => element.text).map(element => element.text.characters), ['Words']);
 });
 
 test('a list item with a layout of its own keeps its number and counts for the next one', async t => {
@@ -1030,6 +1046,26 @@ test('a list item with a layout of its own keeps its number and counts for the n
   assert.deepEqual(observed.capture.screen.elements.map(element => element.text.characters), ['1.', 'One', '2.', 'Two', 'Three']);
   // The browser draws the number of an inline item inside the line, which has no measured place.
   assert.deepEqual(plain(observed.capture.limitations), ['list bullets and numbers']);
+});
+
+test('colors and filtered colors are those that the browser computes', async t => {
+  const looks = [...['lab(45 10 -50)', 'lab(60 40 -30)', 'lab(5 0 0)', 'lch(50 60 200)', 'lch(80 30 90 / .5)', 'oklab(.7 -.1 .1)', 'oklch(.6 .15 300)', 'color(display-p3 .2 .6 .4)'].map(color => [color, 'none']),
+    ...['sepia(1)', 'sepia(.4)', 'hue-rotate(90deg)', 'hue-rotate(200deg)', 'grayscale(.7)', 'saturate(2)', 'contrast(1.5)', 'invert(.8)', 'opacity(.5)', 'brightness(1.3) sepia(50%) hue-rotate(30deg)'].map(filter => ['#6482c8', filter])];
+  // A canvas paints each color with its filter, and the page writes the pixel that comes out into the label of the box.
+  const html = `<!doctype html><title>Colors</title><body><script>for (const [color, filter] of ${JSON.stringify(looks)}) {
+    const pen = document.createElement('canvas').getContext('2d'), box = document.createElement('main');
+    pen.filter = filter;pen.fillStyle = color;pen.fillRect(0, 0, 99, 99);
+    box.style.cssText = 'height:9px;background:' + color + ';filter:' + filter;box.setAttribute('aria-label', pen.getImageData(9, 9, 1, 1).data.join());document.body.append(box);
+  }</script>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-colors' });
+  if (!observed) return;
+  const { screen: { elements }, limitations } = observed.capture;
+  assert.deepEqual([elements.length, plain(limitations)], [looks.length, []]);
+  for (const [index, { name, paint: { background } }] of elements.entries()) {
+    const drawn = name.split(',').map(Number), own = background.slice(1).padEnd(8, 'f').match(/../g).map(part => Number.parseInt(part, 16));
+    // The browser rounds after each step, also when it stores a translucent pixel.
+    assert.ok(drawn.every((part, i) => Math.abs(part - own[i]) <= 2), `${looks[index].join(' ')}: ${own} is not ${drawn}`);
+  }
 });
 
 test('a box that the page cuts to a smaller one arrives cut', async t => {
@@ -1078,6 +1114,27 @@ test('the dashes of a line with a pathLength follow its real length', async t =>
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Dash</title><svg width="200" height="20"><path d="M0 10H200" pathLength="1" stroke="#ff0000" stroke-dasharray="1 2" stroke-dashoffset="1"/></svg>'), { screenId: 'WEB-dash' });
   if (!observed) return;
   assert.match(observed.capture.screen.elements.find(element => element.kind === 'vector').svg, /stroke-dasharray="200 400" stroke-dashoffset="200"/);
+});
+
+test('a part of an SVG that only CSS moves and a gradient with a direction stay as they are', async t => {
+  const html = `<!doctype html><title>Moved</title><svg width="100" height="50" viewBox="0 0 50 25"><defs><linearGradient id="down" x1="1.2e-08" x2="0" y2="100%" gradientTransform="rotate(5)"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>
+    <rect width="9" height="9" fill="url(#down)" style="transform:translate(10px,5px) scale(2)"/></svg>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-moved' });
+  if (!observed) return;
+  const [{ svg }] = observed.capture.screen.elements;
+  assert.match(svg, /<linearGradient id="g0" x1="0" x2="0" y2="100%" gradientTransform="rotate\(5\)">/);
+  assert.match(svg, /transform="matrix\(2 0 0 2 10 5\)"/);
+});
+
+test('the plate behind an SVG and an oval photo with a line keep their colors around the picture', async t => {
+  const html = `<!doctype html><title>Plates</title><style>body{margin:0} svg,img{display:block;box-sizing:border-box;border:4px solid #cc0000}</style><svg width="60" height="40" style="background:#eeeeee;opacity:.5"><path d="M0 0h9v9z"/></svg>
+    <img alt="" src="data:image/png;base64,${PATTERN_PNG}" style="width:120px;height:80px;border-radius:50%">`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-plates' });
+  if (!observed) return;
+  const { screen: { elements: [oval, plate, icon] }, images: [photo] } = observed.capture;
+  assert.deepEqual(plain([plate.kind, plate.paint, icon.kind, icon.path, icon.paint ?? null]), ['frame', { background: '#eeeeee', borderColor: '#cc0000', borderWidth: 4, opacity: .5 }, 'vector', [plate.id], null]);
+  assert.deepEqual(plain([oval.box, photo.box, photo.paint.alphaMasks.length]), [{ x: 0, y: 40, width: 120, height: 80 }, { x: 4, y: 44, width: 112, height: 72 }, 1]);
+  assert.match(oval.svg, /A56 36 [^"]*" fill="#cc0000"/);
 });
 
 test('arrowheads of SVG lines are named when the page draws them', async t => {
@@ -1316,15 +1373,18 @@ test('a page with too many layers arrives as far as they reach', async t => {
 test('an oval stays an oval', async t => {
   const html = `<!doctype html><title>Ovals</title><style>div{width:200px;height:80px;margin:4px}</style><div style="border-radius:50%;background:#f59e0b;border:4px solid #7c2d12"></div>
     <div style="border-radius:50% 50% 0 0/100% 100% 0 0;background:linear-gradient(90deg,#ff0000,#0000ff)"></div><div style="border-radius:50%;overflow:hidden;background:#00ff00">Words</div>
-    <div style="border-radius:50%;background:#123456;width:80px"></div><div style="border-radius:999px;background:#654321"></div>`;
+    <div style="border-radius:50%;background:#123456;width:80px"></div><div style="border-radius:999px;background:#654321"></div>
+    <div style="border-radius:50%;background:radial-gradient(40px 20px at 25% 50%,#ff0000,#0000ff)"></div>`;
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-ovals' });
   if (!observed) return;
   const { elements } = observed.capture.screen, vectors = elements.filter(element => element.kind === 'vector');
   assert.deepEqual(plain(observed.capture.limitations), []);
   assert.match(vectors[0].svg, /<path d="M104 0H104A104 44 0 0 1 208 44V44A104 44 0 0 1 104 88H104A104 44 0 0 1 0 44V44A104 44 0 0 1 104 0Z" fill="#f59e0b"\/><path fill-rule="evenodd" d="[^"]*A100 40 [^"]*" fill="#7c2d12"\/>/);
   assert.match(vectors[1].svg, /<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="200" y2="40">.*A100 80 /);
+  const [, wide, high, x, y] = /<radialGradient [^>]*gradientTransform="matrix\((\S+) 0 0 (\S+) (\S+) (\S+)\)"/.exec(vectors[3].svg).map(Number), edge = Number(/offset="([^"]+)" stop-color="#0000ff"/.exec(vectors[3].svg)[1]);
+  assert.deepEqual([wide * edge, high * edge, x, y].map(Math.round), [40, 20, 50, 40]);
   const cut = elements.find(element => element.clipsContent);
-  assert.deepEqual(plain([vectors.length, cut.clipsContent, cut.paint.alphaMasks[0].kind, cut.paint.background]), [3, true, 'radial', undefined].map(value => value ?? null));
+  assert.deepEqual(plain([vectors.length, cut.clipsContent, cut.paint.alphaMasks[0].kind, cut.paint.background]), [4, true, 'radial', undefined].map(value => value ?? null));
   assert.deepEqual(['#123456', '#654321'].map(color => elements.find(element => element.paint?.background === color).paint.borderRadius >= 40), [true, true]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-ovals-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -1336,7 +1396,8 @@ test('each gradient of a background is drawn, in its order and place', async t =
   const photo = `url(data:image/png;base64,${PATTERN_PNG})`, looks = {
     over: `background:linear-gradient(#0000,#000000cc),${photo} center/cover`, two: 'background:linear-gradient(90deg,#ff000080,#0000),linear-gradient(#00ff00,#0000ff)',
     frame: 'border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,#ff0000,#0000ff) border-box', line: 'background:linear-gradient(#ff0000,#ff0000) 0 100%/50% 4px no-repeat #eeeeee',
-    glow: 'background:radial-gradient(circle at 0 0,#ff0000 0,#ffffff 50px)', spot: 'background:radial-gradient(40px 20px at 50% 50%,#ff0000,#ffffff)', px: 'background:linear-gradient(90deg,#ff0000 20px,#0000ff calc(100% - 20px))' };
+    glow: 'background:radial-gradient(circle at 0 0,#ff0000 0,#ffffff 50px)', spot: 'background:radial-gradient(40px 20px at 50% 50%,#ff0000,#ffffff)', px: 'background:linear-gradient(90deg,#ff0000 20px,#0000ff calc(100% - 20px))',
+    wide: 'background:linear-gradient(90deg,#ff0000,#0000ff) 0 0/200% 100% no-repeat' };
   const html = `<!doctype html><title>Gradients</title><style>section{width:200px;height:100px}</style>` + Object.entries(looks).map(([name, css]) => `<section aria-label="${name}" style="${css}"></section>`).join('');
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-gradients' });
   if (!observed) return;
@@ -1352,6 +1413,8 @@ test('each gradient of a background is drawn, in its order and place', async t =
   assert.deepEqual(plain([own('glow'), own('spot')].map(({ paint: { radialGradient: { centerX, centerY, radiusX, radiusY, stops } } }) => [centerX, centerY, Math.round(radiusX * 200 * stops.at(-1).position), Math.round(radiusY * 100 * stops.at(-1).position), stops.at(-1).color])),
     [[0, 0, 50, 50, '#ffffff'], [0.5, 0.5, 40, 20, '#ffffff']]);
   assert.deepEqual(plain(own('px').paint.linearGradient.stops.map(stop => Math.round(stop.position * 10))), [1, 9]);
+  const [window] = inside('wide'), [{ box: whole }] = elements.filter(element => element.path.at(-1) === window.id);
+  assert.deepEqual([window.clipsContent, window.box.width, whole.x, whole.width], [true, 200, window.box.x, 400], 'the box shows only the first half of its gradient');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-gradients-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { page } = await applyPlan(preparePlan(dir, capture)), spot = byElement(page, own('spot').id);
@@ -1377,10 +1440,12 @@ test('a blend mode, a glass panel and a turned picture look as in the browser', 
 
 test('the words of an SVG chart arrive as text over its shapes', async t => {
   const html = `<!doctype html><title>Chart</title><style>body{margin:0;font:12px Arial,"Liberation Sans"}</style><svg width="200" height="100" viewBox="0 0 100 50"><rect x="10" y="10" width="20" height="30" fill="#2563eb"/>
-    <text x="20" y="48" text-anchor="middle" font-size="6" fill="#ff0000">Jan</text><foreignObject x="50" y="10" width="50" height="20"><p style="margin:0;color:#00ff00">Legend</p></foreignObject></svg>`;
+    <text x="20" y="48" text-anchor="middle" font-size="6" fill="#ff0000">Jan</text><foreignObject x="50" y="10" width="50" height="20"><p style="margin:0;color:#00ff00">Legend</p></foreignObject>
+    <image href="data:image/png;base64,${PATTERN_PNG}" x="60" y="35" width="10" height="10"/></svg>`;
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-chart' });
   if (!observed) return;
-  const { screen, coverage } = observed.capture, [chart, month, legend] = screen.elements;
+  const { screen, coverage, images } = observed.capture, [chart, month, legend] = screen.elements;
+  assert.deepEqual(plain(images.map(image => [image.requestTarget, image.status, image.box])), [['data:image/png;base64,' + PATTERN_PNG, 'loaded', { x: 120, y: 70, width: 20, height: 20 }]]);
   assert.deepEqual([screen.elements.length, chart.kind, coverage.omissions], [3, 'vector', undefined]);
   assert.deepEqual(plain([month.text.characters, month.text.color, month.text.fontSize, month.text.textAlignHorizontal, legend.text.characters, legend.text.color]), ['Jan', '#ff0000', 12, 'center', 'Legend', '#00ff00']);
   assert.ok(Math.abs(month.box.x + month.box.width / 2 - 40) < 1);
@@ -1391,6 +1456,23 @@ test('a web font for a few signs does not name the font of the text', async t =>
   const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-dots-font' });
   if (!observed) return;
   assert.notEqual(observed.capture.screen.elements[0].text.fontFamily, 'Dots');
+});
+
+test('a filled icon keeps its fill when the font is a file of the page', async t => {
+  const font = Buffer.from(/font\/ttf;base64,([^)]+)/.exec(fs.readFileSync(path.join(FIXTURE, 'icons.html'), 'utf8'))[1], 'base64');
+  const html = `<!doctype html><title>Font file</title><style>@font-face{font-family:Signs;src:url(/signs.ttf)} i{display:block;font:normal 24px Signs}</style><i>home</i><i style="font-variation-settings:'FILL' 1">home</i>`;
+  const server = http.createServer((request, response) => response.end(request.url === '/signs.ttf' ? font : html));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const observed = await capturePage(t, `http://127.0.0.1:${server.address().port}/`, { screenId: 'WEB-font-file' });
+    if (!observed) return;
+    const { canvases, limitations } = observed.capture;
+    assert.deepEqual(plain(limitations), ['icon font glyphs captured as images']);
+    assert.equal(new Set(canvases.map(item => item.canvas.dataUrl)).size, 2);
+    assert.equal(observed.fonts, 1, 'the page keeps only its own font');
+  } finally {
+    server.close();
+  }
 });
 
 test('the background of the page fills the whole page', async t => {
