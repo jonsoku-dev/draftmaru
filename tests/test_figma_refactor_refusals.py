@@ -90,7 +90,7 @@ class RefactorTests(unittest.TestCase):
                 ('names in equal columns', ((10, 10, 40, 40), (110, 10, 70, 40), (10, 70, 55, 40), (110, 70, 60, 40)), {'direction': 'GRID', 'column_gap': 30, 'row_gap': 20}),
                 ('a narrow and a wide column', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 40, 40), (72, 76, 200, 40)), {'direction': 'HORIZONTAL', 'wrap': True, 'gap': 16}),
                 ('columns that only values share', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 25, 40), (72, 76, 200, 40)), None),
-                ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2']}),
+                ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2'], 'before_places': [['1:0', 0, 0, 400, 300], ['1:1', 10, 10, 40, 40], ['1:2', 10, 60, 60, 40]]}),
                 ('centred row', ((24, 12, 40, 40), (80, 16, 100, 32)), {'direction': 'HORIZONTAL', 'gap': 16, 'counter_axis_align': 'CENTER'}),
                 ('labels on one bottom line', ((24, 12, 40, 20), (80, 18, 100, 14)), {'direction': 'HORIZONTAL', 'counter_axis_align': 'MAX'}),
                 ('uneven gaps', ((24, 12, 40, 40), (80, 12, 60, 40), (300, 12, 90, 40)), None),

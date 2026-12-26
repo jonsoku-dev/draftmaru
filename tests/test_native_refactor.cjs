@@ -624,6 +624,26 @@ test('native_refactor gives no style to a layer that someone changed after the p
   }
 });
 
+test('native_refactor does not take back a move that someone made after the reading', async () => {
+  const layers = [['Nav', 40, 40, 400, 60, [['a', 16, 16, 40, 20], ['b', 72, 16, 40, 20]]]];
+  const layout = { frame: 'Nav', direction: 'HORIZONTAL', padding: [16, 0, 0, 16], gap: 16, children: ['a', 'b'] };
+  for (const [reason, change] of [
+    [null, ({ nodes }) => { nodes.Nav.x = 900; }],
+    [/^Nothing was changed\. "b" \(.+\) has another place or size than in the reading/, ({ nodes }) => { nodes.b.x = 300; }],
+    [/^Nothing was changed\. "Nav" \(.+\) has another place or size/, ({ nodes }) => { nodes.Nav.resize(500, 60); }],
+    [/^Nothing was changed\. "c" \(.+\) has another place or size/, ({ figma, nodes }) => { const c = figma.createRectangle(); nodes.Nav.appendChild(c); c.name = 'c'; }],
+    [/^Nothing was changed\. "Nav" \(.+\) has fewer layers/, ({ nodes }) => { nodes.a.visible = false; }],
+  ]) {
+    const h = await strictPage(layers), { nodes } = h;
+    const before_places = ['Nav', 'a', 'b'].map(name => [nodes[name].id, nodes[name].x, nodes[name].y, nodes[name].width, nodes[name].height]);
+    change(h);
+    const before = h.fake.serialize(), run = () => h.run({ layouts: [{ ...layout, before_places }] });
+    if (!reason) { await run(); assert.equal(nodes.Nav.layoutMode, 'HORIZONTAL'); continue; }
+    await assert.rejects(run, error => reason.test(error.message) && /Read the page and plan again\.$/.test(error.message));
+    assert.deepEqual(differences(h.fake.serialize(), before), []);
+  }
+});
+
 test('native_refactor does not take over the settings that a frame kept from an earlier Auto Layout', async () => {
   const layers = [['Card', 0, 0, 200, 100, [['a', 10, 10, 40, 20], ['b', 10, 42, 60, 20]]]];
   const h = await strictPage(layers), { variables } = h.figma, space = variables.createVariable('gap', variables.createVariableCollection('Own'), 'FLOAT');
