@@ -277,6 +277,29 @@ class PatternTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one piece'):
             patterns.build('signin', content={'sections': {'signin': ['Form']}})
 
+    def test_leaving_out_a_part_keeps_the_keys_of_the_others(self):
+        # A second run updates the layer with the same key, so the key of a part that is gone must not go to another part.
+        def keyed(**options):
+            found = {}
+
+            def walk(layer):
+                found[layer['key']] = (layer['type'], layer['name'])
+                for child in layer.get('children', []):
+                    walk(child)
+            walk(next(op for op in patterns.build(name, variant=variant, width=width, **options)['ops'] if op.get('as', '').startswith('screen/')))
+            return found
+        cases = [('landing', {'sections': {'landing': wanted}}) for wanted in (['Opening', 'How it works'], ['Next step', 'Classes'])]
+        cases += [(name, {path.split('.')[0]: {path.split('.')[1]: []} if '.' in path else []}) for name, lists in design_pattern_content.PARTS.items() for path in lists]
+        for name, chosen in cases:
+            for variant in patterns.PATTERNS[name]['variants']:
+                for width in (min(patterns.WIDTHS), max(patterns.WIDTHS)):
+                    if (variant, 'kilns' in chosen.get('dashboard', {})) == ('plan', True):
+                        continue
+                    with self.subTest(name=name, variant=variant, width=width, content=chosen):
+                        whole, part = keyed(), keyed(content=chosen)
+                        self.assertEqual({key: whole[key] for key in part.keys() & whole.keys()}, {key: part[key] for key in part.keys() & whole.keys()})
+                        self.assertGreater(len(part.keys() & whole.keys()), 1)
+
     def test_sample_content_is_said(self):
         note = lambda **options: [note for note in patterns.compose('landing', **options)[1] if 'sample' in note]
         self.assertRegex(note()[0], r'landing \d+.* drawings')
