@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import urllib.error
@@ -233,6 +234,34 @@ class FirstTask(unittest.TestCase):
         refused = urllib.error.URLError(PermissionError(1, 'Operation not permitted'))
         with self.server(self.project) as page, patch('urllib.request.OpenerDirector.open', side_effect=refused):
             self.assertEqual(self.look()['running_pages'], [page])
+
+    def test_the_command_prints_the_tasks_and_reads_no_chat_when_told(self):
+        self.write('index.html')
+        self.codex('one', 'Make the cart screen')
+        environment = {**os.environ, 'HOME': str(self.home), 'CODEX_HOME': str(self.home / 'codex'), 'CODEX_THREAD_ID': 'now'}
+
+        def command(*arguments):
+            return subprocess.run([sys.executable, '-B', str(ROOT / 'tools/first_task.py'), '--project', *arguments], env=environment, capture_output=True, text=True)
+        for more, wrote in (((), ['Make the cart screen']), (('--no-chats',), [])):
+            with self.subTest(more):
+                found = json.loads(command(str(self.project), *more).stdout)
+                self.assertEqual([text for chat in found['recent_chats'] for text in chat['user_wrote']], wrote)
+                self.assertIn('index.html', found['tasks'][0]['task'])
+        refused = command(str(self.home / 'missing'))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn('--project must be a folder', refused.stderr)
+
+    def test_it_names_the_three_projects_that_were_used_last(self):
+        for number in range(5):
+            shop = self.home / f'shop{number}'
+            shop.mkdir()
+            git(shop, 'init', '-q')
+            self.codex(f'chat{number}', 'x', folder=shop)
+            os.utime(self.home / f'codex/sessions/2026/12/20/chat{number}.jsonl', (time.time() - number,) * 2)
+        elsewhere = self.home / 'notes'
+        elsewhere.mkdir()
+        found = self.look(elsewhere, CODEX_THREAD_ID='now')
+        self.assertEqual(found['other_projects'], [str(self.home / f'shop{number}') for number in range(first_task.CHATS)])
 
     def test_it_works_without_git_and_lsof(self):
         self.write('index.html')
