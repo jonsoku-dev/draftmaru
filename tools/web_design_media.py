@@ -727,10 +727,15 @@ def _detected_raster_mime(raw, response_mime):
     return None
 
 
+def _is_srgb(profile):
+    """Whether the color profile names sRGB. A profile stores its name in one or two bytes for each letter."""
+    return b'sRGB' in profile.replace(b'\0', b'')
+
+
 def redraw_picture(raw, width=None, height=None):
-    """A PNG or JPEG of the picture, no larger than this size and the size that Figma takes. Returns None without Pillow."""
+    """A PNG or JPEG of the picture as a browser shows it, no larger than this size and the size that Figma takes. Returns None without Pillow."""
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageCms, ImageOps
     except ImportError:
         return None
     import io
@@ -738,13 +743,20 @@ def redraw_picture(raw, width=None, height=None):
         with Image.open(io.BytesIO(raw)) as source:
             # An animated picture arrives as its first frame.
             source.seek(0)
-            # Without its color profile, a photo in Display P3 looks pale. The profile of a gray or CMYK picture does not fit the new one.
             profile = source.info.get('icc_profile')
-            profile = profile if profile and profile[16:20] == b'RGB ' else None
             # A phone stores a photo lying and notes how to turn it.
             source = ImageOps.exif_transpose(source)
             flat = source.mode == 'P'
-            image = source.convert('RGBA' if source.has_transparency_data else 'RGB')
+            mode = 'RGBA' if source.has_transparency_data else 'RGB'
+            image = source.convert(mode)
+            if profile and not _is_srgb(profile):
+                # A photo in Display P3 would look pale in a file that counts as sRGB.
+                try:
+                    known = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+                    image = ImageCms.profileToProfile(image if known.profile.xcolor_space.strip() == 'RGB' else source, known,
+                                                      ImageCms.createProfile('sRGB'), outputMode=mode)
+                except (ImageCms.PyCMSError, OSError):
+                    pass  # A browser ignores a broken profile too.
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
     share = min(1, *(limit / side for limit, side in zip((width or image.width, height or image.height), image.size)), MAX_PICTURE_SIDE / max(image.size))
@@ -753,9 +765,9 @@ def redraw_picture(raw, width=None, height=None):
     lossless = flat or image.mode == 'RGBA' and image.getextrema()[3][0] < 255
     out = io.BytesIO()
     if lossless:
-        image.save(out, 'PNG', optimize=True, icc_profile=profile)
+        image.save(out, 'PNG', icc_profile=None)
     else:
-        image.convert('RGB').save(out, 'JPEG', quality=85, icc_profile=profile)
+        image.convert('RGB').save(out, 'JPEG', quality=88, icc_profile=None)
     return out.getvalue(), 'image/png' if lossless else 'image/jpeg'
 
 
@@ -768,10 +780,24 @@ def picture_size(raw):
     import io
     try:
         with Image.open(io.BytesIO(raw)) as image:
-            lying = 'exif' in image.info and image.getexif().get(0x0112, 1) in (5, 6, 7, 8)
-            return image.size[::-1] if lying else image.size
+            return image.size[::-1] if image.getexif().get(0x0112, 1) in (5, 6, 7, 8) else image.size
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
+
+
+def figma_shows(raw):
+    """Whether Figma can take this PNG or JPEG as it is: upright, in sRGB and not too large. Without Pillow the answer is yes."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return True
+    import io
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            return (max(image.size) <= MAX_PICTURE_SIDE and image.mode != 'CMYK' and image.getexif().get(0x0112, 1) == 1
+                    and _is_srgb(image.info.get('icc_profile') or b'sRGB'))
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return True
 
 
 def _request_policy(url, page_origin, reviewed_origins):

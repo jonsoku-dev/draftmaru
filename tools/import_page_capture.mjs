@@ -1,22 +1,22 @@
 // Open one page in the private headless browser, measure it and save the pictures that the browser already loaded.
 // tools/import_page.py runs this file and prints the result for the user.
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromiumBinary, withChromiumPage } from './chromium_pipe.mjs';
 
-const MAX_BYTES = 8_000_000; // One import accepts this many bytes of pictures.
-const MAX_SIDE = 4096; // Figma refuses a picture with a longer side.
-const MAX_FRAME = 32768; // Figma allows no taller frame, and the capture ends there.
 const HEIGHT = 900;
 const DENSITY = 2;
 const COMMAND_MS = 120000;
-const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' };
+const SHOT_MS = 12000; // All pictures of areas together.
+const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif' };
 
-/* The functions up to `shrink` run inside the page. */
+/* The functions up to `isolate` run inside the page. */
 
 function readState() {
   return JSON.stringify([document.readyState, performance.getEntriesByType('resource').length, document.getElementsByTagName('*').length,
@@ -58,40 +58,28 @@ async function scrollThrough() {
   await document.fonts.ready;
 }
 
-/** Measure the page down to `bottom`. The capture reads innerHeight for the height of a viewport capture; the layout does not change. */
-function captureTop(options, bottom, whole) {
-  const real = Object.getOwnPropertyDescriptor(window, 'innerHeight'), height = innerHeight;
-  window.innerHeight = bottom;
-  try {
-    const result = captureWebDesign(options);
-    result.viewport.height = height;
-    if (whole) {
-      const reasons = result.coverage.reasons.filter(reason => reason !== 'viewport extent requested');
-      Object.assign(result.coverage, { requestedExtent: 'document', reasons: ['the page has more layers than one screen can hold', ...reasons].slice(0, 16) });
-    }
-    return result;
-  } finally { Object.defineProperty(window, 'innerHeight', real); }
-}
-
-/** Decode a picture, and draw it again when Figma cannot take its type or size, or when it has more pixels than `density` needs. */
-async function redraw(base64, type, boxes, density, maxSide) {
-  const bytes = Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
-  const bitmap = await createImageBitmap(new Blob([bytes], { type }));
-  const needed = density ? Math.max(...boxes.map(box => Math.max(box.width / bitmap.width, box.height / bitmap.height))) * density : 1;
-  const scale = Math.min(1, needed, maxSide / Math.max(bitmap.width, bitmap.height));
-  const keeps = ['image/png', 'image/jpeg'].includes(type); // Figma takes no WebP and no AVIF.
-  if (keeps && scale === 1 && !density) return null;
-  const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-  const context = canvas.getContext('2d');
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  let clear = false;
-  for (let i = 3; i < pixels.length && !clear; i += 4) clear = pixels[i] < 255;
-  const blob = await canvas.convertToBlob(clear ? { type: 'image/png' } : { type: 'image/jpeg', quality: .9 });
-  if (keeps && scale === 1 && blob.size >= bytes.length) return null;
-  const url = await new Promise(done => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.readAsDataURL(blob); });
-  return { type: blob.type, base64: url.slice(url.indexOf(',') + 1) };
+/** Show only the element behind this layer, so that nothing over it or under it gets into its picture. Returns where the layer lies now, or null. */
+async function isolate(id, box) {
+  // A picture behind an element has layers of its own for the text and the children in front of it. Parts of ::before have no element.
+  const [, owner, part] = /^(el-\d+)(-control|-(?:background|mask)-\d+)?$/.exec(id) || [], { el, own } = window.draftmaruLayers.get(owner) || {};
+  if (!el || el.tagName === 'IMG' && !el.naturalWidth || el.tagName === 'VIDEO' && el.readyState < 2 && !el.poster) return null;
+  if (!window.draftmaruShown) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`*:not([data-draftmaru-shown],[data-draftmaru-shown] *),[data-draftmaru-shown=behind] *,[data-draftmaru-shown=behind]::before,[data-draftmaru-shown=behind]::after{visibility:hidden!important}
+      [data-draftmaru-shown=behind]{-webkit-text-fill-color:transparent!important;text-shadow:none!important}html,body{background:none!important}
+      :has([data-draftmaru-shown]),[data-draftmaru-shown=behind]{opacity:1!important;filter:none!important;transition:none!important}`); // The frames around the picture have these.
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+  window.draftmaruShown?.removeAttribute('data-draftmaru-shown');
+  window.draftmaruShown?.style.removeProperty('visibility');
+  window.draftmaruShown = el;
+  el.setAttribute('data-draftmaru-shown', part && part !== '-control' ? 'behind' : '');
+  el.style.setProperty('visibility', 'visible', 'important');
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  await new Promise(done => setTimeout(done, 200));
+  const now = el.getBoundingClientRect();
+  if (Math.abs(now.width - own.width) > 1 || Math.abs(now.height - own.height) > 1) return null;
+  return { x: now.x + scrollX + box.x - own.x, y: now.y + scrollY + box.y - own.y, embedded: /^(?:IFRAME|OBJECT|EMBED)$/.test(el.tagName) };
 }
 
 /* From here on the code runs in Node. */
@@ -103,7 +91,8 @@ function pictureType(bytes, type) {
   if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
   if (bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   if (/svg/.test(type) || /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[^]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(bytes.subarray(0, 2000).toString())) return 'image/svg+xml';
-  return type || 'image/gif';
+  if (/^avi[fs]/.test(bytes.subarray(8, 12).toString())) return 'image/avif';
+  return 'image/gif'; // Or any other type. The graph step reads the picture itself and draws it anew.
 }
 
 /** Why the page is not the content that was asked for, or null. Nothing here clicks, signs in or gets around a check. */
@@ -123,25 +112,12 @@ function wrongPage(page, asked) {
   return null;
 }
 
-async function measure({ evaluate }, options, extent) {
+async function measure({ evaluate }, options) {
   const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'web_design_capture.js'), 'utf8');
-  const run = (body) => evaluate(`(() => {${source};${body}})()`);
-  const full = extent === 'document' ? await evaluate('document.documentElement.scrollHeight') : HEIGHT;
   try {
-    const capture = await run(`return ${call('captureWebDesign', { screenId: options.id, extent })}`);
-    return { capture, cut: full > MAX_FRAME ? { height: MAX_FRAME, full } : null };
-  }
-  catch (error) { if (!/layer budget/.test(error.message)) throw error; }
-  // Too many layers for one screen: keep the longest top part that fits.
-  const top = bottom => run(`${captureTop};return captureTop(${JSON.stringify({ screenId: options.id, extent: 'viewport' })},${bottom},${extent === 'document'})`)
-    .catch(error => { if (/layer budget/.test(error.message)) return null; throw error; });
-  let good = 0, bad = Math.min(full, MAX_FRAME), capture = null;
-  while (bad - good > 200) {
-    const middle = Math.round((good + bad) / 2), found = await top(middle);
-    if (found) { good = middle; capture = found; } else bad = middle;
-  }
-  if (!capture) throw Error('The first screen of this page has more layers than one import can hold.');
-  return { capture, cut: { height: good, full } };
+    return await evaluate(`(() => {${source};window.draftmaruLayers = new Map();
+      return captureWebDesign({...${JSON.stringify({ screenId: options.id, extent: options.extent })}, onElement: (id, el, box) => draftmaruLayers.set(id, {el, own: {...box}})});})()`);
+  } catch (error) { throw /layer budget/.test(error.message) ? Error('The top of this page has more layers than one import can hold.') : error; }
 }
 
 /** The bytes of a picture from the memory of the browser. Only what is no longer there goes through its cache or the network. */
@@ -168,9 +144,8 @@ async function collectPictures(command, capture) {
     // The import needs a converter for films. The still picture of the film is enough here.
     if (item.mediaKind === 'video') { item.requestTarget = item.fallbackRequestTarget || 'video:'; delete item.fallbackRequestTarget; item.mediaKind = 'image'; }
     const target = item.requestTarget;
-    if (!target) continue;
-    if (pictures.has(target)) { pictures.get(target).boxes.push(item.box); continue; }
-    const picture = { target, boxes: [item.box], items: [] };
+    if (!target || pictures.has(target)) continue;
+    const picture = { target };
     pictures.set(target, picture);
     if (target === 'video:') { picture.reason = 'a video without a still picture'; continue; }
     try {
@@ -183,34 +158,35 @@ async function collectPictures(command, capture) {
   return [...pictures.values()];
 }
 
-/** Bring the pictures into a type and a size that Figma takes, and all of them together below the limit of one import. */
-async function shrink(evaluate, pictures, room) {
-  const usable = () => pictures.filter(picture => picture.bytes && picture.type !== 'image/svg+xml');
-  const total = () => usable().reduce((sum, picture) => sum + picture.bytes.length, 0);
-  const pass = async density => {
-    for (const picture of usable()) {
-      const from = picture.original ||= { bytes: picture.bytes, type: picture.type };
-      try {
-        const next = await evaluate(call(redraw, from.bytes.toString('base64'), from.type, picture.boxes, density, MAX_SIDE));
-        if (next) Object.assign(picture, { bytes: Buffer.from(next.base64, 'base64'), type: next.type });
-      } catch { delete picture.bytes; picture.reason = 'the browser cannot read this picture'; }
+/** What the browser shows for the layers that have no other form in Figma, each alone on a transparent ground. */
+async function takeShots({ command, evaluate }, wanted, width, out) {
+  const taken = [], end = Date.now() + SHOT_MS;
+  let density = DENSITY;
+  await command('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+  for (const { id, box } of wanted) {
+    if (Date.now() > end) break;
+    let clip = await evaluate(call(isolate, id, box));
+    if (clip?.embedded && density !== 1) {
+      // With a density of 2 Chrome draws only a quarter of a page from another site.
+      await command('Emulation.setDeviceMetricsOverride', { width, height: HEIGHT, deviceScaleFactor: density = 1, mobile: false });
+      clip = await evaluate(call(isolate, id, box));
     }
-  };
-  await pass(null);
-  const before = total();
-  let density = null;
-  for (const next of [2, 1, .5]) {
-    if (total() <= room) break;
-    await pass(density = next);
+    if (!clip) continue;
+    const scale = Math.min(DENSITY, 2000 / Math.sqrt(box.width * box.height), 8000 / Math.max(box.width, box.height)) / density;
+    const shot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: box.height > HEIGHT, clip: { x: clip.x, y: clip.y, width: box.width, height: box.height, scale } }).catch(() => null);
+    if (!shot) continue;
+    await writeFile(path.join(out, `${id}.png`), Buffer.from(shot.data, 'base64'), { mode: 0o600 });
+    taken.push(id);
   }
-  let dropped = 0;
-  for (const picture of usable().sort((a, b) => b.bytes.length - a.bytes.length)) {
-    if (total() <= room) break;
-    delete picture.bytes;
-    picture.reason = 'all pictures together are too large for one import';
-    dropped += 1;
-  }
-  return { before, after: total(), density, dropped };
+  return taken;
+}
+
+/** One line from the program that started this one, or nothing when that program is gone. */
+async function answer() {
+  const lines = createInterface({ input: process.stdin });
+  const [line] = await Promise.race([once(lines, 'line'), once(lines, 'close')]);
+  lines.close();
+  return line;
 }
 
 async function run(options) {
@@ -242,24 +218,20 @@ async function run(options) {
     if (wrong) return { blocked: wrong };
     if (options.extent === 'document') await evaluate(call(scrollThrough));
     await settle(15);
-    const { capture, cut } = await measure(page, options, options.extent);
+    const capture = await measure(page, options);
     if (!capture.screen.elements.length && !capture.images.length && !capture.canvases.length)
       return { blocked: `${asked.host} shows an empty page in the isolated browser.` };
     await mkdir(path.join(out, 'assets'), { recursive: true, mode: 0o700 });
     const { layout } = capture.screen;
+    // A scroll area that the capture opened is only that tall in a window that is as tall.
+    const window = height => command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: DENSITY, mobile: false });
+    const tall = Math.min(layout.height, 16384), opened = options.extent === 'document' && tall > await evaluate('document.documentElement.scrollHeight');
+    if (opened) await window(tall);
     const shot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: layout.width, height: Math.min(layout.height, 16384), scale: 1 / DENSITY } }).catch(() => null);
+      clip: { x: 0, y: 0, width: layout.width, height: tall, scale: 1 / DENSITY } }).catch(() => null);
     if (shot) await writeFile(path.join(out, 'page.png'), Buffer.from(shot.data, 'base64'), { mode: 0o600 });
+    if (opened) await window(HEIGHT);
     const pictures = await collectPictures(command, capture);
-    // An empty page has no rules of its own against reading the pictures.
-    await command('Page.navigate', { url: 'about:blank' });
-    let room = MAX_BYTES;
-    for (const { canvas } of capture.canvases) {
-      const size = canvas.dataUrl ? Math.ceil(canvas.dataUrl.length * .75) : 0;
-      if (size <= room - MAX_BYTES / 2) room -= size;
-      else Object.assign(canvas, { status: 'unavailable', reason: 'too large for one import', dataUrl: undefined });
-    }
-    const sizes = await shrink(evaluate, pictures, room);
     const assets = [];
     for (const { target, bytes, type, reason } of pictures) {
       const row = { origin: capture.origin, requestTarget: target };
@@ -276,7 +248,10 @@ async function run(options) {
     await writeFile(path.join(out, 'images.json'), JSON.stringify({ assets }, null, 2), { mode: 0o600 });
     await writeFile(path.join(out, 'capture.json'), JSON.stringify(capture), { mode: 0o600 });
     // A local file has no host.
-    return { title: facts.title.trim() || asked.host || path.basename(fileURLToPath(asked)), address: facts.href, cookies: facts.cookies, cut, pictures: sizes };
+    const found = { title: facts.title.trim() || asked.host || path.basename(fileURLToPath(asked)), address: facts.href, cookies: facts.cookies };
+    // The page stays open until import_page.py knows which layers of it have no form in Figma.
+    console.log(JSON.stringify(found));
+    return takeShots(page, JSON.parse(await answer() || '[]'), width, out);
   };
   try { return await withChromiumPage(binary, read, { commandTimeoutMs: COMMAND_MS }); }
   catch (error) {

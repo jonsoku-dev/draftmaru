@@ -5,8 +5,9 @@
  * Some things need a short-lived element in the page, removed at once: a sprite beside its <use>, the box of ::before or
  * ::after, and the color of a page without a background.
  * The whole document is measured unless the caller asks for `extent: 'viewport'`.
+ * `onElement` gets the ID, the element and its box, so that the caller can find what an ID of the result belongs to.
  */
-function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}) {
+function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onElement} = {}) {
   if (!/^WEB-[a-zA-Z0-9-]+$/.test(screenId) || !['viewport', 'document'].includes(extent)
       || !Number.isInteger(maxLayers) || maxLayers < 1 || maxLayers > 5000) {
     throw Error('Provide a WEB- screen ID, a supported extent and a 1–5000 layer bound.');
@@ -150,11 +151,20 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
   }
   const lifts = [];
   // An open menu that hangs out of its frame lies above what follows. Its frame moves up, unless that would cover something else.
+  // Then, and when something drawn in between covers the layer inside its frame, the layer leaves the frame.
   function liftHosts(layers) {
     const meet = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > .5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > .5;
-    for (const {item, box: hanging, stack} of lifts) {
+    const paints = layer => layer.kind !== 'frame' || Object.keys(layer.paint || {}).some(key => /^(?:background|border|shadow)/.test(key));
+    for (const {item, id, box: raised, stack, hangs} of lifts) {
       const between = layers.filter(layer => layer !== item && layer.path.at(-1) === item.path.at(-1) && paintOrder(layer.stack, item.stack) > 0 && paintOrder(layer.stack, stack) < 0);
-      if (between.some(layer => meet(layer.box, hanging)) && !between.some(layer => meet(layer.box, item.box))) item.stack = stack;
+      const over = new Set(between.filter(layer => meet(layer.box, raised)).map(layer => layer.id));
+      if (!over.size) continue;
+      if (hangs && !between.some(layer => meet(layer.box, item.box))) { item.stack = stack; continue; }
+      if (!layers.some(layer => paints(layer) && (over.has(layer.id) || layer.path.some(one => over.has(one))) && meet(layer.box, raised))) continue;
+      for (const layer of layers) if (layer.path.includes(id) || layer.id === id || layer.id.startsWith(id + '-')) {
+        const from = layer.path.indexOf(item.id), to = layer.path.indexOf(id);
+        if (from >= 0) layer.path.splice(from, (to < 0 ? layer.path.length : to) - from);
+      }
     }
   }
   const paintOrder = (a, b) => { let i = 0; while (a[i] === b[i] && i < a.length) i++; return a[i] - b[i]; };
@@ -1904,6 +1914,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     placeInside(el,s,measured,joins);
     s=shadowAsFill(s,b);
     const id='el-'+(++serial);
+    onElement?.(id,el,b);
     let cut=null;
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
     // A fieldset draws its line and its background from the middle of its legend.
@@ -1912,8 +1923,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     b.y=round(b.y+legendRise);b.height=round(b.height-legendRise);
     const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
     if(!hidden&&level[0]>=2)for(let host=context.host;host;host=host.context.host){
-      const edge=host.item.box;
-      if(b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5)lifts.push({item:host.item,box:b,stack:[...host.context.base,...level,1,0]});
+      const edge=host.item.box, hangs=b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5;
+      if(hangs||level[0]>2)lifts.push({item:host.item,id,box:b,hangs,stack:[...host.context.base,...level,1,0]});
     }
     currentStack=stack;
     // The window takes over the overflow of the body, unless the root has one of its own or something contains the body.
@@ -1997,20 +2008,20 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
           const loaded=tag==='img'?!!(el.complete&&el.naturalWidth>0):/^data:/.test(src)||mediaLoaded(requestTarget);
           const objectFit=s.objectFit==='contain'?'contain':'cover';
           const ratio=el.naturalWidth/el.naturalHeight-b.width/b.height;
-          if(loaded&&Math.abs(ratio)>.02){
-            if(!['contain','cover'].includes(s.objectFit))limitations.add('approximated image fit');
-            // Only one axis has room to move in.
-            else if(s.objectPosition&&s.objectPosition.split(' ')[(ratio>0)===(objectFit==='cover')?0:1]!=='50%')limitations.add('image position other than the center');
-          }
+          // Only one axis has room to move in.
+          const moved=loaded&&(['none','scale-down'].includes(s.objectFit)||Math.abs(ratio)>.02&&['contain','cover'].includes(s.objectFit)&&s.objectPosition&&s.objectPosition.split(' ')[(ratio>0)===(objectFit==='cover')?0:1]!=='50%');
+          if(loaded&&!moved&&Math.abs(ratio)>.02&&objectFit!==s.objectFit)limitations.add('approximated image fit');
+          const unmoved=()=>{if(moved)limitations.add('image position other than the center');};
           let place=b, inside=path, look=mediaPaint(s,b,true);
           if(ovals.has(look)&&(look.background||look.borderColor)){
-            pushOval(id,path,b,look);
+            pushOval(id,path,b,look);unmoved();
             const line=within(b,...['Left','Top','Right','Bottom'].map(side=>borderOf(s,side)));
             mediaCandidate({id,path:[...path],box:line,requestTarget,status:loaded?'loaded':'unloaded',mediaKind:'image',alt:el.alt||'',objectFit,...(s.objectFit==='cover'?{svgFit:'cover'}:{}),paint:look,position:elements.length});
             return;
           }
           const turn=pageTurn(el,b);
           if(turn&&!Object.keys(look).some(key=>key!=='opacity'&&key!=='borderRadius')){
+            unmoved();
             mediaCandidate({id,path:[...path],box:turn.box,turn:{matrix:turn.matrix,pivot:turn.pivot},requestTarget,status:loaded?'loaded':'unloaded',mediaKind:'image',alt:el.alt||'',objectFit,...(s.objectFit==='cover'?{svgFit:'cover'}:{}),paint:look,position:elements.length});
             return;
           }
@@ -2027,6 +2038,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
             const round4=!Math.max(...inner)?{}:inner.every(size=>size===inner[0])?{borderRadius:inner[0]}:{cornerRadii:inner};
             if(vector&&rounding(round4)){push({id:id+'-clip',path:inside,kind:'frame',name:'img',clipsContent:true,box:place,paint:round4});inside=[...inside,id+'-clip'];}
             look=JSON.parse(JSON.stringify({cssFilter,...(vector?{svgSilhouetteColor}:round4)}));
+          }
+          if(vector)unmoved();
+          else if(moved){
+            // The frame shows the part of the picture that lies in its box.
+            const size=[el.naturalWidth,el.naturalHeight], fit=Math[objectFit==='cover'?'max':'min'](place.width/size[0],place.height/size[1]), scale=s.objectFit==='none'?1:s.objectFit==='scale-down'?Math.min(1,place.width/size[0],place.height/size[1]):fit;
+            const [px='50%',py='50%']=String(s.objectPosition||'').split(/\s+(?![^()]*\))/), [width,height]=size.map(side=>side*scale), {cssFilter,...plate}=look;
+            push({id:id+'-clip',path:inside,kind:'frame',name:'img',clipsContent:true,box:place,paint:plate});
+            inside=[...inside,id+'-clip'];currentStack=[1,0];look=cssFilter?{cssFilter}:{};
+            place={x:round(place.x+along(px,place.width-width)),y:round(place.y+along(py,place.height-height)),width:round(width),height:round(height)};
           }
           mediaCandidate({id,path:[...inside],box:place,requestTarget,status:loaded?'loaded':'unloaded',mediaKind:'image',alt:el.alt||'',objectFit,...(s.objectFit==='cover'?{svgFit:'cover'}:{}),paint:look,position:elements.length});
           if(!loaded&&extent==='document')coverageReasons.add('lazy or unloaded media');

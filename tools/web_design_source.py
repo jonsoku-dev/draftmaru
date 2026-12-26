@@ -16,7 +16,7 @@ import re
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from web_design import MAX_EMBEDDED_BYTES, image_signature, validate_graph, validate_svg
-from web_design_media import MAX_PICTURE_SIDE, apply_svg_silhouette, fit_svg, normalize_svg, picture_size, place_css_svg, redraw_picture, repeat_svg, svg_stretches, turn_svg, video_signature
+from web_design_media import apply_svg_silhouette, figma_shows, fit_svg, normalize_svg, picture_size, place_css_svg, redraw_picture, repeat_svg, svg_stretches, turn_svg, video_signature
 import private_io
 import runtime_limits
 
@@ -39,6 +39,7 @@ def write_asset(output, name, content):
 
 
 INLINE_TYPES = {'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
+REDRAWN = ('image/webp', 'image/avif', 'image/gif')
 
 
 def inline_asset(url, output):
@@ -66,19 +67,20 @@ def inline_asset(url, output):
 def fit_pictures(nodes, output):
     """Make pictures smaller until the page fits into one import: at first to twice the size that the page shows, then further.
 
-    Returns the IDs of the screens whose pictures changed.
+    What is still too much becomes a gap, the largest picture first. Returns the IDs of the screens with smaller pictures.
     """
-    uses, sizes = {}, {}
+    uses, sizes, fixed = {}, {}, set()
     for screen in nodes:
         for element in screen.get('elements', []) if screen['type'] == 'screen' else []:
             for key in ('asset', 'fallbackAsset'):
                 if asset := element.get(key):
                     sizes[asset['sha256']] = (output.parent / asset['path']).stat().st_size
-                    if element['kind'] == 'image' and 'tileScale' not in element:
-                        uses.setdefault(asset['sha256'], []).append((screen['id'], element))
+                    uses.setdefault(asset['sha256'], []).append((screen['id'], element))
+                    if element['kind'] != 'image' or 'tileScale' in element:
+                        fixed.add(asset['sha256'])
     total, changed = sum(sizes.values()), set()
     for ratio in (2, 1, .5):
-        for digest in sorted(uses, key=sizes.get, reverse=True):
+        for digest in sorted(uses.keys() - fixed, key=sizes.get, reverse=True):
             if total <= MAX_EMBEDDED_BYTES:
                 return changed
             asset = uses[digest][0][1]['asset']
@@ -97,6 +99,14 @@ def fit_pictures(nodes, output):
             for screen_id, element in uses[digest]:
                 element['asset'] = {'path': path, 'sha256': name, 'mimeType': smaller[1]}
                 changed.add(screen_id)
+    for digest in sorted(uses, key=sizes.get, reverse=True):
+        if total <= MAX_EMBEDDED_BYTES:
+            break
+        total -= sizes[digest]
+        for _, element in uses[digest]:
+            marker = gap(element, 'all pictures together are too large for one import')
+            element.clear()
+            element.update(marker)
     return changed
 
 
@@ -167,11 +177,10 @@ def turn_image(box, turn):
 
 
 def figma_picture(asset, content, output):
-    """The file to import for a picture. Figma takes no AVIF and no side above 4096 px, so such a picture is drawn anew."""
-    known = asset['mimeType'] in ('image/png', 'image/jpeg', 'image/webp') and image_signature(content, asset['mimeType'])
-    if known and max(picture_size(content) or (0,)) <= MAX_PICTURE_SIDE:
+    """The file to import for a picture. Figma takes no WebP, no AVIF and no side above 4096 px, so such a picture is drawn anew."""
+    if asset['mimeType'] in ('image/png', 'image/jpeg') and image_signature(content, asset['mimeType']) and figma_shows(content):
         return {key: asset[key] for key in ('path', 'sha256', 'mimeType')}
-    drawn = redraw_picture(content) if known or asset['mimeType'] in ('image/avif', 'image/gif') else None
+    drawn = redraw_picture(content) if asset['mimeType'] in REDRAWN or image_signature(content, asset['mimeType']) else None
     if not drawn:
         return None
     digest = sha(drawn[0])
@@ -372,10 +381,13 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     poster = bindings.get((capture['origin'], poster_target))
                     if not poster or poster.get('status') != 'available':
                         omissions['video poster unavailable; generated frame fallback used'] += 1
-                    elif poster['mimeType'] not in ('image/png', 'image/jpeg', 'image/webp'):
-                        omissions['unsupported video poster type; generated frame fallback used'] += 1
                     else:
-                        fallback = {k: poster[k] for k in ('path', 'sha256', 'mimeType')}
+                        poster_file = private_io.resolve_within(output.parent, poster['path'], message='Video fallback must stay inside the graph asset directory')
+                        still = figma_picture(poster, poster_file.read_bytes(), output)
+                        if still:
+                            fallback = still
+                        else:
+                            omissions['unsupported video poster type; generated frame fallback used'] += 1
                 fallback_file = private_io.resolve_within(output.parent, fallback['path'], message='Video fallback must stay inside the graph asset directory')
                 fallback_bytes = fallback_file.read_bytes()
                 if sha(fallback_bytes) != fallback['sha256'] or not image_signature(fallback_bytes, fallback['mimeType']):

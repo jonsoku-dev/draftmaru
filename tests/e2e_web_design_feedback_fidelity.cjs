@@ -731,6 +731,34 @@ test('::before that cuts off its text gets a frame that cuts it off', async t =>
   assert.deepEqual(elements.filter(element => element.text?.color === '#ffaa00').map(element => element.path.length), [1, 0]);
 });
 
+test('words above a picture that lies over the rest of their row leave the row', async t => {
+  const html = `<!doctype html><title>Layers</title><body style="margin:0"><div style="position:relative;height:100px">
+    <div id="row"><p style="margin:0;height:50px">Under</p><div style="position:relative;z-index:2;width:90px">Over</div></div>
+    <div style="position:absolute;z-index:1;inset:0;background:#ffdd00"></div></div>
+    <div style="position:relative"><div><span style="position:relative;z-index:2">Beside</span></div></div>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-layers' });
+  if (!observed) return;
+  const elements = observed.capture.screen.elements, at = words => elements.findIndex(element => element.text?.characters === words);
+  const cover = elements.findIndex(element => element.paint?.background === '#ffdd00');
+  assert.ok(at('Under') < cover && cover < at('Over'), 'the browser draws the picture between them');
+  assert.equal(elements[at('Beside')].path.length, elements[at('Under')].path.length, 'nothing covers these words, so they stay where they are');
+});
+
+test('a picture that its box shows from the side keeps that side', async t => {
+  const html = `<!doctype html><title>Pictures</title><style>img{display:block;width:80px;height:20px}</style><body style="margin:0"><script>
+    const canvas = document.createElement('canvas');canvas.width = 40;canvas.height = 40;canvas.getContext('2d').fillRect(0, 0, 40, 40);
+    for (const style of ['object-fit:contain;object-position:100% 50%', 'object-fit:cover;object-position:50% 0', 'object-fit:none', 'object-fit:cover']) {
+      const image = new Image();image.src = canvas.toDataURL();image.style.cssText = style;document.body.append(image);
+    }</script>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-pictures' });
+  if (!observed) return;
+  const { images, limitations, screen } = observed.capture;
+  assert.deepEqual(plain(images.map(image => image.box)), [{ x: 60, y: 0, width: 20, height: 20 }, { x: 0, y: 20, width: 80, height: 80 },
+    { x: 20, y: 30, width: 40, height: 40 }, { x: 0, y: 60, width: 80, height: 20 }]);
+  assert.deepEqual(screen.elements.filter(element => element.clipsContent).map(element => element.box.y), [0, 20, 40]);
+  assert.deepEqual(plain(limitations), []);
+});
+
 test('a radial gradient keeps its size and place, and a pattern of them is no single fill', async t => {
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Dots</title><style>main{height:60px;background-image:radial-gradient(#444cf7 10%,#ffffff 10%)}</style>
     <main></main><main style="background-size:20px 20px"></main><main style="background-size:50% 100%;background-repeat:no-repeat"></main><main style="background-position:9px 0"></main>

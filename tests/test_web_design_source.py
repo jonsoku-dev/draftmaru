@@ -12,9 +12,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
-from PIL import Image
+from PIL import Image, ImageCms
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -209,13 +210,13 @@ class BindTest(unittest.TestCase):
 
     def test_a_picture_that_figma_does_not_take_is_drawn_anew(self):
         gif = self.picture('GIF', (6, 4))
-        rows = [('/a.avif', self.picture('AVIF', (60, 40)), 'image/avif', (60, 40)), ('/b.gif', gif, 'image/gif', (6, 4)), ('/wide.png', self.picture('PNG', (5000, 10)), 'image/png', (4096, 8))]
+        rows = [('/a.avif', self.picture('AVIF', (60, 40)), 'image/avif', (60, 40)), ('/a.webp', self.picture('WEBP', (60, 40)), 'image/webp', (60, 40)), ('/b.gif', gif, 'image/gif', (6, 4)), ('/wide.png', self.picture('PNG', (5000, 10)), 'image/png', (4096, 8))]
         inline = 'data:image/gif;base64,' + base64.b64encode(gif).decode()
         screen, seen = self.bind(self.capture(*({'requestTarget': row[0], 'position': 0} for row in rows), {'requestTarget': inline}),
                                  index=[{'requestTarget': name, **self.file(name[1:], data, mime)} for name, data, mime, _ in rows])
         self.assertEqual(seen['omitted_images'], {})
         pictures = [(element['asset']['mimeType'], self.size(element)) for element in screen['elements']]
-        self.assertEqual(pictures, [('image/jpeg', (60, 40)), ('image/png', (6, 4)), ('image/jpeg', (4096, 8)), ('image/png', (6, 4))])
+        self.assertEqual(pictures, [('image/jpeg', (60, 40)), ('image/jpeg', (60, 40)), ('image/png', (6, 4)), ('image/jpeg', (4096, 8)), ('image/png', (6, 4))])
 
     def test_a_page_with_many_photos_fits_into_one_import(self):
         photos = {f'/{name}.png': self.picture('PNG', (1100 + index, 1100), noise=True) for index, name in enumerate('abc')}
@@ -229,22 +230,33 @@ class BindTest(unittest.TestCase):
         web_design.embed_local_assets(web)
         self.assertEqual(len(web['assets']), 3)
 
-    def test_a_phone_photo_that_is_drawn_anew_stays_upright_and_keeps_its_colors(self):
-        profile = bytes(16) + b'RGB ' + bytes(108)
+    def test_pictures_that_cannot_get_smaller_leave_the_page_whole(self):
+        photos = {f'/{name}.png': self.picture('PNG', (1100 + index, 1100), noise=True) for index, name in enumerate('abc')}
+        with mock.patch.dict(sys.modules, {'PIL': None}):
+            screen, _seen = self.bind(self.capture(*({'requestTarget': name} for name in photos)),
+                                      index=[{'requestTarget': name, **self.file(name[1:], data)} for name, data in photos.items()])
+        self.assertEqual([element['kind'] for element in screen['elements']], ['image', 'image', 'annotation'])
+        self.assertIn('too large for one import', screen['elements'][2]['label'])
+
+    def test_a_phone_photo_arrives_upright_and_in_its_colors(self):
+        # A profile in which red and green have changed places, so that a wrong color is easy to see.
+        profile = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes().replace('sRGB'.encode('utf-16-be'), 'test'.encode('utf-16-be')))
+        red_tag, green_tag = profile.index(b'rXYZ'), profile.index(b'gXYZ')
+        profile[red_tag:red_tag + 4], profile[green_tag:green_tag + 4] = b'gXYZ', b'rXYZ'
 
         def photo(size, noise=False):
-            """A photo as a phone stores it: lying on its side, with a note to turn it right. Its top edge is red."""
+            """A photo as a phone stores it: lying on its side, with a note to turn it right. Its top edge shows red."""
             image = Image.open(io.BytesIO(self.picture('PNG', size, noise=noise)))
-            image.paste('red', (0, 0, size[0] // 4, size[1]))
+            image.paste('lime', (0, 0, size[0] // 4, size[1]))
             note = Image.Exif()
             note[0x0112] = 6
             out = io.BytesIO()
-            image.save(out, 'JPEG', exif=note, icc_profile=profile, quality=95)
+            image.save(out, 'JPEG', exif=note, icc_profile=bytes(profile), quality=95)
             return out.getvalue()
         large, many = photo((4800, 1200)), {f'/{name}.jpg': photo((1500 + index, 1000), True) for index, name in enumerate('abcdefgh')}
         self.assertGreater(sum(map(len, many.values())), 8_000_000)
         box = {'x': 0, 'y': 0, 'width': 300, 'height': 450}
-        for files, side in (({'/large.jpg': large}, (1024, 4096)), (many, None)):
+        for files, side in (({'/large.jpg': large}, (1024, 4096)), ({'/small.jpg': photo((900, 600))}, (600, 900)), (many, None)):
             (self.root / 'graph.json').unlink(missing_ok=True)
             screen, _seen = self.bind(self.capture(*({'requestTarget': name, 'box': box} for name in files)),
                                       index=[{'requestTarget': name, **self.file(name[1:], data, 'image/jpeg')} for name, data in files.items()])
@@ -253,7 +265,7 @@ class BindTest(unittest.TestCase):
                 self.assertGreater(image.height, image.width)
                 self.assertEqual(image.size, side or image.size)
                 self.assertGreaterEqual(image.width, 300)
-                self.assertEqual((image.getexif().get(0x0112), image.info['icc_profile']), (None, profile))
+                self.assertEqual((image.getexif().get(0x0112), image.info.get('icc_profile')), (None, None))
                 red, green, _blue = image.convert('RGB').getpixel((image.width // 2, image.height // 10))
                 self.assertTrue(red > 200 and green < 60, (red, green))
 

@@ -903,28 +903,33 @@ Draftmaru measures a page in a browser and creates editable text and shapes in F
 
 ### Import a page
 
-Ask for it in the chat, for example `$draftmaru Put https://example.com into the open file`. Or run the command:
-
 ```sh
 python3 -B tools/import_page.py https://example.com
 ```
 
-The address can be http, https, `localhost` or a local HTML file. The command opens the page in its own browser, scrolls through it once, and measures it. It uses your workspace and the one Figma file in which Draftmaru is open.
+Or ask in the chat: `$draftmaru Put https://example.com into the open file`. The address can be http, https, `localhost` or a local HTML file. Draftmaru must be open in one Figma file.
 
-1. The first run prepares the page and stops with `action-required`. Close Draftmaru in Figma and open it again, because Figma loads new work only at that moment.
-2. Run the `next_command` of the result. The page becomes a new frame to the right of the existing content, and the result names the frame and its PNG file.
+1. The first run reads the page and then stops with `action-required`. In Figma, close the Draftmaru window with its X and open it again: **Plugins → Development → Draftmaru**. Figma loads new content only at that moment.
+2. Run the `next_command` of the result. Within about a minute the page appears as a new frame to the right of everything on the open page.
 
-The result also says what did not come over, with the largest missing area first, and what to do next.
+The result names the frame and two pictures to compare, `png` from Figma and `browser_png`. It also lists:
 
-If your chat runs commands in a sandbox, as Codex does by default, this command has to run outside of it, because its browser and the local server do not work inside. The chat asks you to allow that.
+- `not_imported`: what is missing or looks different, with the largest area first.
+- `shown_as_pictures`: places that have no editable form, such as an embedded page, a protected canvas or a chart that is too complex. They show a picture of the browser.
+
+Options:
 
 - `--width 390` sets the width of the browser window. `--viewport` takes only the first screen.
+- `--file-key` and `--page-id` choose the file and page when Draftmaru is open in several.
+- `--out` sets the folder for the results. Without it, they are in `import-page-out/`.
 - `--dry-run` reads the page and stops before Figma. The next run within one hour uses the same reading.
-- If Draftmaru is open in several files, the command lists them. Choose one with `--file-key`, and a page with `--page-id`.
-- The results are in `import-page-out/`, or in the folder of `--out`.
-- To import a page again, run the command again. You get a new frame, and the old one stays. The workspace keeps one task, `import-page`, for all imports.
-- One import holds 8 MB of pictures and 1,500 layers, and a frame is at most 32,768 px high. Larger pictures are scaled down. A longer page arrives from the top down to where the limit is. The result says both.
-- The command does not accept a cookie banner, does not sign in, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, it stops and says so. To import a sign-in page itself, name its address. A cookie banner over the page becomes part of the frame. Messages that the page opens with `alert`, `confirm` or `prompt` are dismissed.
+
+Good to know:
+
+- One import holds 5,000 layers and 8 MB of pictures, and a frame is at most 32,768 px high. A longer page arrives from the top down to that limit, and larger pictures are scaled down. The result says both.
+- The command opens the page in its own browser. It does not sign in, does not accept a cookie banner, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, the command stops and says so. A cookie banner becomes part of the frame.
+- A second import of the same page makes a new frame. The old one stays.
+- In a sandbox, which Codex uses by default, the browser and the local server do not work. The chat asks you to allow the command outside of it.
 
 Exit code 0 means done, 1 a problem with the page or the input, and 2 that Figma does not have the page yet.
 
