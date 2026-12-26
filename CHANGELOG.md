@@ -4,6 +4,16 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+A benchmark shows how well the models of Codex and Claude Code work with Draftmaru, and the setup names both hosts.
+
+- Areas: tools · docs · tests
+- Changes:
+  - [Model benchmark](docs/model-benchmark.md) (`tools/model_benchmark.py`): eight models draw a screen, edit a card and review it in a real Figma file. A program compares the layers before and after each run and writes the table. You start it yourself, because it uses your Codex and Claude plans.
+  - Setup page and command: the texts name Codex and Claude Code. They named only Codex, also after an installation in Claude Code.
+- If you patched your copy: None
+
 ## 4.4.0 · 2026-12-26
 
 A new user now starts with their own work: one command puts a web page into Figma, and Draftmaru suggests a first task from the present project. The example apps are gone. Many defects that lost work, stopped it or reported something false are fixed.

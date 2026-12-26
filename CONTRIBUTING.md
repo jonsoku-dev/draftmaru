@@ -81,7 +81,7 @@ Add one entry to the catalog's `plugins` array. The URL may be your fork or the 
 
 ### Hosts other than Codex
 
-Draftmaru supports Codex and Claude Code. The table names what was checked on each host other than Codex. Editing a real Figma file was not tested on any of them.
+Draftmaru supports Codex and Claude Code. The table names what was checked on each host other than Codex. Editing a real Figma file was tested in Claude Code only ([model benchmark](docs/model-benchmark.md)).
 
 | Host | Install | Checked |
 |---|---|---|
@@ -235,6 +235,8 @@ The `pre-push` hook runs the same checks for each branch that you push.
 ```sh
 claude plugin eval . --no-publish --runs 3 -j 5 --max-cost-usd 10
 ```
+
+[The model benchmark](docs/model-benchmark.md) compares models of Codex and Claude Code on three tasks in a real Figma file. Run `tools/model_benchmark.py` again after a new model or a change to a skill. It also uses your plans, so no hook starts it.
 
 Before you submit to Anthropic's plugin directory, `python3 -B tools/run_tests.py e2e_claude_plugin.py` runs its local checks on the files that Git would hold. The directory also [holds a version for a reviewer](https://claude.com/docs/plugins/pre-submission-checklist) when it has more than 512 files or a text file over 256 KiB. This repository has both, so expect that hold.
 

@@ -237,6 +237,7 @@
  "tools/metrics/secrets.py": 2,
  "tools/metrics/sources.py": 7,
  "tools/metrics/types.py": 0,
+ "tools/model_benchmark.py": 0,
  "tools/native_api_fixture_project.py": 43,
  "tools/native_api_probe.py": 17,
  "tools/native_app_tree.py": 2,
