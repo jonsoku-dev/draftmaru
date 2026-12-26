@@ -353,8 +353,8 @@ def _app_human(draft, path, expected, *, request=None):
             instruction, presented, decision = message, None, None
             continue
         if message.get('question_reply_matches'):
-            if request and instruction and any(authoring_held(t) or authoring_excluded(t) or native_excluded(t) for t in message['question_reply_matches']):
-                instruction = presented = None
+            if any(authoring_held(t) or authoring_excluded(t) or native_excluded(t) for t in message['question_reply_matches']):
+                instruction = presented = decision = None
             answers = [a for q, a in message.get('question_answers', []) if not request and _compare_prompt(q, data, manifest['sha256'])]
             if presented and len(answers) == 1:
                 choice = _exact_choice(candidates, answers[0])
@@ -406,6 +406,7 @@ def _human(draft, source, *, expected=None):
         raise ValueError('A direct review requires admit-direct, not a candidate selection')
     if 'brief' in data and _facade()._app_review(data):
         return _app_human(draft, path, expected)
+    from design_intent import authoring_held, native_excluded
     messages = _messages(path)
     presented, answer, recorded, revoked_at = False, None, None, 0
     native_report, native_anchor, observed_at = None, False, None
@@ -449,6 +450,11 @@ def _human(draft, source, *, expected=None):
             continue
         text = message['text'].strip()
         wrapped = re.fullmatch(r'<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>', text, re.S)
+        said = [value for _, values, _ in _parse_question_output(wrapped.group(1)) for value in values] if wrapped else message.get('question_reply_matches') or [text]
+        # A stop ends the choice wherever it stands. Only a new choice lets the work go on.
+        if any(authoring_held(t) or data.get('review_destination') == 'figma' and native_excluded(t) for t in said):
+            revoked_at, answer = message['prefix_length'], None
+            continue
         if wrapped:
             try:
                 replies = json.loads(wrapped.group(1))

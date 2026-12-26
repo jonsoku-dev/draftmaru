@@ -223,6 +223,27 @@ class DirectionSelectionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.recognize()
 
+    def test_a_stop_ends_the_choice_until_the_user_chooses_again(self):
+        def reply(answer):
+            return '<send_user_message_question_reply>' + json.dumps([{'question': 'Go on?', 'questionItemId': 'x', 'answer': answer}]) + '</send_user_message_question_reply>'
+        for stop in ('Stop.', '작업 취소해줘', '中止してください', 'Do not use Figma', reply('Stop.')):
+            with self.subTest(stop):
+                self.write()
+                first, _ = self.recognize()
+                self.append('user', stop)
+                for expected in (None, first):
+                    with self.assertRaisesRegex(ValueError, 'one candidate id'):
+                        self.recognize(expected=expected)
+                self.append('user', 'briefing')
+                again, _ = self.recognize()
+                self.assertEqual(self.recognize(expected=again)[0], again)
+                with self.assertRaisesRegex(ValueError, 'revoked'):
+                    self.recognize(expected=first)
+        self.write()
+        human, _ = self.recognize()
+        self.append('user', reply('Add a cancel button to the booking screen'))
+        self.assertEqual(self.recognize(expected=human)[0], human)
+
     def test_a_question_card_that_presents_an_app_comparison_takes_the_choice(self):
         data = self.draft['data']
         brief = self.root / 'brief.md'
@@ -243,6 +264,11 @@ class DirectionSelectionTests(unittest.TestCase):
                 self.assertEqual(candidate['id'], 'notebook')
                 self.card('Dark mode?', 'Yes', options=('Yes', 'No'))
                 self.assertEqual(self.recognize(expected=human)[0], human)
+                kept = self.source.read_text()
+                self.card('Go on?', 'Stop', options=('Go on', 'Stop'))
+                with self.assertRaises(ValueError):
+                    self.recognize(expected=human)
+                self.source.write_text(kept)
                 self.append('user', '개발은 보류해줘')
                 with self.assertRaises(ValueError):
                     self.recognize(expected=human)
