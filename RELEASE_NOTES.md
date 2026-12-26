@@ -11,9 +11,9 @@ The editor looks up the available fonts for each layer. It stops searching as so
 | Font entries read for 32 text edits | 65,536 | 39,328 |
 | Median preflight time | 1.158 ms | 0.529 ms |
 | Median apply time including readback | 2.056 ms | 1.417 ms |
-| Apply range | 2.016 to 2.484 ms | 1.386 to 1.642 ms |
+| Apply range | 2.016 to 2.483 ms | 1.386 to 1.642 ms |
 
-The comparison used Node.js 26.7.0 on Apple silicon and a simulated Figma API with 2,048 fonts. Each side ran 11 alternating samples of 64 transactions. Every transaction changed 32 text sizes and returned the expected values. The median apply time fell by 31%. With 64 fonts the ranges overlapped. These measurements exclude desktop and network latency.
+The comparison used Node.js 26.7.0 on Apple silicon and a simulated Figma API with 2,048 fonts. After warmup, the benchmark ran 11 pairs of batches, alternating which candidate ran first. Each sample is the mean time per transaction over 64 transactions. The table shows the median and range of these means, rounded once to the nearest 0.001 ms. Each apply transaction changed 32 text sizes and returned the expected values. The median apply time fell by 31%. With 64 fonts the ranges overlapped. These measurements exclude desktop and network latency.
 
 ## Before publishing
 
