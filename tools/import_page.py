@@ -25,8 +25,10 @@ import re
 import shlex
 import shutil
 import signal
+import struct
 import subprocess
 import tempfile
+import threading
 import time
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -36,6 +38,7 @@ import local_endpoint
 import private_io
 import runtime_limits
 import web_design
+import web_design_canvas_crop
 import web_design_source
 
 TOOLS = Path(__file__).resolve().parent
@@ -44,11 +47,13 @@ WIDTHS = range(320, 3841)
 KEEP_SECONDS = 3600  # The same command goes on with a page that it read less than an hour ago.
 CAPTURE_SECONDS = 420
 APPLY_SECONDS = 300
-REOPEN = 'Close Draftmaru in Figma and open it again, then run next_command.'
+OPEN = 'the menu at the top left > Plugins > Development > Draftmaru'
+REOPEN = ('Figma loads new content only when the plugin opens. In the Figma file{}, close the Draftmaru window with its X. Open it again: ' + OPEN + '. '
+          'Then run next_command. The web page then appears within about a minute as a new frame, to the right of everything on the open page.')
 OUTSIDE = 'If the chat runs commands in a sandbox, run next_command outside of it. The user has to allow that.'
 # The capture tells these to its own tools. For the reader they say nothing, or another line says it better.
 INTERNAL = {'unsupported content omitted', 'viewport extent requested', 'lazy or unloaded media', 'canvas pixels unavailable',
-            'the page has more layers than one screen can hold', 'document exceeds the 32768 px Figma frame height'}
+            'pictures made smaller to fit into one import'}
 
 
 class Stop(Exception):
@@ -85,29 +90,38 @@ def name_of(url):
     return re.sub(r'[^a-z0-9]+', '-', f'{parts.hostname or ""} {path}'.lower()).strip('-')[:40].strip('-') or 'page'
 
 
-def not_imported(graph, cut=None):
+def reason_of(gap):
+    return re.sub('^(?:unavailable media|canvas pixels unavailable|SVG has no vector form): ', '', gap['label'])
+
+
+def places(items):
+    """One row for each reason: the area, the reason and a text with the number of places and the largest one."""
+    groups = {}
+    for reason, box in items:
+        groups.setdefault(reason, []).append(box)
+    for reason, boxes in groups.items():
+        boxes.sort(key=lambda box: -box['width'] * box['height'])
+        large = boxes[0]
+        yield sum(box['width'] * box['height'] for box in boxes), reason, (
+            f"{len(boxes)} {'place' if len(boxes) == 1 else 'places'}", f"{reason} ({'' if len(boxes) == 1 else 'largest '}{large['width']:.0f} x {large['height']:.0f} px, "
+            f"{large['y']:.0f} px from the top)")
+
+
+def not_imported(graph, shown=()):
     """What is missing or drawn in another way, in plain words. The largest missing area comes first."""
     screen = next(node for node in graph['nodes'] if node['type'] == 'screen')
     seen = next(node for node in graph['nodes'] if node['type'] == 'reference')
-    groups = {}
-    for item in screen['elements']:
-        if item['kind'] == 'annotation':
-            size = item['box']['width'] * item['box']['height']
-            row = groups.setdefault(item['label'].removeprefix('unavailable media: '), {'count': 0, 'area': 0, 'box': item['box'], 'top': 0})
-            row['count'] += 1
-            row['area'] += size
-            if size > row['top']:
-                row.update(top=size, box=item['box'])
-    lines = []
-    if cut:
-        why = 'Figma allows no taller frame' if cut['height'] == runtime_limits.WEB_DESIGN['maxDimension'] else 'the page has more layers than one import can hold'
-        lines.append(((cut['full'] - cut['height']) * screen['layout']['width'], f"the bottom {cut['full'] - cut['height']} of {cut['full']} px, because {why}"))
-    for reason, row in groups.items():
-        box = row['box']
-        lines.append((row['area'], f"{row['count']} {'place' if row['count'] == 1 else 'places'} left empty: {reason} (largest {box['width']:.0f} x {box['height']:.0f} px, "
-                      f"{box['y']:.0f} px from the top)"))
+    coverage, layout = screen.get('coverage', {}), screen['layout']
+    empty = list(places((reason_of(item), item['box']) for item in screen['elements'] if item['kind'] == 'annotation'))
+    groups = [reason for _, reason, _ in empty] + [item['reason'] for item in shown]
+    lines = [(area, f'{count} left empty: {text}') for area, _, (count, text) in empty]
+    limits = {'more than ': 'the page has more layers than one import can hold', 'document exceeds ': 'Figma allows no taller frame'}
+    why = next((words for start, words in limits.items() for reason in coverage.get('reasons', []) if reason.startswith(start)), None)
+    if why:
+        full = coverage['documentHeight'] if coverage['requestedExtent'] == 'document' else seen['viewport']['height']
+        missing = round(full - layout['height'])
+        lines.append((missing * layout['width'], f'the bottom {missing} of {full} px, because {why}'))
     lines = [line for _, line in sorted(lines, key=lambda entry: -entry[0])]
-    coverage = screen.get('coverage', {})
     small = {}
     for row in coverage.get('omissions', []):
         if not any(row['reason'] in reason for reason in groups):
@@ -115,8 +129,58 @@ def not_imported(graph, cut=None):
             small[reason] = small.get(reason, 0) + 1
     lines += [f"{count} small {'part' if count == 1 else 'parts'} left out: {reason}" for reason, count in sorted(small.items(), key=lambda entry: -entry[1])]
     differs = [text for text in dict.fromkeys([*coverage.get('reasons', []), *seen['limitations']])
-               if text not in INTERNAL and ' cut outside the screen: ' not in text and not any(text in reason for reason in (*groups, *small))]
+               if text not in INTERNAL and not text.startswith(tuple(limits)) and ' cut outside the screen: ' not in text and not any(text in reason for reason in (*groups, *small))]
     return lines + (['missing or drawn in another way: ' + '; '.join(differs)] if differs else [])
+
+
+def answer_of(browser, late):
+    """The next line from the browser part, or the reason why the page cannot be imported."""
+    try:
+        found = json.loads(browser.stdout.readline())
+    except ValueError:
+        if late.finished.is_set():
+            raise Stop('failed', f'The page did not finish within {CAPTURE_SECONDS // 60} minutes. Try it with --viewport.') from None
+        raise Stop('failed', 'The browser part stopped: ' + (browser.stderr.read().strip().splitlines() or ['no reason given'])[-1][:300]) from None
+    if 'blocked' in found:
+        raise Stop('blocked', found['blocked'], next_step='Open another page, or save the page as an HTML file in your own browser and import that file.')
+    if 'error' in found:
+        raise Stop('failed', found['error'][:300], **({'next_step': OUTSIDE} if 'no_browser' in found else {}))
+    return found
+
+
+def make_graph(new, graph_id, title):
+    try:
+        web_design_source.bind_screens([new / 'capture.json'], graph_id, title, new / 'graph.json', new / 'images.json')
+    except (ValueError, KeyError, TypeError) as problem:
+        raise Stop('failed', f'The page was read, but its layers cannot be made in Figma: {problem}') from problem
+    return json.loads((new / 'graph.json').read_bytes())
+
+
+def fill_gaps(browser, late, new, graph):
+    """Let the browser, which still shows the page, take a picture of each place that has no other form in Figma. Returns these places."""
+    gaps = {item['id']: item for screen in graph['nodes'] if screen['type'] == 'screen' for item in screen['elements'] if item['kind'] == 'annotation'}
+    # Embedded pages come last, because the browser changes its density for them.
+    wanted = sorted(gaps.values(), key=lambda item: ('embedded' in item['label'], -item['box']['width'] * item['box']['height']))
+    capture, shown = json.loads((new / 'capture.json').read_bytes()), []
+    try:
+        print(json.dumps([{key: item[key] for key in ('id', 'box')} for item in wanted]), file=browser.stdin, flush=True)
+        taken = answer_of(browser, late)
+    except (Stop, OSError):  # The page itself is complete without these pictures.
+        taken = []
+    for gap in taken:
+        shot = new / f'{gap}.png'
+        content = shot.read_bytes()
+        shot.unlink()
+        try:
+            place = web_design_canvas_crop.open_place(capture, gap)
+        except ValueError:  # A turned picture, or a vector that the graph rules refused.
+            continue
+        place['paint'] = {}  # The picture shows the element with its border, its corners and its opacity.
+        web_design_canvas_crop.fill_place(capture, place, content, struct.unpack('>II', content[16:24]), 'browser-screenshot')
+        shown.append({'reason': reason_of(gaps[gap]), 'box': gaps[gap]['box']})
+    if shown:
+        private_io.atomic_write_json(new / 'capture.json', capture)
+    return shown
 
 
 def read_page(args, folder):
@@ -131,35 +195,31 @@ def read_page(args, folder):
         new.mkdir(mode=0o700)
         command = [node, str(TOOLS / 'import_page_capture.mjs'), '--url', args.url, '--width', str(args.width),
                    '--extent', 'viewport' if args.viewport else 'document', '--id', f'WEB-{name}', '--out', str(new)]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8') as browser:
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8') as browser:
+            late = threading.Timer(CAPTURE_SECONDS, browser.terminate)
+            late.daemon = True
+            late.start()
             try:
-                printed, problems = browser.communicate(timeout=CAPTURE_SECONDS)
-            except BaseException as stopped:
+                found = answer_of(browser, late)
+                title = re.sub(r'\s+', ' ', found['title'])[:120]
+                graph_id = f'page-{name}-{uuid.uuid4().hex[:12]}'
+                graph = make_graph(new, graph_id, title)
+                shown = fill_gaps(browser, late, new, graph)
+                if shown:
+                    (new / 'graph.json').unlink()
+                    make_graph(new, graph_id, title)
+            except BaseException:
                 # It closes Chrome and deletes the profile before it ends.
                 browser.terminate()
                 try:
                     browser.wait(10)
                 except subprocess.TimeoutExpired:
                     browser.kill()
-                if isinstance(stopped, subprocess.TimeoutExpired):
-                    raise Stop('failed', f'The page did not finish within {CAPTURE_SECONDS // 60} minutes. Try it with --viewport.') from None
                 raise
-        try:
-            found = json.loads(printed)
-        except ValueError:
-            raise Stop('failed', 'The browser part stopped: ' + (problems.strip().splitlines() or ['no reason given'])[-1][:300]) from None
-        if 'blocked' in found:
-            raise Stop('blocked', found['blocked'], next_step='Open another page, or save the page as an HTML file in your own browser and import that file.')
-        if 'error' in found:
-            raise Stop('failed', found['error'][:300], **({'next_step': OUTSIDE} if 'no_browser' in found else {}))
-        graph_id = f'page-{name}-{uuid.uuid4().hex[:12]}'
-        title = re.sub(r'\s+', ' ', found['title'])[:120]
-        try:
-            web_design_source.bind_screens([new / 'capture.json'], graph_id, title, new / 'graph.json', new / 'images.json')
-        except (ValueError, KeyError, TypeError) as problem:
-            raise Stop('failed', f'The page was read, but its layers cannot be made in Figma: {problem}') from problem
+            finally:
+                late.cancel()
         state = {'url': args.url, 'width': args.width, 'viewport': args.viewport, 'read_at': time.time(), 'graph_id': graph_id,
-                 **found, 'title': title}
+                 **found, 'title': title, 'shown': shown}
         save(new, state)
         if folder.exists():
             shutil.rmtree(folder)
@@ -178,7 +238,7 @@ def kept_page(args, folder):
     try:
         state = json.loads((folder / 'import.json').read_bytes())
         json.loads((folder / 'graph.json').read_bytes())
-        same = all(state[key] == getattr(args, key) for key in ('url', 'width', 'viewport'))
+        same = 'shown' in state and all(state[key] == getattr(args, key) for key in ('url', 'width', 'viewport'))
         return state if same and not state.get('frame') and time.time() - state['read_at'] < KEEP_SECONDS else None
     except (FileNotFoundError, ValueError, KeyError, TypeError):  # Damaged files are read again from the page.
         return None
@@ -206,14 +266,14 @@ def choose_target(control, root, args, state):
     rows = list({(row['file_key'], row['page_id']): row for row in rows}.values())
     if not rows:
         raise Stop('action-required', 'Draftmaru is not open in Figma.',
-                   next_step='Open the Figma Design file that should get the page, start Draftmaru in it, then run next_command.')
+                   next_step=f'In Figma, open the Design file that should get the page. Start Draftmaru in it: {OPEN}. Leave its window open and run next_command.')
     listed = {'open_files': [{key: row.get(key) for key in ('file_key', 'file_name', 'page_id', 'page_name')} for row in rows]}
     known = state.get('target') or {}
     file_key = args.file_key or (known.get('file_key') if known.get('file_key') in {row['file_key'] for row in rows} else None)
     rows = [row for row in rows if file_key in (None, row['file_key'])]
     if not rows:
         raise Stop('action-required', 'Draftmaru is not open in the file that --file-key names.', **listed,
-                   next_step='Open that file in Figma and start Draftmaru in it, then run next_command.')
+                   next_step=f'Open that file in Figma. Start Draftmaru in it: {OPEN}. Then run next_command.')
     if len({row['file_key'] for row in rows}) > 1:
         raise Stop('action-required', 'Draftmaru is open in several Figma files.', **listed,
                    next_step='Run next_command with --file-key and the file_key of the file that should get the page.')
@@ -293,14 +353,15 @@ def put_into_figma(args, folder, out, state):
     root = Path(setup['workspace'])
     try:
         file_key, page_id, session = choose_target(control, root, args, state)
+        reopen = REOPEN.format(f" \"{session['file_name']}\"" if session.get('file_name') else '')
         row = task_row(control, root)
         settle(control, root, row, session)
         target = {'file_key': file_key, 'page_id': page_id, 'revision': row['revision'] if row else None}
         if state.get('target') != target:
             prepare(control, root, folder, state, file_key, page_id, row)
-            raise Stop('action-required', 'The page is ready for Figma.', next_step=REOPEN)
+            raise Stop('action-required', 'The page is ready for Figma.', next_step=reopen)
         if session['native_status'] != 'current-self-reported':
-            raise Stop('action-required', 'The open Draftmaru window does not have the page yet.', next_step=REOPEN)
+            raise Stop('action-required', 'The open Draftmaru window does not have the page yet.', next_step=reopen)
         value = control.run_control_operation(root, TASK, 'apply', file_key, page_id, row['revision'], APPLY_SECONDS,
                                               focus_page=session['page_id'] != page_id)
         if value['state'] != 'ok':
@@ -330,11 +391,10 @@ def put_into_figma(args, folder, out, state):
     return done
 
 
-def notes(state):
-    lines, pictures = [], state['pictures']
-    if pictures['density']:
-        lines.append(f"The pictures had {pictures['before'] / 1e6:.1f} MB and one import takes 8 MB, so they were scaled down to "
-                     f"{pictures['density']:g} pixels for each pixel that the frame shows ({pictures['after'] / 1e6:.1f} MB).")
+def notes(state, graph):
+    lines = []
+    if any('pictures made smaller to fit into one import' in node.get('limitations', []) for node in graph['nodes']):
+        lines.append('The pictures were larger than the 8 MB that one import takes, so they were scaled down.')
     if state['cookies']:
         lines.append('The page shows a cookie banner. Draftmaru does not answer it, so the banner is part of the frame.')
     return lines
@@ -369,7 +429,9 @@ def main(argv=None):
         state = kept if kept and not args.dry_run else read_page(args, folder)
         graph = json.loads((folder / 'graph.json').read_bytes())
         result = {'title': state['title'], 'address': state['address'], 'browser_png': str(folder / 'page.png'),
-                  'not_imported': not_imported(graph, state['cut']), 'notes': notes(state)}
+                  'not_imported': not_imported(graph, state['shown']),
+                  'shown_as_pictures': [f'{count}: {text}' for _, _, (count, text) in places((item['reason'], item['box']) for item in state['shown'])],
+                  'notes': notes(state, graph)}
         if args.dry_run:
             done = {'status': 'captured', 'next_step': 'Nothing was sent to Figma. Run next_command within one hour to put this page into Figma.',
                     'next_command': shlex.join(command)}

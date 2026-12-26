@@ -5,8 +5,9 @@
  * Some things need a short-lived element in the page, removed at once: a sprite beside its <use>, the box of ::before or
  * ::after, and the color of a page without a background.
  * The whole document is measured unless the caller asks for `extent: 'viewport'`.
+ * `onElement` gets the ID, the element and its box, so that the caller can find what an ID of the result belongs to.
  */
-function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}) {
+function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onElement} = {}) {
   if (!/^WEB-[a-zA-Z0-9-]+$/.test(screenId) || !['viewport', 'document'].includes(extent)
       || !Number.isInteger(maxLayers) || maxLayers < 1 || maxLayers > 5000) {
     throw Error('Provide a WEB- screen ID, a supported extent and a 1–5000 layer bound.');
@@ -1913,6 +1914,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     placeInside(el,s,measured,joins);
     s=shadowAsFill(s,b);
     const id='el-'+(++serial);
+    onElement?.(id,el,b);
     let cut=null;
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
     // A fieldset draws its line and its background from the middle of its legend.

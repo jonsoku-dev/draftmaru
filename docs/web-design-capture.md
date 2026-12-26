@@ -28,7 +28,7 @@ One screen can have at most 5,000 layers. A larger page arrives down to the line
 
 ## Create the Figma frames
 
-1. If the page has images, save the originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`. PNG, JPEG and WebP go into Figma as they are. With Pillow installed, AVIF and GIF pictures and pictures with a side above 4,096 px are drawn anew as PNG or JPEG. An animated picture arrives as its first frame. A phone photo stays upright and keeps its color profile. One import holds at most 8 MB of pictures, so larger pages get smaller copies, and the capture lists that.
+1. If the page has images, save the originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`. Figma takes PNG and JPEG. Pillow, from `requirements-optional.txt`, draws WebP, AVIF and GIF pictures anew, and also a picture with a side above 4,096 px, a photo that its file turns, and a picture with another color profile than sRGB. An animated picture arrives as its first frame. One import holds at most 8 MB of pictures. Larger pages get smaller copies, and the capture lists that. A picture that is still too large leaves a gap.
 2. Create the graph, the plan, and the task. Every `--out` file must be new.
 
    ```sh
@@ -64,6 +64,8 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | Linear and radial gradients | Editable fills. More gradients behind one box become frames below its content. Conic and repeating gradients are listed as left out. |
 | Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG with up to 50 copies becomes one vector with all of them. A larger pattern is drawn once and listed. |
 | Background of the whole page | A frame `page-background` behind everything. A background that stays in place while the page scrolls is drawn once inside its box and listed. |
+| Order of the layers (`z-index`) | The order in which the browser paints. A layer in front of something that covers the rest of its row leaves the frame of that row. |
+| `object-fit` and `object-position` | The picture at the size and place that the page shows, cut by its frame. An SVG file stays centered, and that is listed. |
 | `mix-blend-mode`, and `backdrop-filter: blur()` on a see-through fill | The blend mode and the background blur of the layer |
 | `clip-path: inset()` and `clip: rect()` | A frame that clips. A polygon on a plain box becomes a vector. |
 | Text cut with an ellipsis | The words that show, with "…" at the end |
@@ -77,6 +79,8 @@ Other CSS masks, filters, and shadows, other background effects, video, canvas, 
 <a id="not-imported"></a>
 
 ## Marks for what could not be imported
+
+[`import_page.py`](guide.md#import-page) puts a picture from the browser into most of these places, because it still has the page open. The steps below are for your own capture and for what is left.
 
 Some content has no form that Figma can edit: an embedded page or file, an audio player, a canvas that the browser does not let the page read, a complex SVG, a picture without its file, or a control that the browser draws. The import puts a pink, dashed box in its place, with the same size.
 
@@ -143,7 +147,7 @@ python3 -B tools/web_design_source.py --capture capture-with-canvas.png.json \
   --id account-app --title "Account app" --out account-graph.json
 ```
 
-Set `--screenshot-extent` to `viewport` or `document` to match the screenshot. Anything that covers the canvas in the screenshot is part of the cut-out, so check that area first. The graph records the source of the pixels as `canvas.toDataURL` or `user-supplied-screenshot-crop`, with the hash of the PNG.
+Set `--screenshot-extent` to `viewport` or `document` to match the screenshot. Anything that covers the canvas in the screenshot is part of the cut-out, so check that area first. The graph records the source of the pixels as `canvas.toDataURL`, `user-supplied-screenshot-crop` or, from `import_page.py`, `browser-screenshot`, with the hash of the PNG.
 
 ## Preview images
 

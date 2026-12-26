@@ -35,8 +35,7 @@ CAPTURE = {
     'limitations': ['CSS blend mode'], 'observedAt': '2026-01-01T00:00:00Z'}
 IMAGES = {'assets': [{'origin': 'https://example.com', 'requestTarget': '/0.gif', 'status': 'unavailable', 'reason': 'too small'},
                      {'origin': 'https://example.com', 'requestTarget': '/1.gif', 'status': 'unavailable', 'reason': 'the browser did not load it'}]}
-FOUND = {'title': 'Shop', 'address': 'https://example.com/', 'cookies': True, 'cut': None,
-         'pictures': {'before': 12_000_000, 'after': 5_000_000, 'density': 2, 'dropped': 0}}
+FOUND = {'title': 'Shop', 'address': 'https://example.com/', 'cookies': True}
 
 
 def run_page(*args):
@@ -117,7 +116,9 @@ out = pathlib.Path(sys.argv[sys.argv.index('--out') + 1])
 (out / 'capture.json').write_text({json.dumps(json.dumps(CAPTURE))})
 (out / 'images.json').write_text({json.dumps(json.dumps(IMAGES))})
 with open({str(self.reads)!r}, 'a') as log: log.write('read ')
-print({json.dumps(json.dumps(FOUND))})
+print({json.dumps(json.dumps(FOUND))}, flush=True)
+assert [gap['id'] for gap in json.loads(sys.stdin.readline())] == ['i1'], 'the picture that is missing'
+print('[]')
 ''', encoding='utf-8')
         browser.chmod(0o755)
         self.browser = browser
@@ -132,13 +133,13 @@ print({json.dumps(json.dumps(FOUND))})
     def test_a_page_arrives_and_a_second_import_makes_a_second_frame_with_the_same_one_task(self):
         code, waits = self.page()
         self.assertEqual((code, waits['status']), (2, 'action-required'))
-        self.assertIn('start Draftmaru', waits['next_step'])
+        self.assertIn('Start Draftmaru', waits['next_step'])
         self.assertEqual(workspace.current(self.root)['tasks'], [], 'nothing is prepared before a file is open')
         self.open_figma()
         for number in (1, 2):
             code, waits = self.page()
             self.assertEqual((code, waits['status']), (2, 'action-required'))
-            self.assertIn('open it again', waits['next_step'])
+            self.assertRegex(waits['next_step'], r'close the Draftmaru window .* Plugins > Development > Draftmaru\. Then run next_command')
             self.assertEqual(self.page()[1]['status'], 'action-required', 'the window must be opened again first')
             self.tell('reopen')
             code, done = self.page()
@@ -153,11 +154,10 @@ print({json.dumps(json.dumps(FOUND))})
             for folder in ('.tasks', '.import-page'):
                 self.assertEqual(len(list((self.root / folder).iterdir())), 1, folder)
         self.assertGreaterEqual(frames[1]['x'], frames[0]['x'] + frames[0]['width'], 'the new frame stands beside the first one')
-        self.assertRegex(done['not_imported'][0], r'^1 place left empty: the browser did not load it \(largest 300 x 300 px')
+        self.assertRegex(done['not_imported'][0], r'^1 place left empty: the browser did not load it \(300 x 300 px, 100 px from the top')
         self.assertIn('too small', done['not_imported'][1])
         self.assertIn('CSS blend mode', done['not_imported'][2])
-        self.assertIn('scaled down to 2 pixels', done['notes'][0])
-        self.assertIn('cookie banner', done['notes'][1])
+        self.assertIn('cookie banner', done['notes'][0])
         # Other work in the workspace goes on when the user deletes the results.
         import shutil
         shutil.rmtree(self.out)
@@ -259,7 +259,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(self.choose(two, {'target': {'file_key': 'b', 'page_id': '2:7'}}), ('b', '2:7'), 'the page that was prepared')
         self.assertIn('--page-id', self.refused([('a', '1:1', 1), ('a', '1:2', 1)])['next_step'])
         self.assertIn('Open that file', self.refused(two, file_key='c')['next_step'])
-        self.assertIn('start Draftmaru', self.refused([])['next_step'])
+        self.assertIn('Start Draftmaru', self.refused([])['next_step'])
 
     def test_an_address_is_a_site_or_a_local_file(self):
         self.assertEqual(import_page.page_address('http://localhost:3000/a'), 'http://localhost:3000/a')
@@ -281,13 +281,14 @@ class ChoiceTests(unittest.TestCase):
     def test_the_largest_missing_part_comes_first_in_plain_words(self):
         box = {'x': 0, 'y': 0, 'width': 300, 'height': 200}
         screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 2000}, 'elements': [{'kind': 'annotation', 'label': 'embedded page', 'box': box}],
-                  'coverage': {'reasons': [], 'omissions': [{'reason': f'larger than Figma allows: {size}x9 px at 0, 0; the limit is 32768 px'} for size in (40000, 50000)]}}
+                  'coverage': {'reasons': ['more than 5000 layers: the page below 2000 px is left out'], 'requestedExtent': 'document', 'documentHeight': 57000, 'omissions': [{'reason': f'larger than Figma allows: {size}x9 px at 0, 0; the limit is 32768 px'} for size in (40000, 50000)]}}
         graph = {'nodes': [screen, {'type': 'reference', 'limitations': ['CSS blend mode', 'el-38 cut outside the screen: larger than Figma allows: 1440x57021 px']}]}
-        lines = import_page.not_imported(graph, {'height': 2000, 'full': 57000})
+        lines = import_page.not_imported(graph)
         self.assertRegex(lines[0], '^the bottom 55000 of 57000 px, because the page has more layers')
         self.assertRegex(lines[1], '^1 place left empty: embedded page')
         self.assertEqual(lines[2:], ['2 small parts left out: larger than Figma allows', 'missing or drawn in another way: CSS blend mode'])
-        self.assertRegex(import_page.not_imported(graph, {'height': 2000, 'full': 2040})[0], 'embedded page', 'the larger area')
+        screen['coverage']['documentHeight'] = 2040
+        self.assertRegex(import_page.not_imported(graph)[0], 'embedded page', 'the larger area')
 
 
 if __name__ == '__main__':

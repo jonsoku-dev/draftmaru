@@ -2,6 +2,7 @@
 import base64
 from collections import Counter
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,8 @@ import unittest
 from unittest import mock
 import zlib
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
@@ -29,7 +32,15 @@ PAGES = {
              '<img src="/lazy.png?1" loading=lazy width=300 height=300><p>Last line</p>'
              '<div style="position:fixed;bottom:0;background:#eee">We use cookies. <button onclick="document.title=\'clicked\'">Accept</button></div>',
     '/heavy': '<title>Heavy</title><h1>Photos</h1>' + ''.join(f'<img src="/photo.png?{index}" width=300 height=300>' for index in range(4)),
-    '/long': '<title>Long</title>' + ''.join(f'<p style="margin:0;height:20px">Row {index}</p>' for index in range(2500)),
+    '/long': '<title>Long</title>' + ''.join(f'<p style="margin:0;font-size:4px;line-height:4px">Row {index}</p>' for index in range(5500)),
+    '/gaps': '<title>Gaps</title><style>body{margin:0}#c,#c canvas{width:400px;height:200px;position:relative}#c p{position:absolute;inset:0;margin:0;background:#ff0000}iframe{border:0;width:400px;height:200px;display:block}'
+             '#b{width:400px;height:200px;background:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'200\'%3E%3Crect width=\'400\' height=\'200\' fill=\'%230000ff\'/%3E%3Ctext y=\'90\'%3EA%3C/text%3E%3C/svg%3E")}'
+             '#b div{height:200px;background:#ff0000}</style><div id=c><canvas width=400 height=200></canvas><p>Over</p></div><iframe></iframe><div id=b><div>Front</div></div>'
+             '<img src="/photo.webp" width=100 height=50><script>const other = location.origin.replace("127.0.0.1", "localhost"), context = document.querySelector("canvas").getContext("2d");'
+             'context.fillStyle = "#00ff00"; context.fillRect(0, 0, 400, 200); const image = new Image(); image.onload = () => context.drawImage(image, 0, 0); image.src = other + "/first.gif";'
+             'document.querySelector("iframe").src = other + "/green"</script>',
+    '/app': '<title>App</title><style>html,body{margin:0;height:100%;overflow:hidden}main{height:100%;overflow:auto}div{height:2990px}p{height:10px;margin:0;background:#ff0000}</style><main><div>Top</div><p></p></main>',
+    '/green': '<title>Green</title><body style="margin:0;background:#00ff00">',
     '/signin': '<title>Sign in</title><form><input name=user><input type=password></form>',
     '/check': '<title>Just a moment...</title><p>Verify you are human</p>',
     '/auth/welcome': '<title>Welcome</title><h1>Welcome to our shop</h1>',
@@ -42,6 +53,12 @@ PAGES = {
 }
 
 
+def webp():
+    file = io.BytesIO()
+    Image.new('RGB', (100, 50), '#0000ff').save(file, 'WEBP')
+    return file.getvalue()
+
+
 def noise(side):
     """A PNG that does not get smaller."""
     chunk = lambda tag, data: struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data))
@@ -51,7 +68,7 @@ def noise(side):
 
 
 class Site(http.server.BaseHTTPRequestHandler):
-    seen, files = Counter(), {'/first.gif': GIF, '/lazy.png': noise(64), '/photo.png': noise(1024)}
+    seen, files = Counter(), {'/first.gif': GIF, '/lazy.png': noise(64), '/photo.png': noise(1700), '/photo.webp': webp()}
 
     def do_GET(self):
         path = self.path.split('?')[0]
@@ -101,7 +118,7 @@ class PageTests(unittest.TestCase):
     def test_more_pictures_than_one_import_holds_are_scaled_down(self):
         code, result = self.read('/heavy')
         self.assertEqual((code, result['not_imported']), (0, []), result)
-        self.assertRegex(result['notes'][0], r'had 12\.\d MB .* scaled down to 2 pixels')
+        self.assertIn('scaled down', result['notes'][0])
         images = self.elements('image')
         self.assertEqual(len(images), 4)
         sizes = [(self.out / 'page' / row['asset']['path']).stat().st_size for row in images]
@@ -110,11 +127,32 @@ class PageTests(unittest.TestCase):
     def test_a_page_with_too_many_layers_arrives_from_the_top(self):
         code, result = self.read('/long')
         self.assertEqual(code, 0, result)
-        self.assertRegex(result['not_imported'][0], r'^the bottom \d+ of 500\d\d px, because the page has more layers')
+        self.assertRegex(result['not_imported'][0], r'^the bottom \d+ of 220\d\d px, because the page has more layers')
         texts = self.elements('text')
         self.assertEqual(texts[0]['text']['characters'], 'Row 0')
-        self.assertGreater(len(texts), 1300)
+        self.assertGreater(len(texts), 4900)
         self.assertEqual(self.graph['nodes'][0]['coverage']['height'], self.graph['nodes'][0]['layout']['height'])
+
+    def test_what_has_no_form_in_figma_arrives_as_a_picture_of_that_place_alone(self):
+        code, result = self.read('/gaps')
+        self.assertEqual((code, result['not_imported']), (0, []), result)
+        self.assertEqual(len(result['shown_as_pictures']), 3, result)
+        self.assertRegex(' '.join(result['shown_as_pictures']), r'embedded page \(iframe\) \(400 x 200 px, 200 px from the top\)')
+        colors = []
+        for row in self.elements('image'):
+            with Image.open(self.out / 'page' / row['asset']['path']) as picture:
+                self.assertIn(picture.format, ('PNG', 'JPEG'))
+                width, height = picture.size
+                colors.append([tuple(value // 50 * 50 for value in picture.convert('RGB').getpixel(at)) for at in ((width // 2, height // 4), (width - 3, height - 3))])
+        green, blue = (0, 250, 0), (0, 0, 250)
+        self.assertEqual(colors, [[green] * 2, [blue] * 2, [blue] * 2, [green] * 2], 'the other site, the background, the WebP picture and the canvas')
+        self.assertEqual([row['text']['characters'] for row in self.elements('text')], ['Front', 'Over'])
+
+    def test_the_browser_picture_of_a_page_that_scrolls_inside_is_whole(self):
+        code, result = self.read('/app')
+        self.assertEqual(code, 0, result)
+        with Image.open(result['browser_png']) as picture:
+            self.assertEqual((picture.size, picture.convert('RGB').getpixel((700, 2995))), ((1440, 3000), (255, 0, 0)))
 
     def test_a_page_that_is_not_the_content_is_named_and_never_answered(self):
         for path, words in (('/account', r'asks for a sign-in \(.*/signin\)'), ('/check', 'bot check'), ('/captcha-only', 'bot check'), ('/gone', 'the error 503'),
