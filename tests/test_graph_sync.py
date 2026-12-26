@@ -225,7 +225,11 @@ class GraphSyncTests(unittest.TestCase):
 
     def test_reverse_import_can_export_actual_before_for_marker_reconciliation(self):
         actual = self.changed('b/size/button', 24)
-        import_values(self.path, self.pairing, actual, self.web, self.directory / 'import', True)
+        report = import_values(self.path, self.pairing, actual, self.web, self.directory / 'import', True)
+        # The guide passes the report for a variable edit too, where no layer needs a repair.
+        export_bundle(self.path, self.directory / 'repair', self.web, baseline=actual, pairing=self.pairing, import_report=report)
+        repair = json.loads((self.directory / 'repair/native-plan.json').read_text())
+        self.assertEqual((repair['tokens'][0]['before'], repair['tokens'][0]['value'], repair['repair_bindings']), (24, 24, []))
         export_bundle(self.path, self.directory / 'reconcile', self.web, baseline=actual, pairing=self.pairing)
         discovery_marker = copy.deepcopy(actual)
         discovery_marker['graphSSOT'] = discovery_marker.pop('baseline')

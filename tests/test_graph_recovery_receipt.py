@@ -90,7 +90,7 @@ class RecoveryReceiptTests(unittest.TestCase):
         self.edited['observed_at'] = '2026-12-03T00:00:00Z'
         result, error, output = self.export_repair()
         self.assertNotEqual(result, 0)
-        self.assertIn('stale or unaccepted direct-node import report', error)
+        self.assertIn('stale or unaccepted import report', error)
         self.assertFalse(output.exists())
 
     def test_convergent_writer_cannot_accept_a_rejected_import(self):

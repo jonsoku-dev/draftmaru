@@ -151,6 +151,13 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     if (!frame || frame.removed || frame.type !== 'FRAME') throw Error(`Missing refactor auto-layout frame: ${conv.frame_id}`);
     if ((frame.layoutMode || 'NONE') !== 'NONE') throw Error(`Frame layoutMode drifted before refactor: ${conv.frame_id}`);
     if (frame.numberOfFixedChildren) throw Error(`Nothing was changed. Auto Layout would change which layers of "${frame.name}" (${frame.id}) stay fixed. Read the page and plan again.`);
+    // An earlier plan has no places. The frame itself may stand somewhere else.
+    const places = new Map((conv.before_places || []).map(([id, ...place]) => [id, place])), left = new Set(places.keys());
+    const moved = places.size && [frame, ...(frame.children || []).filter(layer => layer.visible !== false)].find(layer => {
+      const place = left.delete(layer.id) && places.get(layer.id);
+      return !place || ['x', 'y', 'width', 'height'].some((f, at) => (layer !== frame || at > 1) && Number.isFinite(place[at]) && !nativeRefactorClose(layer[f], place[at]));
+    });
+    if (moved || left.size) throw Error(`Nothing was changed. ${moved ? `"${moved.name}" (${moved.id}) has another place or size` : `"${frame.name}" (${frame.id}) has fewer layers`} than in the reading. Read the page and plan again.`);
     resolvedLayouts.push({ conv, frame });
   }
 

@@ -40,6 +40,23 @@ test('partial setter failure restores exact old values and bound typography',asy
  await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18},{node_id:'2:1',field:'paddingRight',before:16,after:24}])),error=>{assert.equal(error.readback.status,'rolled-back');return true;});
  assert.equal(h.text.fontSize,14);assert.equal(h.text.bindings.fontSize.id,'variable');assert.equal(h.main.paddingRight,16);
 });
+test('the answer names each link to a variable or text style that a typed value replaced',async()=>{
+ const h=world(),style={id:'style',type:'TEXT',fontName:{family:'Inter',style:'Regular'},fontSize:14,boundVariables:{}};
+ h.text.textStyleId='style';h.figma.getStyleByIdAsync=async()=>style;
+ let size=14;Object.defineProperty(h.text,'fontSize',{get(){return size;},set(value){size=value;h.text.textStyleId='';}});
+ h.main.boundVariables.paddingLeft={type:'VARIABLE_ALIAS',id:'variable'};
+ h.main.fills[0].boundVariables={color:{type:'VARIABLE_ALIAS',id:'variable'}};
+ const black={r:0,g:0,b:0,a:1},result=await h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18},{node_id:'2:1',field:'paddingLeft',before:16,after:24},{node_id:'2:1',field:'backgroundColor',before:black,after:{...black,r:1}},{node_id:'2:1',field:'paddingRight',before:16,after:20}]));
+ assert.deepEqual(clone(result.native_edit.operations.map(row=>row.removed_links||null)),[['variable','style'],['variable'],['variable'],null]);
+});
+test('a new font family names the links of the font style and weight that Figma removes with it',async()=>{
+ const h=world(),links=['family','face','weight'];
+ for(const id of links)h.variableMap.set(id,{...h.variable,id});
+ Object.assign(h.text.bindings,Object.fromEntries(['fontFamily','fontStyle','fontWeight'].map((key,index)=>[key,{type:'VARIABLE_ALIAS',id:links[index]}])));
+ let font=h.text.fontName;Object.defineProperty(h.text,'fontName',{get(){return font;},set(value){font=value;for(const key of ['fontFamily','fontStyle','fontWeight'])delete this.bindings[key];}});
+ const result=await h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontFamily',before:'Inter',after:'Other'}]));
+ assert.deepEqual(clone(result.native_edit.operations[0].removed_links),links);assert.equal(h.text.bindings.fontSize.id,'variable');
+});
 test('external drift during receipt discovery is preserved and reported as rollback conflict',async()=>{
  const h=world();h.state.onRead=()=>{h.main.paddingLeft=99;};await assert.rejects(()=>h.run(plan()),error=>{assert.equal(error.readback.status,'rollback-conflict');assert(error.rollback_conflicts.length);return true;});assert.equal(h.main.paddingLeft,99);
 });

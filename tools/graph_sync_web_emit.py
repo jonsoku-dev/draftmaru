@@ -365,8 +365,8 @@ def export_bundle(graph_path, out, web_module, baseline=None, pairing=None, plug
             normalized = _facade().normalize(baseline, plan)
             before, _ = _facade().verify_readback(plan, normalized, identities=pairing['consumer_ids'], allow_node_edits=import_report is not None)
             if import_report is not None:
-                if import_report.get('schema') != _facade().IMPORT_REPORT_SCHEMA or import_report.get('applied') is not True or import_report.get('node_edit_scope') != 'component' or import_report.get('graph_sha256_after') != resolved['graphSha256'] or import_report.get('pairing_graph_sha256') != pairing['graph_sha256'] or import_report.get('readback_sha256') != hashlib.sha256(_encode(baseline)).hexdigest():
-                    raise ValueError('stale or unaccepted direct-node import report')
+                if import_report.get('schema') != _facade().IMPORT_REPORT_SCHEMA or import_report.get('applied') is not True or import_report.get('node_edit_scope') not in ('component', None) or import_report.get('graph_sha256_after') != resolved['graphSha256'] or import_report.get('pairing_graph_sha256') != pairing['graph_sha256'] or import_report.get('readback_sha256') != hashlib.sha256(_encode(baseline)).hexdigest():
+                    raise ValueError('stale or unaccepted import report')
                 effective, repairs, _ = _facade().component_node_edits(graph, pairing, normalized, before)
                 if repairs != import_report.get('repair_bindings') or _facade().merge_roots(graph, pairing, effective):
                     raise ValueError('accepted direct-node repair differs from current graph')

@@ -288,14 +288,14 @@ Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does 
 python3 -B tools/figma_refactor.py diagnose --readback READBACK.json
 python3 -B tools/figma_refactor.py plan --readback READBACK.json --file-key FILE_KEY --page-id PAGE_ID --out PLAN.json
 python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key KEY --title "Clean up" --kind native-edit -- --plan PLAN.json
-python3 -B tools/figma_refactor.py verify --plan PLAN.json --readback AFTER.json
+python3 -B tools/figma_refactor.py verify --plan PLAN.json --readback AFTER.json --apply-result APPLY.json
 ```
 
 `READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply takes back its own changes.
 
 The first block of a kind becomes the component, and an instance takes the place of each other block that looks the same. Two blocks look the same when all their properties and variables agree. Only the place of the block, and the text and the visibility of the layers directly in it, can differ. A block that a link or a pattern on the page uses stays as it is. When an instance shows a value or a picture that differs from the block, or a prototype flow starts at the block, the run leaves the block as it was and names it under `refactor.kept_cards` in the result. The run hides each replaced block and puts it below the other layers of its parent.
 
-`verify` compares each instance with its block again. Give it the result with `--apply-result`: it contains the blocks that stayed and the pictures from before and after the run. `verify` fails when they differ, and lists the blocks without two pictures under `pictures_not_compared`.
+`verify` compares each instance with its block again. `APPLY.json` is the `readback` file of the `apply` run: it contains the blocks that stayed and the pictures from before and after the run. Without it, a block that stayed counts as `missing-extracted-instance`. `verify` fails when they differ, and lists the blocks without two pictures under `pictures_not_compared`.
 
 Take `AFTER.json` with `figma_control.py plan-run --kind fast-read --persist`. A `discover` read does not have every field that a plan changes, such as the grid and the effect styles. When a planned field is not in the read, `verify` gives `partial` with exit code 3 and names the fields.
 
@@ -475,6 +475,7 @@ python3 -B tools/figma_control.py run --workspace WORKSPACE --key font-size --op
 - Text needs `main_id`. Change the font of one text only once in a plan.
 - A plan holds 1 to 32 edits and at most 128,000 bytes. Split larger work, and make each next plan from a new read.
 - To change one mode of a local variable that the page uses, replace `edits` with `variableedit: {variable_id, mode_id, before, after}`. Everything linked to the variable changes too.
+- An edit of a layer replaces its link to a variable or text style with the typed value. A new font family also removes the links of the font style and weight. `removed_links` in the answer lists the IDs of these links. To keep a link to a variable, use `variableedit`.
 
 The file, page, node, mode, revision and `before` value must match, or nothing is written. Check `native_edit.plan_sha256`, `applied` and the values in the readback. This changes Figma first. To update the graph as well, [import the edit](../examples/graph-ssot/README.md#designer-edits-to-graph).
 

@@ -83,6 +83,9 @@ class RandomCards(unittest.TestCase):
                     verified = refactor.verify(plan, case['result'], case['result'])
                     self.assertEqual(verified['errors'], [])
                     not_compared += len(verified['pictures_not_compared'])
+                self.assertEqual(refactor.verify(case['plan'], case['after'], case['result'])['status'], 'matched')
+                if not case['result']['refactor']['kept_cards']:
+                    self.assertEqual(refactor.verify(case['plan'], case['after'])['status'], 'matched')
                 self.assertEqual(refactor.verify_restore(case['reading'], case['restored'])['errors'], [])
         # A check without pictures would accept each run as well.
         self.assertLess(not_compared, replaced / 5)

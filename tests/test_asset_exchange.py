@@ -155,13 +155,18 @@ class AssetExchangeCLI(unittest.TestCase):
                 'plan_sha256': self.plan_sha, 'items': rows,
                 'native_edit': {'applied': False, 'operation': 'read', 'plan_sha256': self.plan_sha}}
 
-    def finish(self, readback=None):
+    def finish(self, readback=None, fenced=False):
         request = control.enqueue(self.workspace, self.task, 'read', 'fixturefile', '12:1', self.revision, 60)
         claim = control.poll(self.workspace, {'session_id': 'test-session', 'file_key': 'fixturefile',
                                                'page_id': '12:1',
                                      'runtime': workspace.current(self.workspace)['runtime']})['operation']
         payload = {field: claim[field] for field in asset_exchange.CLAIM_FIELDS}
         payload.update(status='ok', readback_json=json.dumps(readback or self.readback()) + '\n')
+        if fenced:
+            generation = workspace.current(self.workspace)['runtime']['generation']
+            payload['change_fence'] = {'scope': {'file_key': 'fixturefile', 'page_id': '12:1',
+                                                 'session_id': 'test-session', 'generation': generation},
+                                       'cursor': {'epoch': 'a' * 32, 'seq': 7}}
         self.assertTrue(control.result(self.workspace, payload)['accepted'])
         return request['id']
 
@@ -463,6 +468,10 @@ class AssetExchangeCLI(unittest.TestCase):
         result = self.cli('diff', self.finish(), *self.selections(), '--previous-operation-id', previous,
                           '--previous-task', previous_task, '--previous-revision', previous_revision)
         self.assertIn('outside the signed project scope', result.stderr)
+
+    def test_export_of_a_page_that_the_plugin_watches_is_accepted(self):
+        result = self.cli('index', self.finish(fenced=True))
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_partial_failure_preserves_manual_changes_and_gates_bad_native_bytes(self):
         native = self.readback()

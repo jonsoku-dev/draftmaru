@@ -226,7 +226,8 @@ def _validate_bytes(kind, data):
             svg = data.decode('utf-8')
         except UnicodeDecodeError as error:
             raise ValueError('SVG asset must be UTF-8') from error
-        validate_svg(svg)
+        # The shared rules know only the long form of a color. Figma reads #fff as well.
+        validate_svg(re.sub(r'''(["'])#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])\1''', r'\1#\2\2\3\3\4\4\1', svg))
         namespace = '{http://www.w3.org/2000/svg}'
         for node in ET.fromstring(svg).iter():
             if (node.tag.startswith('{') and not node.tag.startswith(namespace)

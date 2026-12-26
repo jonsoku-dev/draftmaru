@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import figma_refactor as refactor
+import native_edit
 from refactor_page import instance_rows
 
 SHADOW = {'type': 'DROP_SHADOW', 'visible': True, 'radius': 4, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25}, 'offset': {'x': 0, 'y': 4}, 'spread': 0, 'blendMode': 'NORMAL'}
@@ -90,7 +91,7 @@ class RefactorTests(unittest.TestCase):
                 ('names in equal columns', ((10, 10, 40, 40), (110, 10, 70, 40), (10, 70, 55, 40), (110, 70, 60, 40)), {'direction': 'GRID', 'column_gap': 30, 'row_gap': 20}),
                 ('a narrow and a wide column', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 40, 40), (72, 76, 200, 40)), {'direction': 'HORIZONTAL', 'wrap': True, 'gap': 16}),
                 ('columns that only values share', ((16, 16, 40, 40), (72, 16, 200, 40), (16, 76, 25, 40), (72, 76, 200, 40)), None),
-                ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2']}),
+                ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2'], 'before_places': [['1:0', 0, 0, 400, 300], ['1:1', 10, 10, 40, 40], ['1:2', 10, 60, 60, 40]]}),
                 ('centred row', ((24, 12, 40, 40), (80, 16, 100, 32)), {'direction': 'HORIZONTAL', 'gap': 16, 'counter_axis_align': 'CENTER'}),
                 ('labels on one bottom line', ((24, 12, 40, 20), (80, 18, 100, 14)), {'direction': 'HORIZONTAL', 'counter_axis_align': 'MAX'}),
                 ('uneven gaps', ((24, 12, 40, 40), (80, 12, 60, 40), (300, 12, 90, 40)), None),
@@ -355,6 +356,15 @@ class RefactorTests(unittest.TestCase):
         post = page()
         next(row for row in post['nodes'] if row['id'] == '1:0')['gridColumnSizes'][0]['value'] = 50
         self.assertEqual(refactor.verify(self.plan, post)['errors'], ['autolayout-gridColumnSizes-mismatch: 1:0'])
+
+    def test_the_plan_of_a_large_page_can_be_prepared(self):
+        layers = [layer(f'9:{at}', fills=[paint(at % 3 / 10)], cornerRadius=8, box=(at * 20, 0, 10, 10)) for at in range(600)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / 'plan.json'
+            refactor.plan(page(*layers), 'FILE123', '0:1', out=path)
+            self.assertGreater(path.stat().st_size, native_edit.MAX_PLAN_BYTES)
+            native_edit.prepare(path, path.with_name('task'))
+            self.assertTrue((path.with_name('task') / 'code.js').is_file())
 
     def test_a_damaged_plan_is_refused_with_the_part_that_is_wrong(self):
         def set_in(key, **fields):

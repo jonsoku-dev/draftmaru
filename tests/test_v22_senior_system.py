@@ -179,6 +179,15 @@ class V22SeniorSystemTests(unittest.TestCase):
              {'type': 'PROPERTY_CHANGE', 'node_id': 'f1', 'properties': ['layoutGrids']}],
         )
         self.assertEqual(covered, {'root.gap', 'root.grid'})
+        # Figma names the changed field of a radius, a font family and an instance swap differently from the graph.
+        for field, native in (('borderRadius', 'cornerRadius'), ('borderRadius', 'topLeftRadius'),
+                              ('fontFamily', 'fontName'), ('instanceSwap', 'componentProperties')):
+            covered = figma_follow.touched_roots(
+                {'plan': {'components': [{'id': 'card', 'properties': {field: 'token'}}]},
+                 'consumer_ids': {f'card:m1:{field}': ['n1']}, 'primitive_roots': {'token': 'root'}},
+                {'affected_components': [{'component': 'card', 'main_ids': ['m1'], 'instance_ids': [], 'fields': [field]}]},
+                [{'type': 'PROPERTY_CHANGE', 'node_id': 'n1', 'properties': [native]}])
+            self.assertEqual(covered, {'root'}, (field, native))
 
     def test_multimode_effects_explicit_mode_compile_validate_and_compare_import(self):
         source = {

@@ -35,7 +35,7 @@ class AssetPlaceTests(unittest.TestCase):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20"/></svg>'
         jpeg = (ROOT / 'tests/fixtures/photo.jpg').read_bytes()
         with tempfile.TemporaryDirectory() as directory:
-            for kind, name, data in [('svg', 'icon.svg', svg), ('png', 'image.png', png()), ('jpeg', 'photo.jpg', jpeg)]:
+            for kind, name, data in [('svg', 'icon.svg', svg), ('svg', 'short.svg', svg.replace(b'<rect', b'<rect fill="#fff"')), ('png', 'image.png', png()), ('jpeg', 'photo.jpg', jpeg)]:
                 with self.subTest(kind=kind):
                     Path(directory, name).write_bytes(data)
                     plan = request(kind, name, data)

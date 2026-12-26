@@ -305,6 +305,14 @@ function nativeEditWrite(job) {
   for(const key of Object.keys(job.before.bindings))node.setBoundVariable(key,null);
   node[edit.field==='borderRadius'?'cornerRadius':edit.field]=edit.after;
 }
+function nativeEditRemovedLinks(job) {
+  const {before,written}=job;
+  if(job.variable)return [];
+  const ids=before.fills?[before.fills[0].boundVariables?.color?.id]
+    :[...Object.entries(before.bindings).filter(([key,binding])=>binding?.id!==written.bindings[key]?.id).map(([,binding])=>binding?.id),
+      written.styleId!==before.styleId&&before.styleId];
+  return [...new Set(ids.filter(Boolean))];
+}
 async function nativeEditRestore(job,figma,plan) {
   const {node,variable,edit,before}=job;
   if(variable){variable.setValueForMode(edit.mode_id,nativeEditClone(before));return;}
@@ -423,7 +431,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
-    return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field)}))}};
+    return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field),...(nativeEditRemovedLinks(job).length?{removed_links:nativeEditRemovedLinks(job)}:{})}))}};
   }catch(error){
     const conflicts=[];
     for(const job of written.reverse())try{if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(figma.fileKey!==plan.file_key||!nativeEditJobEqual(job,nativeEditRaw(job),job.written)){conflicts.push(nativeEditConflict(job,'Changed externally; not overwritten'));continue;}await nativeEditRestore(job,figma,plan);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Restored getters differ');}catch(rollback){conflicts.push(nativeEditConflict(job,String(rollback.message||rollback)));}

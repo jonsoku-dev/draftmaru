@@ -95,6 +95,8 @@ def infer_auto_layout(frame, children):
         'before_layout_mode': 'NONE',
         'padding': [pad_top, pad_right, pad_bottom, pad_left],
         'ordered_children': [cid for row in rows for cid, _ in row],
+        # The run compares these places again, so that it does not take back a move that someone made after the reading.
+        'before_places': [[node['id'], *(node.get(field) for field in ('x', 'y', 'width', 'height'))] for node in (frame, *children)],
     }
 
     if len(rows) >= 2 and len(rows[0]) >= 2 and len({len(r) for r in rows}) == 1:

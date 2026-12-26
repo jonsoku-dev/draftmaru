@@ -400,7 +400,9 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   };
   const consumers = [], groups = [], sources = new Map();
   const repairs = new Map();
-  for (const repair of plan.repair_bindings || []) {
+  // A read after the own apply finds the bindings repaired already.
+  const repaired = operation === 'inspect' && marker?.graph_sha256 === plan.graph_sha256;
+  for (const repair of !repaired && plan.repair_bindings || []) {
     const slot = `${repair.node_id}:${repair.field}`;
     if (repairs.has(slot) || !tokens.has(repair.token) || !fields.has(repair.field) || !(repair.before_variable_id === null || typeof repair.before_variable_id === 'string') || !Object.prototype.hasOwnProperty.call(repair, 'before_value')) fail('invalid repair binding');
     repairs.set(slot, repair);
@@ -618,7 +620,8 @@ async function graphTokenPairMigration(figma, plan, operation) {
   if (owner?.pageId !== page.id || owner.collectionId !== collection.id) fail('collection page owner mismatch');
   const markerBefore = page.getPluginData('graphSSOT');
   const marker = JSON.parse(markerBefore || 'null');
-  if (marker && (marker.page_id !== page.id || marker.collection_id !== collection.id || marker.graph_sha256 !== plan.previous_graph_sha256) || !marker && plan.previous_graph_sha256) fail('stale pairing baseline');
+  const done = operation === 'inspect' && marker?.system_id === plan.system_id && marker.page_id === page.id && marker.collection_id === collection.id && marker.graph_sha256 === plan.graph_sha256;
+  if (!done && (marker && (marker.page_id !== page.id || marker.collection_id !== collection.id || marker.graph_sha256 !== plan.previous_graph_sha256) || !marker && plan.previous_graph_sha256)) fail('stale pairing baseline');
   if (typeof plan.system_id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(plan.system_id) || plan.namespace !== `ssot/${plan.system_id}`) fail('generic system ID and namespace required');
   const definitions = new Map(), edges = new Map(), reused = new Map();
   const valid = (type, value) => type === 'FLOAT' ? Number.isFinite(value) : type === 'STRING' ? typeof value === 'string' && value.trim().length > 0 && !/[\u0000-\u001f\u0085]/.test(value) : type === 'BOOLEAN' ? typeof value === 'boolean' : type === 'COLOR' && Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(k => ['r', 'g', 'b', 'a'].includes(k)) && ['r', 'g', 'b'].every(key => Number.isFinite(value[key]) && value[key] >= 0 && value[key] <= 1) && (value.a === undefined || (Number.isFinite(value.a) && value.a >= 0 && value.a <= 1)));
@@ -641,6 +644,18 @@ async function graphTokenPairMigration(figma, plan, operation) {
   for (const name of definitions.keys()) {
     const seen = new Set();
     for (let current = name; current; current = edges.get(current)) {if (seen.has(current)) fail('cyclic create alias'); seen.add(current);}
+  }
+  const adopted = async (bound, run) => {
+    const result = await graphTokenSync(figma, {...plan, migrations: undefined, tokens: plan.tokens.map(token => token.create ? ({...token, create: undefined, before: token.value, variable_id: bound.get(token.variable_name).id, root_variable_id: bound.get(token.root_variable_name).id, alias_chain: (token.alias_chain_names || (token.variable_name === token.root_variable_name ? [token.variable_name] : [token.variable_name, token.root_variable_name])).map(name => bound.get(name).id)}) : ({...token, before: token.value}))}, run);
+    result.tokens.forEach(token => {const source = tokenByKey.get(token.key); if (source.alias_chain_names) token.alias_chain_names = source.alias_chain_names; else if (source.create) token.alias_chain_names = source.variable_name === source.root_variable_name ? [source.variable_name] : [source.variable_name, source.root_variable_name];});
+    return result;
+  };
+  // After its own apply, the plan still names the state before it. Read the page as the applied plan then.
+  if (done) {
+    const named = new Map((await Promise.all(collection.variableIds.map(id => figma.variables.getVariableByIdAsync(id)))).map(item => [item?.name, item]));
+    const missing = [...definitions.keys()].find(name => !named.has(name));
+    if (missing) fail(`paired variable is missing: ${missing}`);
+    return adopted(named, 'inspect');
   }
   for (const id of collection.variableIds) {
     const item = await figma.variables.getVariableByIdAsync(id);
@@ -794,9 +809,7 @@ async function graphTokenPairMigration(figma, plan, operation) {
     }
     textStyles.mark();
     if (figma.fileKey !== plan.file_key || figma.currentPage.id !== page.id || page.getPluginData('graphSSOT') !== markerBefore) fail('scope or baseline changed during style migration');
-    const adopted = {...plan, migrations: undefined, tokens: plan.tokens.map(token => token.create ? ({...token, create: undefined, before: token.value, variable_id: pairVariables.get(token.variable_name).id, root_variable_id: pairVariables.get(token.root_variable_name).id, alias_chain: (token.alias_chain_names || (token.variable_name === token.root_variable_name ? [token.variable_name] : [token.variable_name, token.root_variable_name])).map(name => pairVariables.get(name).id)}) : ({...token, before: token.value}))};
-    const result = await graphTokenSync(figma, adopted, 'apply');
-    result.tokens.forEach(token => {const source = tokenByKey.get(token.key); if (source.alias_chain_names) token.alias_chain_names = source.alias_chain_names; else if (source.create) token.alias_chain_names = source.variable_name === source.root_variable_name ? [source.variable_name] : [source.variable_name, source.root_variable_name];});
+    const result = await adopted(pairVariables, 'apply');
     return result;
   } catch (error) {
     const conflicts = [];
