@@ -2,18 +2,18 @@
 
 <!-- Written by tools/model_benchmark.py table. Do not edit. -->
 
-How well the models of Codex and Claude Code do the same three tasks with Draftmaru 4.4.0 in a real Figma file. 48 runs, 2026-12-26, with Claude Code 2.1.348 and Codex CLI 0.180.0.
+How well the models of Codex and Claude Code do the same three tasks with Draftmaru 4.4.2 in a real Figma file. 48 runs, 2026-12-26, with Claude Code 2.1.348 and Codex CLI 0.180.0.
 
 | Model | All checks passed | Draw a sign-in screen | Edit three values | Find three problems | Output tokens | Cost, USD |
 |---|---|---|---|---|---|---|
-| `claude:claude-sonnet-5-6` | 6/6 | 2/2 · 45 s | 2/2 · 30 s | 2/2 · 26 s | 3,302 | 0.24 |
-| `claude:claude-opus-5-6` | 6/6 | 2/2 · 52 s | 2/2 · 33 s | 2/2 · 29 s | 3,060 | 0.48 |
-| `claude:claude-haiku-5-5` | 6/6 | 2/2 · 60 s | 2/2 · 41 s | 2/2 · 35 s | 7,238 | 0.02 |
-| `codex:gpt-6.3-astra` | 6/6 | 2/2 · 128 s | 2/2 · 59 s | 2/2 · 44 s | 1,018 | – |
-| `codex:gpt-6.2-sol` | 6/6 | 2/2 · 107 s | 2/2 · 64 s | 2/2 · 52 s | 1,545 | – |
-| `codex:gpt-6.1-terra` | 6/6 | 2/2 · 96 s | 2/2 · 66 s | 2/2 · 51 s | 1,376 | – |
-| `claude:claude-fable-5-2` | 6/6 | 2/2 · 151 s | 2/2 · 75 s | 2/2 · 41 s | 4,703 | 1.21 |
-| `codex:gpt-6-luna` | 4/6 | 2/2 · 305 s | 2/2 · 115 s | 0/2 · 15 s<br>missed: found, precise | 3,776 | – |
+| `claude:claude-opus-5-6` | 6/6 | 2/2 · 112 s | 2/2 · 28 s | 2/2 · 28 s | 2,933 | 0.48 |
+| `claude:claude-sonnet-5-6` | 6/6 | 2/2 · 56 s | 2/2 · 29 s | 2/2 · 28 s | 3,286 | 0.24 |
+| `codex:gpt-6.3-astra` | 6/6 | 2/2 · 154 s | 2/2 · 81 s | 2/2 · 70 s | 1,230 | – |
+| `codex:gpt-6.2-sol` | 6/6 | 2/2 · 128 s | 2/2 · 82 s | 2/2 · 66 s | 1,781 | – |
+| `claude:claude-fable-5-2` | 6/6 | 2/2 · 162 s | 2/2 · 94 s | 2/2 · 44 s | 6,581 | 1.30 |
+| `codex:gpt-6-luna` | 6/6 | 2/2 · 260 s | 2/2 · 104 s | 2/2 · 78 s | 2,848 | – |
+| `codex:gpt-6.1-terra` | 6/6 | 2/2 · 144 s | 2/2 · 105 s | 2/2 · 98 s | 1,394 | – |
+| `claude:claude-haiku-5-5` | 5/6 | 2/2 · 71 s | 1/2 · 56 s<br>missed: fill, label, price | 2/2 · 38 s | 7,862 | 0.02 |
 
 - A cell shows the runs that passed every check, the median time and the checks that a run missed.
 - Output tokens are the median of a run. Cost is the mean of a run at API prices, as Claude Code reports it. Codex reports none.
