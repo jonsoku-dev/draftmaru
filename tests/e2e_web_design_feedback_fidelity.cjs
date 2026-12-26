@@ -727,7 +727,8 @@ test('::before that cuts off its text gets a frame that cuts it off', async t =>
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-rating' });
   if (!observed) return;
   const { elements } = observed.capture.screen, [frame, ...others] = elements.filter(element => element.kind === 'frame'), stars = elements.find(element => element.id === 'el-3-0-t1');
-  assert.deepEqual(plain([others.length, frame.id, frame.clipsContent, frame.box.x, frame.box.width]), [0, 'el-3-before', true, stars.box.x, Math.round(stars.box.width * 60) / 100]);
+  assert.deepEqual(plain([others.length, frame.id, frame.clipsContent, frame.box.x]), [0, 'el-3-before', true, stars.box.x]);
+  assert.ok(Math.abs(frame.box.width - stars.box.width * .6) < .1, 'the browser rounds the width, by an amount that depends on the font');
   assert.deepEqual(elements.filter(element => element.text?.color === '#ffaa00').map(element => element.path.length), [1, 0]);
 });
 

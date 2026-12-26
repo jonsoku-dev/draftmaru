@@ -68,6 +68,27 @@ class SafeNodeTests(unittest.TestCase):
         with patch.object(safe_node_tests, 'RUNNER', old), self.assertRaisesRegex(safe_node_tests.TestRunError, r'Node v\S+ is too old.*24\.20'):
             self.execute("require('node:test')('x', () => {})")
 
+    def test_a_file_that_ends_before_its_tests_does_not_blame_the_version_of_node(self):
+        with self.assertRaises(safe_node_tests.TestRunError):
+            self.execute("require('node:test')('x', () => {}); process.exit(3)")
+        self.assertNotIn('too old', ''.join(path.read_text() for path in self.receipts.glob('*.log')))
+
+    def test_a_codex_that_is_a_node_script_finds_node(self):
+        script = self.root / 'codex'
+        script.write_text('#!/usr/bin/env node\nconsole.log("started")')
+        script.chmod(0o755)
+        code = safe_node_tests._execute([str(script)], self.root, self.root / 'out', self.root / 'err', 20, shutil.which('node'))
+        self.assertEqual((code, (self.root / 'out').read_text()), (0, 'started\n'), (self.root / 'err').read_text())
+
+    def test_the_launcher_passes_on_arguments_both_outputs_and_the_exit_code_through_pipes(self):
+        launcher = self.root / 'node.sh'
+        launcher.write_text(safe_node_tests.LAUNCHER.replace('"$NODE"', shutil.which('node')))
+        launcher.chmod(0o700)
+        done = subprocess.run([launcher, '-e', """console.log(process.argv[1], require('fs').fstatSync(1).isFIFO()); console.error('problem');
+            for (const fd of [3, 4, 5, 6]) try { require('fs').writeSync(fd, 'forged'); } catch {} process.exitCode = 7"""
+                               , 'two words'], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (7, 'two words true\n', 'problem\n'))
+
     def test_diagnostic_limit(self):
         with self.assertRaises(safe_node_tests.TestRunError):
             self.execute("console.log('a'.repeat(1100000));require('node:test')('works',()=>{})")

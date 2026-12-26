@@ -110,14 +110,14 @@ class KillGroupTests(unittest.TestCase):
             base = Path(tmp)
             argv = ['/bin/sh', '-c', 'exit 0']
             with patch.object(safe_node_tests.os, 'killpg', side_effect=PermissionError(1, 'Operation not permitted')):
-                code = safe_node_tests._execute(argv, base, base / 'out', base / 'err', 5)
+                code = safe_node_tests._execute(argv, base, base / 'out', base / 'err', 5, '/usr/bin/node')
             self.assertEqual(code, 0)
 
     def test_detached_pipe_holder_times_out_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             helper = sys.executable + ' -c "import os,time; os.setsid(); time.sleep(2)"'
-            code = safe_node_tests._execute(['/bin/sh', '-c', helper + ' & exit 0'], base, base / 'out', base / 'err', .5)
+            code = safe_node_tests._execute(['/bin/sh', '-c', helper + ' & exit 0'], base, base / 'out', base / 'err', .5, '/usr/bin/node')
             self.assertEqual(code, 124)
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -105,6 +106,7 @@ class OtherDistributorTests(unittest.TestCase):
     def test_a_file_added_to_a_local_folder_after_installing_is_not_missing(self):
         self.release('1.1.0', patched='mine')
         self.install('1.1.0', source_type='local')
+        time.sleep(.02)  # Linux gives files that are made within a few milliseconds the same time.
         (self.market / 'next.py').write_text('work in progress')
         self.assertEqual(self.require()[0], 'ready-unverified-source')
 

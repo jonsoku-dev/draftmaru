@@ -16,9 +16,9 @@ SCRIPTS = ROOT / "skills/draftmaru/scripts"
 class SkillCommandContractTests(unittest.TestCase):
     def test_a_skill_name_says_what_draftmaru_does_and_leads_to_the_main_skill(self):
         # Codex 0.176.0 and newer shows a model only the names of the skills, so the name "draftmaru" alone says nothing about Figma.
-        entry = ROOT / "skills/draw-edit-review-figma/SKILL.md"
+        entry = ROOT / "skills/read-and-edit-open-figma-file/SKILL.md"
         _, head, body = entry.read_text(encoding="utf-8").split("---\n", 2)
-        self.assertIn("name: draw-edit-review-figma\n", head)
+        self.assertIn("name: read-and-edit-open-figma-file\n", head)
         self.assertIn("disable-model-invocation: true\n", head)  # Claude Code shows descriptions and finds the main skill.
         target = re.search(r"\]\((.+?)\)", body)[1]
         self.assertEqual((entry.parent / target).resolve(), ROOT / "skills/draftmaru/SKILL.md")

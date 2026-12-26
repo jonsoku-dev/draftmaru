@@ -112,9 +112,12 @@ async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs
   const profile = await mkdtemp(path.join(os.tmpdir(), 'draftmaru-chromium-'));
   // MacAppCodeSignClone hard-links the installed Chrome into a temp folder; its cleanup can kill another start.
   // The profile is thrown away, so the browser must not ask for the user's keychain.
-  const proc = spawn(binary, ['--headless=new', '--use-mock-keychain', '--password-store=basic', '--disable-features=MacAppCodeSignClone', '--remote-debugging-pipe', '--no-first-run',
-    '--no-default-browser-check', ...(darkMode ? ['--force-dark-mode'] : []), '--user-data-dir=' + profile, 'about:blank'],
-    { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  // On Linux, a swipe to the right goes back in the history and leaves the page under test.
+  // A browser that is stopped there leaves its socket and downloads in the temp folder, so that folder is in the profile.
+  // shortcut: a socket path has at most 107 characters, so with a long TMPDIR these files stay. Use a shorter profile name then.
+  const proc = spawn(binary, ['--headless=new', '--use-mock-keychain', '--password-store=basic', '--disable-features=MacAppCodeSignClone,OverscrollHistoryNavigation',
+    '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', ...(darkMode ? ['--force-dark-mode'] : []), '--user-data-dir=' + profile, 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], env: process.platform === 'linux' && profile.length <= 62 ? { ...process.env, TMPDIR: profile } : process.env });
   let stderrTail = '';
   proc.stderr.setEncoding('utf8');
   proc.stderr.on('error', () => {});

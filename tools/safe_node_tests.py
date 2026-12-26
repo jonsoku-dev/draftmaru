@@ -6,10 +6,12 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shlex
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -42,9 +44,9 @@ def _digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _execute(argv, project, stdout, stderr, timeout):
-    # No inherited tokens, NODE_OPTIONS, preload hooks, proxy settings, or module paths.
-    env = {'PATH': os.defpath, 'LANG': 'C.UTF-8', 'TZ': 'UTC'}
+def _execute(argv, project, stdout, stderr, timeout, node):
+    # No inherited tokens, NODE_OPTIONS, preload hooks, proxy settings, or module paths. A Codex from npm is a script that looks for node on PATH.
+    env = {'PATH': os.pathsep.join([str(Path(node).parent), os.defpath]), 'LANG': 'C.UTF-8', 'TZ': 'UTC'}
     with stdout.open('x', encoding='utf-8') as output, stderr.open('x', encoding='utf-8') as errors:
         process = subprocess.Popen(argv, cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    stdin=subprocess.DEVNULL, shell=False, start_new_session=True)
@@ -87,7 +89,8 @@ def _execute(argv, project, stdout, stderr, timeout):
 RUNNER = r"""
 const { run } = require('node:test');
 const { inspect } = require('node:util');
-const [file, root, probe] = process.argv.slice(2);
+const [file, root, launcher, probe] = process.argv.slice(2);
+if (launcher) process.execPath = launcher;
 const execArgv = ['--permission', '--allow-fs-read=' + root, '--no-addons', '--max-old-space-size=128'];
 if (probe) execArgv.push('--allow-fs-read=' + file);
 (async () => {
@@ -102,7 +105,8 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
     } else if (type === 'test:pass' || type === 'test:fail') {
       if (++count > 10000) throw Error('Test result count exceeded 10000');
       const ok = type === 'test:pass';
-      if (!('entryFile' in data)) throw Error('Node ' + process.version + ' is too old: it does not say which file a test ran in. Use Node 24.20 or later in 24.x, or 26.6 or later');
+      // The result of a file that ended before its tests has the file as its name, and no entryFile in any version.
+      if (!('entryFile' in data) && data.name !== file) throw Error('Node ' + process.version + ' is too old: it does not say which file a test ran in. Use Node 24.20 or later in 24.x, or 26.6 or later');
       if (ok && data.entryFile === file && data.details.type === 'test' && !data.skip && !data.todo) real++;
       const name = JSON.stringify(String(data.name).slice(0, 512));
       console.log((ok ? 'ok ' : 'not ok ') + count + ' - ' + name);
@@ -122,6 +126,15 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
   console.log('# controller ' + JSON.stringify({passed, tests: counts?.tests ?? 0, failed: counts?.failed ?? 0}));
   process.exitCode = passed ? 0 : 1;
 })().catch(e => { console.error(String(e)); process.exit(1); });
+"""
+
+
+# On Linux, the Codex sandbox refuses the calls that tell Node what a socket is. Node gives a test file sockets for its output, and then
+# drops all of it without an error. This starts Node with pipes in their place, and passes on both outputs and the exit code.
+LAUNCHER = r"""#!/bin/sh
+exec 5>&1 6>&2
+status=$({ { { "$NODE" "$@" 3>&- 4>&- 5>&- 6>&-; echo $? >&3; } 2>&4 | cat >&5; } 4>&1 | cat >&6; } 3>&1)
+exit "$status"
 """
 
 
@@ -203,17 +216,23 @@ def run_tests(project, files, receipt_dir, *, timeout=60):
         forbidden = control / 'must-not-exist'
         probe = control / 'probe.cjs'
         probe.write_text('const OUTSIDE=' + json.dumps(str(sentinel)) + ',FORBIDDEN=' + json.dumps(str(forbidden)) + ';\n' + PROBE)
-        probe_argv = base + [str(runner), str(probe), str(project), 'probe']
-        code = _execute(probe_argv, project, receipt_dir / 'sandbox.stdout.log', receipt_dir / 'sandbox.stderr.log', 10)
+        launcher = ''
+        if kind == 'codex' and sys.platform == 'linux':
+            launcher = control / 'node.sh'
+            launcher.write_text(LAUNCHER.replace('"$NODE"', shlex.quote(node)))
+            launcher.chmod(0o700)
+        command = lambda target, *more: [*base, str(runner), str(target), str(project), str(launcher), *more]
+        probe_argv = command(probe, 'probe')
+        code = _execute(probe_argv, project, receipt_dir / 'sandbox.stdout.log', receipt_dir / 'sandbox.stderr.log', 10, node)
         results['sandbox'].update(isolation='process', controller_sha256=_digest(runner), probe_exit_code=code, probe_stdout='sandbox.stdout.log', probe_stderr='sandbox.stderr.log')
         if code or forbidden.exists():
             results['error_kind'] = 'sandbox'
             found = re.search(r'Node v\S+ is too old.*', (receipt_dir / 'sandbox.stderr.log').read_text(encoding='utf-8', errors='replace'))
             raise TestRunError('Confinement probe failed; no generated tests executed' + (f'. {found.group()}' if found else ''), results)
-        return _run_files(project, receipt_dir, targets, snapshots, base, runner, results, timeout)
+        return _run_files(project, receipt_dir, targets, snapshots, command, results, timeout, node)
 
 
-def _run_files(project, receipt_dir, targets, snapshots, base, runner, results, timeout):
+def _run_files(project, receipt_dir, targets, snapshots, command, results, timeout, node):
     for file, target in targets.items():
         # Validate immediately before and after each invocation; OS confinement also
         # prevents the generated code from replacing project inputs during the run.
@@ -222,8 +241,8 @@ def _run_files(project, receipt_dir, targets, snapshots, base, runner, results, 
             raise TestRunError('Test changed before execution', results)
         receipt = receipt_name(file)
         stderr = receipt.removesuffix('.tap') + '.stderr.log'
-        argv = base + [str(runner), str(target), str(project)]
-        code = _execute(argv, project, receipt_dir / receipt, receipt_dir / stderr, timeout)
+        argv = command(target)
+        code = _execute(argv, project, receipt_dir / receipt, receipt_dir / stderr, timeout, node)
         tap = (receipt_dir / receipt).read_text(encoding='utf-8')
         last_line = tap.splitlines()[-1] if tap else ''
         counts = json.loads(last_line.removeprefix('# controller ')) if last_line.startswith('# controller ') else {}
