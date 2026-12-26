@@ -261,7 +261,11 @@ def read_page(args, folder):
                 if shown:
                     (new / 'graph.json').unlink()
                     make_graph(new, graph_id, title)
-            except BaseException:
+            except BaseException as problem:
+                if isinstance(problem, Stop):  # The browser part ends by itself after a refusal, or when no more questions come.
+                    browser.stdin.close()
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        browser.wait(3)
                 # It closes Chrome and deletes the profile before it ends.
                 browser.terminate()
                 try:

@@ -1016,7 +1016,7 @@ test('a page that an open box locks arrives to its end', async t => {
 
 test('what the page holds and does not show is listed with its size', async t => {
   const rows = (count, words) => Array.from({ length: count }, (_, index) => `<p style="height:40px;margin:0">${words} ${index}</p>`).join('');
-  const page = async body => (await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>App</title><style>html,body{height:100%;margin:0}</style>${body}`), { screenId: 'WEB-unshown' }))?.capture;
+  const page = async body => (await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>App</title><style>html,body{height:100%;margin:0}*{scrollbar-width:none}</style>${body}`), { screenId: 'WEB-unshown' }))?.capture;
   const columns = await page(`<div style="display:flex;height:100%"><main style="flex:1;overflow:auto">${rows(60, 'Row')}</main><aside style="width:300px;overflow:auto">${rows(40, 'Event')}</aside></div>`);
   if (!columns) return;
   assert.deepEqual(plain([columns.unshown || [], columns.coverage.reasons]), [[], []], 'the second column grows with the first');

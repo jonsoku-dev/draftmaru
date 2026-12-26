@@ -41,6 +41,7 @@ PAGES = {
              'context.fillStyle = "#00ff00"; context.fillRect(0, 0, 400, 200); const image = new Image(); image.onload = () => context.drawImage(image, 0, 0); image.src = other + "/first.gif";'
              'document.querySelector("iframe").src = other + "/green"</script>',
     '/app': '<title>App</title><style>html,body{margin:0;height:100%;overflow:hidden}main{height:100%;overflow:auto}div{height:2990px}p{height:10px;margin:0;background:#ff0000}</style><main><div>Top</div><p></p></main>',
+    '/empty': '<title>Empty</title>',
     '/green': '<title>Green</title><body style="margin:0;background:#00ff00">',
     '/signin': '<title>Sign in</title><form><input name=user><input type=password></form>',
     '/check': '<title>Just a moment...</title><p>Verify you are human</p>',
@@ -180,7 +181,7 @@ class PageTests(unittest.TestCase):
 
     def test_a_page_that_is_not_the_content_is_named_and_never_answered(self):
         for path, words in (('/account', r'asks for a sign-in \(.*/signin\)'), ('/basic', 'asks for a sign-in'), ('/check', 'bot check'), ('/captcha-heading', 'bot check'), ('/captcha-only', 'bot check'), ('/gone', 'the error 503'),
-                            ('/first.gif', 'not a web page'), ('http://127.0.0.1:9', 'could not be opened')):
+                            ('/first.gif', 'not a web page'), ('/empty', 'shows an empty page'), ('http://127.0.0.1:9', 'could not be opened')):
             with self.subTest(path):
                 code, result = self.read(path)
                 self.assertEqual(code, 1, result)
@@ -189,6 +190,13 @@ class PageTests(unittest.TestCase):
                           ('/contact', 'a form with a captcha'), ('/badge', 'the badge of a captcha service'), ('/join', 'a sign-up form with a captcha'), ('/start', 'a public page below /auth/')):
             with self.subTest(path):
                 self.assertEqual(self.read(path)[0], 0, why + ' is content')
+
+    def test_a_browser_that_cannot_start_is_no_fault_of_the_page(self):
+        with mock.patch.dict(os.environ, {'CHROME_BIN': '/usr/bin/false'}):
+            code, result = self.read('/shop')
+        self.assertEqual((code, result['status']), (1, 'failed'))
+        self.assertRegex(result['message'], 'browser could not start')
+        self.assertIn('outside of it', result['next_step'])
 
     def texts(self):
         return [row['text']['characters'] for row in self.elements('text')]

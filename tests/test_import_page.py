@@ -218,7 +218,9 @@ print('[]')
                 self.assertIn('outside of it', result['next_step'])
         with mock.patch.dict(os.environ), mock.patch.object(control, 'setup_status', **blocked):
             os.environ.pop('CODEX_SANDBOX_NETWORK_DISABLED', None)
-            self.assertIn('not ready', self.page()[1]['message'], 'a server that is off is not a sandbox')
+            self.assertIn('not ready', self.page()[1]['message'], 'a server that answers is not behind a sandbox')
+            with mock.patch.object(import_page.local_endpoint, 'connect', side_effect=ConnectionRefusedError()):
+                self.assertIn('not ready', self.page()[1]['message'], 'a server that is off is not a sandbox')
         self.assertEqual(self.count_reads(), 1)
 
     def test_a_browser_that_a_sandbox_stops_gets_a_next_step(self):
@@ -227,6 +229,68 @@ print('[]')
         self.assertEqual((code, result['status']), (1, 'failed'))
         self.assertIn('outside of it', result['next_step'])
         self.assertTrue(result['next_command'].endswith('--dry-run'))
+
+    def test_a_command_that_cannot_work_is_refused_before_the_page_is_read(self):
+        link = self.base / 'link'
+        link.symlink_to(self.base)
+        (self.base / 'file').write_text('keep')
+        for args, status, message in ((('https://example.com', '--width', '100'), 'invalid', '--width must be between'),
+                                      (('https://example.com', '--out', link / 'out'), 'invalid', 'below a symlink'),
+                                      (('https://example.com', '--out', self.base / 'file'), 'failed', 'file')):
+            with self.subTest(args):
+                code, refused = self.page(*args)
+                self.assertEqual((code, refused['status']), (1, status))
+                self.assertIn(message, refused['message'])
+        with mock.patch.object(import_page.shutil, 'which', return_value=None):
+            code, refused = super().page()
+        self.assertEqual((code, refused['status']), (1, 'invalid'))
+        self.assertIn('Node.js is not installed', refused['message'])
+        self.assertFalse(self.reads.exists())
+
+    def test_a_page_whose_layers_cannot_be_made_leaves_no_files(self):
+        self.browser.write_text(self.browser.read_text().replace('Summer sale', '').replace('"kind": "text"', '"kind": "poem"').replace('\\"kind\\": \\"text\\"', '\\"kind\\": \\"poem\\"'))
+        code, result = self.page()
+        self.assertEqual((code, result['status']), (1, 'failed'))
+        self.assertIn('its layers cannot be made in Figma', result['message'])
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_a_picture_that_cannot_take_its_place_leaves_the_gap(self):
+        turned = json.loads(json.dumps(CAPTURE))
+        turned['images'][1]['turn'] = {'matrix': [0, 1, -1, 0], 'pivot': {'x': 150, 'y': 250}}
+        code = self.browser.read_text().replace(json.dumps(json.dumps(CAPTURE)), json.dumps(json.dumps(turned)))
+        self.browser.write_text(code.replace("print('[]')", "(out / 'i1.png').write_bytes(b'x' * 40)\nprint('[\"i1\"]')"))
+        read = self.page('https://example.com', '--dry-run')[1]
+        self.assertEqual((read['status'], read['shown_as_pictures']), ('captured', []))
+        self.assertRegex(read['not_imported'][0], '^1 place left empty')
+
+    def test_a_task_of_the_user_with_the_same_name_is_left_alone(self):
+        self.open_figma()
+        workspace.prepare(self.root, 'import-page', 'Mine', 'discover', ['--file-key', FILE, '--page-id', '1:2'], infer_thread=False)
+        before = workspace.current(self.root)['tasks']
+        code, refused = self.page()
+        self.assertEqual((code, refused['status']), (2, 'invalid'))
+        self.assertIn('another task with the name import-page', refused['message'])
+        self.assertEqual(workspace.current(self.root)['tasks'], before)
+
+    def test_a_task_that_cannot_be_prepared_leaves_nothing_in_the_workspace(self):
+        self.open_figma()
+        with mock.patch.object(control.workspace, 'prepare', side_effect=ValueError('no room')):
+            code, failed = self.page()
+        self.assertEqual((code, failed['status'], failed['message']), (2, 'failed', 'no room'))
+        self.assertEqual(list((self.root / '.import-page').iterdir()), [])
+        self.assertEqual(self.page()[1]['message'], 'The page is ready for Figma.')
+
+    def test_a_frame_without_its_picture_is_imported_and_the_picture_gets_its_own_command(self):
+        self.open_figma()
+        for answer in ({'side_effect': ValueError('the picture is too large')}, {'return_value': {'result': {}}}):
+            with self.subTest(answer):
+                self.page()
+                self.tell('reopen')
+                with mock.patch.object(control, 'run_dynamic_plan', **answer):
+                    code, done = self.page()
+                self.assertEqual((code, done['status'], done['png']), (0, 'imported', None))
+                self.assertEqual(done.get('png_problem'), 'the picture is too large' if 'side_effect' in answer else None)
+                self.assertRegex(done['next_step'], f"only its picture is missing: .*design_ops.py look .*--render {done['frame']['id']}")
 
     def test_a_folder_with_other_files_is_left_alone(self):
         (self.out / 'page').mkdir(parents=True)
