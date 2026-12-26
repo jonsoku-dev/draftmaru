@@ -33,7 +33,7 @@ Each feature has a specification with requirements and acceptance criteria, and 
 | [Web tabs](interactive-web/tabs.md) | Observed tab clicks as a Design prototype | [Graph](interactive-web/graph.json) |
 | [Web FAQ accordion](interactive-web/disclosure.md) | Open, close and switch as a Design prototype | [Graph](interactive-web/graph.json) |
 | [Responsive route imports](responsive-web/graph.json) | Each route and measured viewport as editable native frames | [API observations](responsive-web/api-observations.json) |
-| [Editable web screens](editable-web/graph.json) | Four captured templates, preserved edits and stable reapply | [API observations](editable-web/api-observations.json) |
+| [Editable web screens](editable-web/graph.json) | Four captured templates, preserved edits, stable reapply, and one command from an address to a frame (`REQ-WEB-ONE-COMMAND`) | [API observations](editable-web/api-observations.json) |
 
 ### Observed Figma APIs
 

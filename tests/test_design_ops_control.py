@@ -208,6 +208,24 @@ class ServerProcessTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         return body
 
+    def test_the_waiting_poll_of_a_closed_window_does_not_take_the_next_command(self):
+        """Reopening the plugin right before a command sent that command to the window that was gone."""
+        import http.client
+        self.serve()
+        closed = http.client.HTTPConnection(local_endpoint.BIND_HOST, self.port, timeout=10)
+        closed.request('POST', '/control/poll', json.dumps({'session_id': 'closed-window', 'file_key': FILE, 'page_id': PAGE,
+                                                            'runtime': self.runtime, 'hold_id': 'c' * 32}),
+                       {'Host': local_endpoint.host_header(self.port), 'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
+        time.sleep(.3)
+        closed.close()
+        self.poll()
+        envelope = dynamic_plan.issue_plan(self.root, kind='device-overlay', file_key=FILE, page_id=PAGE, payload=OVERLAY,
+                                           target_kernel_sha256=self.runtime['implementation'], token=self.token, persist=False)
+        status, body = self.post(local_endpoint.DYNAMIC_PLAN_ROUTE, {'action': 'submit', 'envelope': envelope, 'wait': False, 'timeout': 30, 'require_session': True})
+        self.assertEqual(status, 200, body)
+        time.sleep(.3)
+        self.assertEqual((self.poll().get('dynamic_plan') or {}).get('plan_id'), envelope['plan_id'])
+
     def test_first_plan_run_after_a_fresh_serve_succeeds(self):
         self.serve()
         self.poll()

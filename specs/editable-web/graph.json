@@ -544,6 +544,62 @@
       "status": "observed",
       "source": "../../figma-bridge/design_ops_look.js",
       "detail": "The list not-imported returns every layer of the page that carries the mark."
+    },
+    {
+      "id": "REQ-WEB-ONE-COMMAND",
+      "type": "requirement",
+      "title": "Put a web page into Figma with one command",
+      "status": "observed",
+      "source": "../../docs/guide.md#import-page",
+      "detail": "The user asked for something simple and practical to try after the installation, such as putting a website straight into Figma."
+    },
+    {
+      "id": "AC-WEB-ONE-COMMAND",
+      "type": "acceptance",
+      "title": "An address becomes one editable frame in the open file",
+      "status": "unverified",
+      "source": "../../tests/e2e_import_page.py",
+      "detail": "The command passes the startup check, uses the open file and page, and returns the frame, its PNG and what did not come over. It asks once to open the plugin again. With no file or several files open, or in a sandbox that hides the server, it names the next step and keeps the page. The printed next command finishes the import, also for a local file with spaces or Korean letters in its path. A translucent color with a CSS variable keeps its opacity. A second import makes a second frame, and the workspace keeps one task. A lost answer does not make the frame twice. Checked with a real Chrome, a real control server and the published plugin in a fake Figma. A run in Figma Desktop is open."
+    },
+    {
+      "id": "AC-WEB-PAGE-READ",
+      "type": "acceptance",
+      "title": "An ordinary page is read whole or the result says what is missing",
+      "status": "verified",
+      "source": "../../tests/e2e_import_page.py",
+      "detail": "Lazy pictures load and no address is requested twice. More than 8 MB of pictures are scaled down, and a page with more than 1,500 layers arrives from the top; the result says both. A sign-in, a bot check, an error or a file in place of the page stops the command, which never answers them. A page with content of its own is read although it carries a captcha or has a title or an address that looks like a check. Dialogs of the page are dismissed. A command that is stopped leaves no browser and no files."
+    },
+    {
+      "id": "CODE-WEB-IMPORT-PAGE",
+      "type": "code",
+      "title": "Read a page, prepare the one import task, apply it and render it",
+      "status": "observed",
+      "source": "../../tools/import_page.py",
+      "detail": "Uses the same graph, plan, prepare and control functions as the separate commands."
+    },
+    {
+      "id": "CODE-WEB-IMPORT-PAGE-CAPTURE",
+      "type": "code",
+      "title": "Open the page in a private browser and keep the pictures that it loaded",
+      "status": "observed",
+      "source": "../../tools/import_page_capture.mjs",
+      "detail": "Judges whether the page is the content that was asked for, and brings the pictures into a type and size that Figma takes."
+    },
+    {
+      "id": "TEST-WEB-IMPORT-PAGE",
+      "type": "test",
+      "title": "Import with a real server and the published plugin in a fake Figma",
+      "status": "verified",
+      "source": "../../tests/test_import_page.py",
+      "detail": "Covers the choice of the file, opening the plugin again, a second import, a lost answer and a blocked startup check."
+    },
+    {
+      "id": "TEST-WEB-IMPORT-PAGE-BROWSER",
+      "type": "test",
+      "title": "Read local pages with a real Chrome",
+      "status": "verified",
+      "source": "../../tests/e2e_import_page.py",
+      "detail": "Covers heavy pictures, many layers, refused pages, a local file, and the way from the address to the frame."
     }
   ],
   "edges": [
@@ -1106,6 +1162,61 @@
       "from": "REQ-WEB-GAP-MARKS",
       "to": "CODE-WEB-GAP-LIST",
       "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "REQ-WEB-ONE-COMMAND",
+      "type": "refined by"
+    },
+    {
+      "from": "REQ-WEB-ONE-COMMAND",
+      "to": "AC-WEB-ONE-COMMAND",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-ONE-COMMAND",
+      "to": "TEST-WEB-IMPORT-PAGE-BROWSER",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-ONE-COMMAND",
+      "to": "AC-WEB-PAGE-READ",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-PAGE-READ",
+      "to": "TEST-WEB-IMPORT-PAGE-BROWSER",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-ONE-COMMAND",
+      "to": "TEST-WEB-IMPORT-PAGE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-ONE-COMMAND",
+      "to": "CODE-WEB-IMPORT-PAGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT-PAGE",
+      "to": "TEST-WEB-IMPORT-PAGE-BROWSER",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-ONE-COMMAND",
+      "to": "CODE-WEB-IMPORT-PAGE-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT-PAGE-CAPTURE",
+      "to": "TEST-WEB-IMPORT-PAGE-BROWSER",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT-PAGE",
+      "to": "TEST-WEB-IMPORT-PAGE",
+      "type": "checked by"
     }
   ]
 }

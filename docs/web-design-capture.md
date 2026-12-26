@@ -4,6 +4,8 @@ You open a page in a browser, measure it with the [capture function](../tools/we
 
 The capture function runs inside the page. It does not send files or fetch URLs, and it does not read input values, cookies, storage, or hidden elements. It does export the visible text, so check first what the page shows.
 
+For one page, [one command does all of this](guide.md#import-page). Use the steps below for several screens in one graph, for a page behind a sign-in, or for a state that needs clicks first.
+
 ## Capture the page
 
 This example uses Playwright. `page` already shows the page you want.
@@ -52,6 +54,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | Underline and strikethrough | In the color of the text. Another color, thickness, distance or style is listed. |
 | `box-shadow: inset` that covers its whole box | A color over the background, as in the striped rows of Bootstrap |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
+| CSS variables | Variables of the file, bound to the layers that show their value. A translucent color stays a plain color if Figma does not keep its opacity with the variable. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
 | Corners | One radius, or one for each corner. The color and the line of an oval, or of a box with two different radii at a corner, become a vector shape. An oval also cuts its picture and its content. Any other such corner cuts them with a round corner of its smaller radius, and that is listed. |
 | SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. Words in a chart become text layers over the shapes. A PNG pattern inside a supported inline SVG stays an image layer. |

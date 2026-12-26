@@ -380,7 +380,7 @@ class _HandlerMixin:
             elif self.path == '/control/result-large':
                 value = result(self.server.workspace, payload, large_body_bytes=int(length))
             else:
-                value = poll(self.server.workspace, payload) if self.path == '/control/poll' else result(self.server.workspace, payload)
+                value = poll(self.server.workspace, payload, caller_alive=self._caller_alive) if self.path == '/control/poll' else result(self.server.workspace, payload)
         except ControlDiagnostic as error:
             if self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
                 return self.reply(409, {'error': str(error), 'reason': 'session-unavailable'})

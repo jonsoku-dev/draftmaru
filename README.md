@@ -26,7 +26,14 @@ In Codex:
 
    It installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected, what to do next, and prompts for Codex if something is stuck.
 2. When the page asks for it, import the plugin in Figma Desktop and open it. You do this once.
-3. Start a new Codex chat, open **Draftmaru** in your Figma file, and ask for a screen. For example:
+3. Start a new Codex chat, open **Draftmaru** in your Figma file, and [put a web page into it](docs/guide.md#import-page). Your own site is a good start:
+
+   ```text
+   $draftmaru Put https://example.com into the open file.
+   ```
+
+   The page becomes a frame with editable text, shapes and pictures. Codex asks you to allow a command outside of its sandbox, and once to close Draftmaru and open it again.
+4. Ask for a screen of your own. For example:
 
    ```text
    $draftmaru Design a sign-up screen for a weekend pottery workshop, for desktop and mobile.

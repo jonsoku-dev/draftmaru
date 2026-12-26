@@ -38,3 +38,8 @@ test('a frame that auto layout would rearrange keeps its measured positions inst
   assert.equal(layOut([200, 40], { gap: 8, counterAxisAlignItems: 'CENTER' }, [[0, 10, 20, 20], [120, 10, 20, 20]]), 'NONE');
   assert.equal(layOut([100, 100], { mode: 'GRID', gridColumns: 2 }, [[4, 4, 20, 20], [70, 30, 20, 20]]), 'NONE');
 });
+
+test('a grid with one column becomes a vertical stack', () => {
+  // A new grid in Figma has two columns, and Figma refuses to remove one that holds a child.
+  assert.equal(layOut([100, 60], { mode: 'GRID', direction: 'GRID', gridColumns: 1, columnGap: 0, rowGap: 10, gap: undefined }, [[0, 0, 100, 20], [0, 30, 100, 30]]), 'VERTICAL');
+});
