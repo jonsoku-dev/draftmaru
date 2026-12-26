@@ -15,33 +15,37 @@ function unused(functions, length) {
   return used;
 }
 
-// Code that Chrome runs through its debugging pipe is counted in the page: ask Chrome around each evaluation of a file.
+// Code that Chrome runs through its debugging pipe is counted in the page: ask Chrome for the numbers after each evaluation of a file.
 function recordChrome(sources, add) {
   const childProcess = require('node:child_process'), {spawn} = childProcess;
   childProcess.spawn = (...params) => {
     const proc = spawn(...params);
     if (!Array.isArray(params[1]) || !params[1].includes('--remote-debugging-pipe')) return proc;
-    const [, , , input, output] = proc.stdio, write = input.write.bind(input), waiting = new Map();
-    let last = 1e9, buffer = '';
+    const [, , , input, output] = proc.stdio, write = input.write.bind(input), running = new Map(), counting = new Map();
+    let last = 1e9, buffer = '', close = null;
+    const ask = (sessionId, name, settings) => { write(JSON.stringify({id: last += 1, method: name, params: settings, sessionId}) + '\0'); return last; };
     input.write = (message, ...rest) => {
-      const {method, params: {expression} = {}, sessionId} = JSON.parse(message.slice(0, -1));
-      if (method !== 'Runtime.evaluate' || !sources.some(([, source]) => source && expression.includes(source))) return write(message, ...rest);
-      const ask = (name, settings) => write(JSON.stringify({id: last += 1, method: name, params: settings, sessionId}) + '\0');
-      ask('Profiler.enable');
-      ask('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
-      const sent = write(message, ...rest);
-      ask('Profiler.takePreciseCoverage');
-      waiting.set(last, expression);
-      return sent;
+      const {id, method, params: {expression} = {}, sessionId} = JSON.parse(message.slice(0, -1));
+      if (method === 'Browser.close' && counting.size) { close = message; return true; }  // The numbers come first.
+      if (method === 'Runtime.evaluate' && sources.some(([, source]) => source && expression.includes(source))) {
+        ask(sessionId, 'Profiler.enable');
+        ask(sessionId, 'Profiler.startPreciseCoverage', {callCount: true, detailed: true});
+        running.set(id, {expression, sessionId});
+      }
+      return write(message, ...rest);
     };
     output.on('data', chunk => {
       const messages = (buffer += chunk).split('\0');
       buffer = messages.pop();
       for (const {id, result} of messages.map(text => JSON.parse(text))) {
-        const expression = waiting.get(id);
-        waiting.delete(id);
+        const done = running.get(id), expression = counting.get(id);
+        // Not before the answer: an async function goes on after the evaluation has started.
+        if (done) counting.set(ask(done.sessionId, 'Profiler.takePreciseCoverage'), done.expression);
+        running.delete(id);
+        counting.delete(id);
         // The page has other scripts. Only this one is as long as the expression.
         for (const {functions} of expression && result?.result || []) if (functions[0].ranges[0].endOffset === expression.length) add(functions, expression);
+        if (close && !counting.size) { write(close); close = null; }
       }
     });
     return proc;
