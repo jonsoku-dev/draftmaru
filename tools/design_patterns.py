@@ -39,6 +39,7 @@ from design_pattern_content import in_place, left_out, merge, refilled, sample_n
 
 CONTENT = Path(__file__).resolve().parents[1] / 'library' / 'design-ops' / 'patterns'
 WIDTHS = (390, 768, 1440)
+OLD_KEYS = 'if Draftmaru 4.3.0 or earlier built this screen in Figma, and parts were already left out of it, delete that screen before you run this document; its layers have other keys and would be mixed into other sections'
 NARROWEST, WIDEST = 320, 1920
 # Regular exists under this name in every family; bold serif cuts are named differently from family to family.
 SERIFS = {'latin': 'Newsreader', 'ko': 'Noto Serif KR', 'ja': 'Noto Serif JP'}
@@ -126,7 +127,7 @@ def compose(name, *, brand='#2E6A57', surface=None, script='latin', width=None, 
     if images:
         document['images'] = images
     shown = [*kit.body, *(op for op in kit.library if op.get('as') in kit.pictures)]
-    return document, [*kit.theme['notes'], *filter(None, [sample_note(name, shown, content, sample)])]
+    return document, [*kit.theme['notes'], *([OLD_KEYS] if gone or words['sections'].get(name) else []), *filter(None, [sample_note(name, shown, content, sample)])]
 
 
 def main(argv=None):

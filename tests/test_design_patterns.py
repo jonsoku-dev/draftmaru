@@ -300,6 +300,14 @@ class PatternTest(unittest.TestCase):
                         self.assertEqual({key: whole[key] for key in part.keys() & whole.keys()}, {key: part[key] for key in part.keys() & whole.keys()})
                         self.assertGreater(len(part.keys() & whole.keys()), 1)
 
+    def test_a_screen_with_a_part_left_out_says_what_to_do_with_one_of_an_earlier_version(self):
+        said = lambda name, **options: patterns.OLD_KEYS in patterns.compose(name, **options)[1]
+        self.assertTrue(said('landing', content={'classes': []}))
+        self.assertTrue(said('landing', content={'sections': {'landing': ['Opening', 'How it works']}}))
+        self.assertTrue(said('dashboard', content={'dashboard': {'kpis': []}}))
+        self.assertFalse(said('landing'))
+        self.assertFalse(said('signin', content={'classes': []}))  # It shows no classes, so its keys are the same.
+
     def test_sample_content_is_said(self):
         note = lambda **options: [note for note in patterns.compose('landing', **options)[1] if 'sample' in note]
         self.assertRegex(note()[0], r'landing \d+.* drawings')

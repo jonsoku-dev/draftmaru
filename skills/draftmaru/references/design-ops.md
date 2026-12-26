@@ -61,7 +61,7 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
    | `--single-mode light` | Use one mode only. A file on a plan that allows one mode (Starter) needs this |
    | `--at X,Y` | Set the place yourself. Without it, the screen goes to the right of existing screens, and a later run keeps the place where you moved it. A place that you set does not avoid existing screens |
 
-   Replace every sample text and number with real product content. The `note` on standard error and the lint rule `sample-content` list what is left. An empty list (`"classes": []`) removes that part. On a landing page, `"sections": {"landing": ["Opening", "Classes"]}` selects and orders the sections. To color an icon, change the stroke inside the instance, for example `"target": "card/Icon/Stroke"`.
+   Replace every sample text and number with real product content. The `note` on standard error and the lint rule `sample-content` list what is left. An empty list (`"classes": []`) removes that part. On a landing page, `"sections": {"landing": ["Opening", "Classes"]}` selects and orders the sections. If Draftmaru 4.3.0 or earlier built a screen with parts left out in one of these ways, delete that screen in Figma before you build it again. Otherwise its old layers are mixed into other sections. To color an icon, change the stroke inside the instance, for example `"target": "card/Icon/Stroke"`.
 
 4. **Check.** `check` shows every error of the document with its location, without Figma. For a new screen, find big problems first in an approximate preview. The preview is not a Figma render.
 
