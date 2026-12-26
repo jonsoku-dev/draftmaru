@@ -1,5 +1,6 @@
 const BANNER_ATTR = 'data-anchor-fallback';
 let pendingFrame = 0;
+let dismissed = ''; // One change of the address can ask for the check twice, also after the click.
 
 function removeBanner() {
   const existing = document.querySelector(`[${BANNER_ATTR}]`);
@@ -35,7 +36,10 @@ function renderBanner(id) {
     button.className = 'anchor-fallback-dismiss';
     button.textContent = '×';
     button.setAttribute('aria-label', 'Dismiss');
-    button.addEventListener('click', removeBanner);
+    button.addEventListener('click', () => {
+      dismissed = window.location.href;
+      removeBanner();
+    });
 
     banner.append(message, button);
   }
@@ -55,7 +59,7 @@ function evaluateAnchor() {
     removeBanner();
     return;
   }
-  renderBanner(id);
+  if (dismissed !== window.location.href) renderBanner(id);
 }
 
 function scheduleCheck() {
@@ -66,6 +70,7 @@ function scheduleCheck() {
       window.cancelAnimationFrame(pendingFrame);
       pendingFrame = 0;
     }
+    dismissed = '';
     removeBanner();
     return;
   }

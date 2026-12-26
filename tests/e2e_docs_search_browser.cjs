@@ -103,6 +103,12 @@ test('section link scrolls to its heading and a missing section shows a notice',
       await wait(`${banner} !== null`, 'The notice did not appear again');
       await evaluate(`${banner}.querySelector('button').click()`);
       await wait(`${banner} === null`, 'Dismiss did not remove the notice');
+      const frames = "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))";
+      await evaluate(`window.dispatchEvent(new HashChangeEvent('hashchange')); ${frames}`);
+      assert.equal(await evaluate(banner), null, 'A late check of the same address must not bring the notice back');
+      await evaluate("location.hash = ''");
+      await evaluate("location.hash = '#missing-again'");
+      await wait(`${banner} !== null`, 'The notice did not appear on the next visit');
     });
   } finally {
     lines.close();
