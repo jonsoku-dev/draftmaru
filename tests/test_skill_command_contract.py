@@ -23,6 +23,13 @@ class SkillCommandContractTests(unittest.TestCase):
         target = re.search(r"\]\((.+?)\)", body)[1]
         self.assertEqual((entry.parent / target).resolve(), ROOT / "skills/draftmaru/SKILL.md")
 
+    def test_codex_opens_only_skills_for_figma_work_by_itself(self):
+        # It decides by the name alone, so a general name also opens the skill for work in other projects.
+        hidden = {path.parents[1].name for path in ROOT.glob("skills/*/agents/openai.yaml")
+                  if re.search(r"^policy:\n  allow_implicit_invocation: false$", path.read_text(encoding="utf-8"), re.M)}
+        self.assertEqual({path.parent.name for path in ROOT.glob("skills/*/SKILL.md")} - hidden,
+                         {"draftmaru", "read-and-edit-open-figma-file", "figma-plugin-setup", "draftmaru-docs", "graph-ssot"})
+
     def test_published_graph_ssot_and_trace_commands_run_and_reject_bad_coverage(self):
         readme = (ROOT / "skills/draftmaru/SKILL.md").read_text(encoding="utf-8")
         contract = (ROOT / "skills/draftmaru/references/graph-contract.md").read_text(encoding="utf-8")

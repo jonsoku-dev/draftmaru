@@ -1,0 +1,7 @@
+interface:
+  display_name: "Draftmaru change invariants"
+  short_description: "Define and verify a change against a fixed oracle"
+  default_prompt: "$verify-change-invariants Define the invariants of this change and verify them."
+
+policy:
+  allow_implicit_invocation: false

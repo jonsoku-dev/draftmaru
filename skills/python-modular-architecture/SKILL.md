@@ -1,6 +1,6 @@
 ---
 name: python-modular-architecture
-description: Keep the Python code in tools/ and skills/ modular. Split large files into flat modules under 1,200 lines while preserving CLI and import facades, patch.object seams, lazy CLI startup, and the ssot-scan and maintenance contracts.
+description: Keep the Python code of the Draftmaru repository itself (tools/ and skills/) modular. Not for other projects. Split large files into flat modules under 1,200 lines while preserving CLI and import facades, patch.object seams, lazy CLI startup, and the ssot-scan and maintenance contracts.
 ---
 
 # Python Modular Architecture

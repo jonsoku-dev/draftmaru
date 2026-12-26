@@ -1,0 +1,7 @@
+interface:
+  display_name: "Draftmaru Python modules"
+  short_description: "Split and audit the Python modules of the Draftmaru repository"
+  default_prompt: "$python-modular-architecture Audit the Python modules of this Draftmaru checkout."
+
+policy:
+  allow_implicit_invocation: false

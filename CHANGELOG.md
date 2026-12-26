@@ -11,6 +11,7 @@ Small Codex models now find Draftmaru by themselves when a request names Figma. 
 - Areas: skills · tools · docs · tests
 - Changes:
   - New entry skill `read-and-edit-open-figma-file`, which only leads to the main skill. Codex 0.176.0 and newer shows a model the names of the skills without their descriptions, and the name `draftmaru` does not say that it works in Figma. `gpt-6-luna` answered that it has no connection to Figma. It opened the skill in 0 of 30 requests before and in 48 of 48 with the new name. `$draftmaru` works as before, and Claude Code does not list the entry.
+  - Skills `python-modular-architecture` and `verify-change-invariants`: Codex opened them for ordinary Python work in other projects. It now opens them only when you name them.
   - Tests of generated apps on Linux: with a Codex from npm, no test ran. Its launcher did not find Node, and its sandbox made Node drop the output of the tests, which Draftmaru reported as "Node v26.7.0 is too old". A test file that ends before its tests is not reported as an old Node any more either.
   - Recording a carousel on Linux: a swipe to the right went back in the history of the browser, and the recording stopped with "Drag did not settle".
   - Web page import on Linux: a stopped import left files of the browser in the temp folder.
