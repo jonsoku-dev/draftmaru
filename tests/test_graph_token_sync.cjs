@@ -188,6 +188,10 @@ test('explicit migration creates owned scoped aliases and preserves legacy roots
   assert.equal(read.tokens[0].variable_name, 'ssot/example-system/b/type/button');
   assert.equal(JSON.parse(w.values.get(read.tokens[0].variable_id).getPluginData('graphSSOT')).system_id, w.plan.system_id);
   const marker = JSON.parse(w.state.marker); assert.equal(marker.owned_variable_ids.length, 4); assert.equal(marker.consumers.length, 4);
+  // The guide reads the page with the same task after the apply.
+  const again = await graphTokenSync(w.figma, w.plan, 'inspect');
+  assert.deepEqual({...again, operation: 'apply'}, JSON.parse(JSON.stringify(read)));
+  await assert.rejects(() => graphTokenSync(w.figma, w.plan, 'apply'), /stale pairing baseline/);
 });
 
 test('migration inspection never creates variables or rebinds nodes', async () => {
