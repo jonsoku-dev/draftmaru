@@ -22,6 +22,9 @@ import figma_control as control
 import figma_workspace as workspace
 
 
+REQUIRE_CURRENT = control.plugin_startup.require_current
+
+
 def _close_metrics_hub(workspace_root):
     with control.METRICS_HUBS_LOCK:
         hub = control.METRICS_HUBS.pop(str(Path(workspace_root).resolve()), None)
@@ -675,6 +678,50 @@ class ControlTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(control.main(self.run_args('--no-wait')), 0)
         self.release_check.assert_called_once_with(self.root, apply=False, recovery_scope=('fixturefile', '12:1'), file_key='fixturefile')
+
+    @contextlib.contextmanager
+    def newer_release(self, *, version='99.0.0', **inventory):
+        """The real startup check on this workspace, while the release source offers this version."""
+        startup, source = control.plugin_startup, 'https://github.com/jonsoku-dev/draftmaru'
+        installed = {'installedPath': str(startup.ROOT), 'version': control.LOADED_VERSION, 'marketplace': 'local', 'enabled': True,
+                     'authority': source, 'package_source': {'source': 'local', 'path': './'}, 'shared': False, 'source_type': 'git', 'pin': None,
+                     **inventory}
+        candidate = {'version': version, 'bytes': startup.source_bytes(startup.ROOT), 'authority': source}
+        adapter = startup.HostAdapter
+        self.release_check.side_effect = REQUIRE_CURRENT
+        with patch.object(adapter, 'inventory', return_value=installed), patch.object(adapter, 'candidate', return_value=candidate), \
+                patch.object(adapter, 'verify_installed_path'), patch.object(adapter, 'verify_registered_target'), \
+                patch.object(adapter, 'verify_upstream', return_value={'status': 'aligned'}), \
+                patch.object(adapter, 'upgrade', return_value={'status': 'updated', 'version': '99.0.0'}) as upgrade:
+            yield upgrade
+
+    def require(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            control.plugin_startup.main(['require', '--figma-access', 'allowed', '--workspace', str(self.root)])
+        return json.loads(output.getvalue())
+
+    def test_the_read_that_settles_an_operation_runs_while_the_operation_holds_back_a_new_release(self):
+        self.start_server()
+        workspace.refresh(self.root)
+        self.uncertain_mutation()
+        self.claim()
+        for shared in (False, True):
+            with self.subTest(shared=shared), self.newer_release(shared=shared) as upgrade:
+                blocked = self.require()
+                self.assertEqual((blocked['status'], blocked['next_action']), ('blocked', 'reconcile-uncertain'))
+                upgrade.assert_not_called()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as error:
+                    self.assertEqual(control.main(self.run_args('--no-wait')), 0, error.getvalue())
+                self.result(self.claim(), status='error', readback_json=None, error='Synthetic read failed')
+        with self.newer_release() as upgrade:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(control.main(self.run_args('--no-wait')), 0)
+            self.result(self.claim(), readback_json=self.discovery_readback())
+            self.assertEqual(self.require()['reason'], 'restart-updated-package')
+            upgrade.assert_called_once()
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(control.main(self.run_args('--no-wait')), 2)
 
     def test_follow_checks_release_before_opening_its_change_feed(self):
         from types import SimpleNamespace

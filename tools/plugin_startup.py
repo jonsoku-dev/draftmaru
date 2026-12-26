@@ -536,6 +536,9 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 raise ExceptionStatus('installed-bytes-unverified',install_difference(installed_bytes,candidate['bytes']))
             elif candidate.get('split_catalog') and same_version:
                 raise ExceptionStatus('installed-bytes-unverified', install_difference(installed_bytes, candidate['bytes']))
+            elif strict and not apply and getattr(adapter, 'recovery_scope', None) is not None:
+                # The operation that this read settles holds back the update, so the read runs on the installed version.
+                result['codex'] = {'status':'current', 'version':inventory['version']}
             elif not candidate.get('split_catalog') and inventory.get('shared') and (not apply or inventory.get('source_type') != 'git'):
                 raise ExceptionStatus('shared-marketplace', {'action':'Update this plugin through its registered organization marketplace and rerun require.'})
             elif not apply:
