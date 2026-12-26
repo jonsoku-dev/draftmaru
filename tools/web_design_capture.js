@@ -1482,14 +1482,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   function ordinal(li) {
     const list=li.parentElement, tag=list?.tagName, own=getComputedStyle(li), item=/(?:^|\s)list-item\b/;
     if(!['OL','UL','MENU'].includes(tag)||[own.counterIncrement,own.counterSet,own.counterReset,getComputedStyle(list).counterReset].some(value=>item.test(value||'')&&value!=='list-item 0'))return null;
-    const items=[...list.children].filter(child=>getComputedStyle(child).display==='list-item'), step=tag==='OL'&&list.reversed?-1:1;
+    const items=[...list.children].filter(child=>/\blist-item$/.test(getComputedStyle(child).display)), step=tag==='OL'&&list.reversed?-1:1;
     let value=(tag!=='OL'?1:list.hasAttribute('start')?list.start:step<0?items.length:1)-step;
     for(const child of items){
       const set=child.tagName==='LI'&&child.hasAttribute('value')?Number.parseInt(child.getAttribute('value'),10):NaN;
       value=Number.isNaN(set)?value+step:set;
       if(child===li)return value;
     }
-    return null;
   }
   function counterText(type, value) {
     const letters=first=>{let text='';for(let left=value;left>0;left=Math.floor((left-1)/26))text=String.fromCharCode(first+(left-1)%26)+text;return text;};
@@ -1505,7 +1504,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     const image=!['none','',undefined].includes(s.listStyleImage), written=/^(?:"(?:[^"\\]|\\.)*"\s*)+$/.test(content);
     if(content==='none'||content==='normal'&&!image&&['none','',undefined].includes(type)||written&&!pseudoText(ms))return;
     const unknown=()=>{limitations.add('list bullets and numbers');};
-    if(content!=='normal'&&!written||numeric(ms.letterSpacing)||Math.abs(b.width-(el.offsetWidth??b.width/scale)*scale)>1)return unknown();
+    if(s.display.startsWith('inline')||content!=='normal'&&!written||numeric(ms.letterSpacing)||Math.abs(b.width-(el.offsetWidth??b.width/scale)*scale)>1)return unknown();
     const outOfFlow=item=>{for(;item&&item!==el;item=item.parentElement){const own=getComputedStyle(item);if(['absolute','fixed'].includes(own.position)||!['none','',undefined].includes(own.float))return true;}return false;};
     const walker=document.createTreeWalker?.(el,4);let node=walker?.nextNode();
     while(node&&!(node.textContent.trim()&&node.parentElement.checkVisibility?.()!==false&&!outOfFlow(node.parentElement)))node=walker.nextNode();
@@ -2235,7 +2234,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     const shows=inside||!b.width||!b.height;
     const held=place;
     if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner,inwardExits);
-    if(visible&&s.display==='list-item'){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
+    if(visible&&/\blist-item$/.test(s.display)){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
     for(const child of el.shadowRoot?.childNodes||(assigned?.length?assigned:el.childNodes)){
       if(child.nodeType===1){visit(child,childrenPath,inner,s,inwardExits);place=held;}
       if(child.nodeType===3&&!hidden&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}

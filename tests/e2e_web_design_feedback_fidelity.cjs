@@ -1024,6 +1024,14 @@ test('effects on ::before and text styles without a form in Figma are named', as
   }
 });
 
+test('a list item with a layout of its own keeps its number and counts for the next one', async t => {
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>List</title><ol><li style="display:flow-root list-item">One</li><li>Two</li><li style="display:inline list-item">Three</li></ol>'), { screenId: 'WEB-list' });
+  if (!observed) return;
+  assert.deepEqual(observed.capture.screen.elements.map(element => element.text.characters), ['1.', 'One', '2.', 'Two', 'Three']);
+  // The browser draws the number of an inline item inside the line, which has no measured place.
+  assert.deepEqual(plain(observed.capture.limitations), ['list bullets and numbers']);
+});
+
 test('a box that the page cuts to a smaller one arrives cut', async t => {
   const box = 'position:absolute;left:0;top:0;width:200px;height:100px;background:#112233;';
   for (const [css, place, paint] of [['clip-path:inset(10px 20px 0 round 12px 12px 0 0)', { x: 20, y: 10, width: 160, height: 90 }, { cornerRadii: [12, 12, 0, 0] }], ['clip:rect(0px,80px,auto,0px)', { x: 0, y: 0, width: 80, height: 100 }, {}]]) {
