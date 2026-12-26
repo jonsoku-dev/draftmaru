@@ -987,6 +987,7 @@ test('effects on ::before and text styles without a form in Figma are named', as
   for (const [html, limitations] of [[pseudo(box + 'clip-path:circle(40%)'), ['CSS clip-path']], [pseudo(box + 'mix-blend-mode:multiply;outline:2px solid red'), ['CSS outline']],
     [pseudo(box + 'clip-path:circle(40%);transform:rotate(45deg)'), ['CSS clip-path']], [pseudo('content:"Glow";text-shadow:0 0 6px red;-webkit-text-stroke:1px red;font-variant:small-caps'), ['CSS small caps', 'CSS text shadow', 'CSS text stroke']],
     ['<p style="font-variant:small-caps">Small <b>1</b></p>', ['CSS small caps']], ['<p style="text-decoration:overline"><b>over</b></p>', ['CSS overline']], ['<p style="text-decoration:underline wavy red">wavy</p>', ['CSS underline style']],
+    ...['text-decoration-color:rgba(0,0,0,.15)', 'text-decoration-thickness:3px', 'text-underline-offset:4px'].map(css => [`<p style="text-decoration:underline;${css}">line</p>`, ['CSS underline style']]),
     ['<p style="text-emphasis:dot">marked</p>', ['CSS text emphasis']],
     [pseudo('content:"Read aloud";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'), []], [pseudo(box) + '<u>under</u> <s>through</s><p style="text-decoration:overline wavy"></p><p style="text-decoration:wavy underline transparent">Clear</p>', []]]) {
     const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Looks</title>' + html), { screenId: 'WEB-looks' });
@@ -1012,6 +1013,22 @@ test('a small picture that repeats keeps its size and repeats', async t => {
   if (!observed) return;
   assert.deepEqual(plain(observed.capture.images.map(image => [image.objectFit, image.tileScale, image.box.width, image.box.height])), [['tile', 2.5, 200, 100]]);
   assert.deepEqual(plain(observed.capture.limitations), []);
+});
+
+test('a small SVG that repeats, such as the stars of a rating, repeats', async t => {
+  const star = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path fill="#ff9900" d="M10 1L19 19H1z"/></svg>')}")`;
+  for (const [css, copies, limitations] of [[`width:100px;height:20px;background:${star}`, 5, []], [`width:70px;height:20px;background:${star} 0 0/20px 20px repeat-x`, 4, []],
+    [`width:100px;height:20px;background:#00aa00;-webkit-mask:${star} 0 0/contain`, 5, []], [`width:20px;height:20px;background:${star}`, 1, []], [`width:100px;height:20px;background:${star} no-repeat`, 1, []],
+    [`width:1000px;height:300px;background:${star}`, 1, ['repeated CSS background drawn once']]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Stars</title><div style='${css}'></div>`), { screenId: 'WEB-stars' });
+    if (!observed) return;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-stars-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    preparePlan(dir, observed.capture);
+    const { nodes } = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8')), vector = nodes.find(node => node.type === 'screen').elements.find(element => element.kind === 'vector');
+    assert.deepEqual([vector.svg.match(/<path/g).length, nodes.find(node => node.type === 'reference').limitations], [copies, limitations], css);
+    if (copies > 1) assert.equal(vector.box.width, Number(/width:(\d+)/.exec(css)[1]));
+  }
 });
 
 test('a gradient around a box gives its lines the middle color', async t => {
@@ -1219,6 +1236,35 @@ test('the area that holds the hidden content opens, and nothing beside it is tor
     assert.deepEqual([fill(color).y, fill(color).height], [y, height], words);
     assert.ok(text(words).y >= y && text(words).y + text(words).height <= y + height, words);
   }
+});
+
+test('an inner shadow over the whole box is its color', async t => {
+  const html = `<!doctype html><title>Table</title><style>body{margin:0} .on>td{background:#ffffff;box-shadow:inset 0 0 0 9999px #0d6efd;color:#ffffff} .striped>td{background:#ffffff;box-shadow:inset 0 0 0 9999px rgba(0,0,0,.05)}</style>
+    <table><tr class="striped"><td>Striped</td></tr><tr class="on"><td>Selected</td></tr><tr><td style="box-shadow:inset 0 0 0 9999px transparent">Plain</td></tr></table><section style="height:80px;background:url(data:image/png;base64,${PATTERN_PNG}) center/cover;box-shadow:inset 0 0 0 2000px rgba(0,0,0,.6)">Photo</section>
+    <div aria-label="ring" style="width:80px;height:80px;background:#ffffff;box-shadow:inset 0 0 0 8px #ff0000"></div><article style="width:600px;height:40px;margin:auto;background:#006633;box-shadow:0 0 0 100vmax #006633;clip-path:inset(0 -100vmax)">Band</article>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-shades' });
+  if (!observed) return;
+  const { screen: { elements }, images, limitations } = observed.capture, holder = words => elements.find(element => element.id === elements.find(item => item.text?.characters === words).path.at(-1));
+  assert.deepEqual(plain(limitations), []);
+  assert.deepEqual(['Striped', 'Selected'].map(words => [holder(words).paint.background, holder(words).paint.effects]), [['#f2f2f2', undefined], ['#0d6efd', undefined]]);
+  const shade = elements.find(element => element.paint?.linearGradient);
+  assert.deepEqual([shade.paint.linearGradient.stops[0].color, shade.box.height, images[0].position <= elements.indexOf(shade)], ['#00000099', 80, true]);
+  assert.equal(elements.find(element => element.name === 'ring').paint.effects[0].spread, 8);
+  assert.equal(holder('Band').paint.effects[0].spread, 1000);
+});
+
+test('a background picture and cut content keep an oval, or lose no more than the page cuts off', async t => {
+  const photo = `url(data:image/png;base64,${PATTERN_PNG})`;
+  const html = `<!doctype html><title>Oval photos</title><div style="width:120px;height:80px;border-radius:50%;background:${photo} center/cover"></div>
+    <section style="width:600px;height:150px;border-radius:0 0 50% 50%/0 0 40px 40px;overflow:hidden"><p>Words</p></section>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-oval-photos' });
+  if (!observed) return;
+  const { capture } = observed, [photoLook] = capture.images.map(image => image.paint), hero = capture.screen.elements.find(element => element.name === 'section');
+  assert.deepEqual(plain([photoLook.alphaMasks.length, photoLook.borderRadius ?? null, hero.paint.cornerRadii, capture.limitations]), [1, null, [0, 0, 40, 40], ['elliptical corner drawn round']]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-oval-photos-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { page } = await applyPlan(preparePlan(dir, capture));
+  assert.equal(page.findAll(node => node.isMask).length, 1);
 });
 
 test('a page with too many layers arrives as far as they reach', async t => {

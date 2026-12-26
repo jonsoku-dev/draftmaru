@@ -26,7 +26,7 @@ One screen can have at most 5,000 layers. A larger page arrives down to the line
 
 ## Create the Figma frames
 
-1. If the page has images, save the originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`. PNG, JPEG and WebP go into Figma as they are. With Pillow installed, AVIF and GIF pictures and pictures with a side above 4,096 px are drawn anew as PNG or JPEG. An animated picture arrives as its first frame. One import holds at most 8 MB of pictures, so larger pages get smaller copies, and the capture lists that.
+1. If the page has images, save the originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`. PNG, JPEG and WebP go into Figma as they are. With Pillow installed, AVIF and GIF pictures and pictures with a side above 4,096 px are drawn anew as PNG or JPEG. An animated picture arrives as its first frame. A phone photo stays upright and keeps its color profile. One import holds at most 8 MB of pictures, so larger pages get smaller copies, and the capture lists that.
 2. Create the graph, the plan, and the task. Every `--out` file must be new.
 
    ```sh
@@ -49,15 +49,17 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | On the page | In Figma |
 | --- | --- |
 | Text | Editable text per line, with the measured font, size, line height, weight, color, italics, underline or strikethrough, and supported `text-transform`. Placeholders use their `::placeholder` style. |
+| Underline and strikethrough | In the color of the text. Another color, thickness, distance or style is listed. |
+| `box-shadow: inset` that covers its whole box | A color over the background, as in the striped rows of Bootstrap |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
-| Corners | One radius, or one for each corner. An oval or a corner with two different radii becomes a vector shape. |
+| Corners | One radius, or one for each corner. The color and the line of an oval, or of a box with two different radii at a corner, become a vector shape. An oval also cuts its picture and its content. Any other such corner cuts them with a round corner of its smaller radius, and that is listed. |
 | SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. Words in a chart become text layers over the shapes. A PNG pattern inside a supported inline SVG stays an image layer. |
 | Icon fonts, also with a name of their own | Images at four times the size, because Figma does not have the font. A word that its font draws as one picture counts as an icon. A variable font keeps settings such as fill when the style sheet of the page gives the font file. Otherwise the icon arrives as an outline and is listed: take its pixels from your screenshot with `--canvas-id`. |
 | `::before` and `::after` | Shapes, text and icons at their computed place, with counters and quotation marks. This includes the tick or knob that a style sheet draws on a checkbox, radio button or switch. A turned SVG icon stays turned. |
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Linear and radial gradients | Editable fills. More gradients behind one box become frames below its content. Conic and repeating gradients are listed as left out. |
-| Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG is drawn once and listed. |
+| Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG with up to 50 copies becomes one vector with all of them. A larger pattern is drawn once and listed. |
 | Background of the whole page | A frame `page-background` behind everything. A background that stays in place while the page scrolls is drawn once inside its box and listed. |
 | `mix-blend-mode`, and `backdrop-filter: blur()` on a see-through fill | The blend mode and the background blur of the layer |
 | `clip-path: inset()` and `clip: rect()` | A frame that clips. A polygon on a plain box becomes a vector. |

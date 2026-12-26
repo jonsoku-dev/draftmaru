@@ -16,7 +16,7 @@ import re
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from web_design import MAX_EMBEDDED_BYTES, image_signature, validate_graph, validate_svg
-from web_design_media import MAX_PICTURE_SIDE, apply_svg_silhouette, fit_svg, normalize_svg, picture_size, place_css_svg, redraw_picture, svg_stretches, turn_svg, video_signature
+from web_design_media import MAX_PICTURE_SIDE, apply_svg_silhouette, fit_svg, normalize_svg, picture_size, place_css_svg, redraw_picture, repeat_svg, svg_stretches, turn_svg, video_signature
 import private_io
 import runtime_limits
 
@@ -266,6 +266,8 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
         media_candidates = [item for _, item in sorted(
             enumerate([*capture['images'], *canvases]),
             key=lambda pair: (pair[1].get('position', -1), pair[1].get('paintOrder', pair[0])), reverse=True)]
+        drawn_once = 'repeated CSS background drawn once'
+
         def leave_gap(item, reason):
             omissions[reason] += 1
             # A tracking pixel needs no marker.
@@ -410,8 +412,17 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                             limitations.append('unsupported CSS filter chain')
                     if item.get('cssPlacement'):
                         layer['box'] = place_css_svg(svg, item['box'], item['cssPlacement']) or item['box']
+                    repeat = item.get('repeat')
+                    if repeat and repeat.get('tile'):
+                        layer['box'] = repeat['tile']
                     stretch = svg_stretches(original, item.get('objectFit') == 'contain' or item.get('svgFit') == 'cover')
                     svg = fit_svg(svg, layer['box'], 'stretch' if stretch else item.get('svgFit', 'contain'))
+                    if repeat:
+                        copies = repeat_svg(svg, layer['box'], repeat)
+                        if copies and (copies[1] == layer['box'] or not item.get('turn')):
+                            svg, layer['box'] = copies
+                        elif drawn_once not in limitations:
+                            limitations.append(drawn_once)
                     if item.get('turn'):
                         svg, layer['box'] = turn_svg(svg, layer['box'], item['turn'])
                     svg = validate_svg(svg)
@@ -430,6 +441,8 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                         limitations.append(message)
                 if item.get('turn'):
                     layer['turn'], layer['box'] = turn_image(item['box'], item['turn'])
+                if item.get('repeat') and 'tileScale' not in item and drawn_once not in limitations:
+                    limitations.append(drawn_once)
                 layer.update(kind='image', objectFit=item.get('objectFit', 'cover'), **({'tileScale': item['tileScale']} if 'tileScale' in item else {}),
                              asset=drawn)
             else:

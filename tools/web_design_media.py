@@ -1,6 +1,7 @@
 """Collect exact, public browser media requests as hash-pinned local bytes."""
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -545,6 +546,11 @@ def fit_svg(svg, box, mode='contain'):
     return ET.tostring(root, encoding='unicode', short_empty_elements=True)
 
 
+def _relative_lengths(svg):
+    """Whether a shape has a length in percent, which changes when the SVG gets another size."""
+    return re.search(r'="-?[\d.]+%"', re.sub(r'<(linear|radial)Gradient.*?</\1Gradient>', '', svg, flags=re.S))
+
+
 def turn_svg(svg, box, turn):
     """Turn a fitted CSS picture as its box is turned. Returns the SVG and the upright box around it."""
     import xml.etree.ElementTree as ET
@@ -556,7 +562,7 @@ def turn_svg(svg, box, turn):
     width, height = (round(max(point[axis] for point in points) - low, 2) for axis, low in ((0, left), (1, top)))
     root = ET.fromstring(svg)
     view = [float(part) for part in re.findall(r'-?[\d.]+(?:e-?\d+)?', root.get('viewBox', ''))] or [0, 0, box['width'], box['height']]
-    if len(view) != 4 or min(view[2:]) <= 0 or max(width, height) > WEB_LIMITS['maxDimension'] or re.search(r'="-?[\d.]+%"', re.sub(r'<(linear|radial)Gradient.*?</\1Gradient>', '', svg, flags=re.S)):
+    if len(view) != 4 or min(view[2:]) <= 0 or max(width, height) > WEB_LIMITS['maxDimension'] or _relative_lengths(svg):
         raise ValueError('Turned SVG has no usable size')
     scale = box['width'] / view[2]
     group = ET.Element('{http://www.w3.org/2000/svg}g' if root.tag.startswith('{') else 'g', {
@@ -570,6 +576,42 @@ def turn_svg(svg, box, turn):
     root.set('width', f'{width:g}')
     root.set('height', f'{height:g}')
     return ET.tostring(root, encoding='unicode', short_empty_elements=True), {'x': round(left, 2), 'y': round(top, 2), 'width': width, 'height': height}
+
+
+def repeat_svg(svg, tile, repeat):
+    """Draw the copies of a repeated CSS picture as one SVG over the whole area. Returns None when they are too many."""
+    import copy
+    import xml.etree.ElementTree as ET
+    area = repeat['area']
+
+    def places(start, size, low, room, again):
+        if not again:
+            return [start]
+        first = start - math.ceil((start - low) / size - .001) * size
+        return [first + index * size for index in range(math.ceil((low + room - first) / size - .001))]
+    across = places(tile['x'], tile['width'], area['x'], area['width'], repeat['across'])
+    down = places(tile['y'], tile['height'], area['y'], area['height'], repeat['down'])
+    if len(across) * len(down) == 1:
+        return svg, tile
+    root = ET.fromstring(svg)
+    view = [float(part) for part in re.findall(r'-?[\d.]+(?:e-?\d+)?', root.get('viewBox', ''))]
+    shapes = [node for node in root if node.tag.split('}')[-1] != 'defs']
+    if len(across) * len(down) > 50 or len(view) != 4 or min(view[2:]) <= 0 or _relative_lengths(svg):
+        return None
+    for node in shapes:
+        root.remove(node)
+    for x, y in ((x, y) for y in down for x in across):
+        group = ET.SubElement(root, '{http://www.w3.org/2000/svg}g' if root.tag.startswith('{') else 'g', {
+            'transform': f"translate({x - area['x']:.6g} {y - area['y']:.6g}) scale({tile['width'] / view[2]:.6g} {tile['height'] / view[3]:.6g}) "
+                         f'translate({-view[0]:g} {-view[1]:g})'})
+        group.extend(copy.deepcopy(shapes))
+    root.set('viewBox', f"0 0 {area['width']:g} {area['height']:g}")
+    root.set('width', f"{area['width']:g}")
+    root.set('height', f"{area['height']:g}")
+    try:
+        return validate_svg(ET.tostring(root, encoding='unicode', short_empty_elements=True)), area
+    except ValueError:
+        return None
 
 
 def apply_svg_silhouette(svg, color):
