@@ -117,7 +117,7 @@ out = pathlib.Path(sys.argv[sys.argv.index('--out') + 1])
 (out / 'images.json').write_text({json.dumps(json.dumps(IMAGES))})
 with open({str(self.reads)!r}, 'a') as log: log.write('read ')
 print({json.dumps(json.dumps(FOUND))}, flush=True)
-assert [gap['id'] for gap in json.loads(sys.stdin.readline())] == ['i1'], 'the picture that is missing'
+assert [gap['id'] for gap in json.loads(sys.stdin.readline())] == ['i1', 'i0'], 'the missing pictures, the largest first'
 print('[]')
 ''', encoding='utf-8')
         browser.chmod(0o755)
