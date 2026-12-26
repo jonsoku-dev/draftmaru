@@ -4,13 +4,13 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
-## Unreleased
+## 4.4.3 · 2026-12-27
 
 A model that chose the exact edit for a layer that it cannot change now learns which command can. The benchmark shows 4.4.2.
 
-- Areas: panel · skills · docs · tests
+- Areas: panel · skills · tools · docs · tests
 - Changes:
-  - `native-edit` changes only local main components and the text in them. The skill and the guide did not say so where they recommend it. In the benchmark, `claude-haiku-5-5` used it for a normal frame, got "Declared local main/component ancestry required" and gave up. The skill and the guide now name the limit, and the error names `tools/design_ops.py run`, which changes other layers too.
+  - A `native-edit` plan with `edits` changes only the font size, font family, color, side padding and corner radius of local main components. The skill and the guide did not say so where they recommend it. In the benchmark, `claude-haiku-5-5` used it for a normal frame, got "Declared local main/component ancestry required" and gave up. The skill and the guide now name the limit, and the errors for another layer or another field name `tools/design_ops.py run`, which changes them.
   - [Model benchmark](docs/model-benchmark.md): 48 new runs with 4.4.2.
   - The entry for 4.4.2 below has corrected numbers for how often `gpt-6-luna` finds Draftmaru.
 - If you patched your copy: None
@@ -21,7 +21,7 @@ Small Codex models now find Draftmaru by themselves in most cases when a request
 
 - Areas: skills · tools · docs · tests
 - Changes:
-  - New entry skill `read-and-edit-open-figma-file`, which only leads to the main skill. Codex 0.176.0 and newer shows a model the names of the skills without their descriptions, and the name `draftmaru` does not say that it works in Figma. `gpt-6-luna` answered that it has no connection to Figma. It opened the skill in 0 of 30 requests before. With the new name it opened it in 18 of 18 requests to draw or edit, and in 118 of 149 requests to only look at the page or to import a web page. When it still says that it has no connection, name the skill with `$draftmaru`. (The text in the release said 48 of 48, which was not measured with the installed plugin.) `$draftmaru` works as before, and Claude Code does not list the entry.
+  - New entry skill `read-and-edit-open-figma-file`, which only leads to the main skill. Codex 0.176.0 and newer shows a model the names of the skills without their descriptions, and the name `draftmaru` does not say that it works in Figma. `gpt-6-luna` answered that it has no connection to Figma. With 4.4.0 it drew and edited in the [model benchmark](docs/model-benchmark.md), but it did not find the skill in either request to only look at the page. With the new name it opened it in 18 of 18 requests to draw or edit, and in 118 of 149 requests to only look at the page or to import a web page. When it still says that it has no connection, name the skill with `$draftmaru`. (This entry in the release said 0 of 30 before and 48 of 48 after. The 48 were not measured with the installed plugin, and the kinds of the 30 were not recorded.) `$draftmaru` works as before, and Claude Code does not list the entry.
   - Skills `python-modular-architecture` and `verify-change-invariants`: Codex opened them for ordinary Python work in other projects. It now opens them only when you name them.
   - Tests of generated apps on Linux: with a Codex from npm, no test ran. Its launcher did not find Node, and its sandbox made Node drop the output of the tests, which Draftmaru reported as "Node v26.7.0 is too old". A test file that ends before its tests is not reported as an old Node any more either.
   - Recording a carousel on Linux: a swipe to the right went back in the history of the browser, and the recording stopped with "Drag did not settle".

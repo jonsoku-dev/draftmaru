@@ -212,8 +212,10 @@ def validate_plan(plan):
     for row in rows:
         if not isinstance(row, dict) or set(row) not in ({'node_id', 'field', 'before', 'after'}, {'node_id', 'main_id', 'field', 'before', 'after'}):
             raise ValueError('Exact node_id/field/before/after (plus scoped main_id for text) required')
-        if not isinstance(row['node_id'], str) or not ID.fullmatch(row['node_id']) or not isinstance(row['field'], str) or row['field'] not in NODE_FIELDS:
-            raise ValueError('Unsupported native node or field')
+        if not isinstance(row['node_id'], str) or not ID.fullmatch(row['node_id']) or not isinstance(row['field'], str):
+            raise ValueError('Exact native node ID and field name required')
+        if row['field'] not in NODE_FIELDS:
+            raise ValueError(f"Native edit changes only {', '.join(NODE_EDIT_POLICY['fields'])}. Change anything else, such as the words of a text, with tools/design_ops.py run")
         key = (row['node_id'], row['field'])
         if key in seen:
             raise ValueError('Duplicate native edit target')

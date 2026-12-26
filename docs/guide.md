@@ -355,7 +355,7 @@ Draftmaru works in Claude Code as in Codex. These points differ:
 
 ## Run prepared tasks
 
-Canvas work in the section above runs at once. Reviews, production, imports, graph sync and exact value edits run as prepared tasks. Codex pins the input, publishes the task to your workspace and runs it on the exact file, page and revision.
+Canvas work in the section above runs at once. Reviews, production, imports, graph sync and exact edits of main components run as prepared tasks. Codex pins the input, publishes the task to your workspace and runs it on the exact file, page and revision.
 
 ```sh
 python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key design-grid \
@@ -450,7 +450,7 @@ In a native draft, repeated controls share one main component and their labels a
 
 ### Edit exact Figma values with JSON
 
-Use `native-edit` when you know the node and the value, and the node is a local main component or a text in one. It refuses other layers, such as a normal frame or an instance. Change those with [design-ops](../skills/draftmaru/references/design-ops.md), where `expect` protects the previous value. The plan holds the value before and after the change. The plugin applies it through the Figma API and runs no other JavaScript.
+Use `native-edit` to change the font size, font family, color, side padding or corner radius of a local main component when you know the node and the value. It refuses the words of a text and other layers, such as a normal frame or an instance. Change those with [design-ops](../skills/draftmaru/references/design-ops.md), where `expect` protects the previous value. The plan holds the value before and after the change. The plugin applies it through the Figma API and runs no other JavaScript.
 
 ```json
 {

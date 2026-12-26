@@ -11,7 +11,7 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
 | Add a screen, edit layers, make components, tokens, prototypes or motion | This document |
 | Choose the direction of a new product or campaign | First [direction and review](direction-selection.md). After the direction is set, canvas work uses this document |
 | Sync values with the canonical graph, or an import tied to requirements | `prepare --kind sync` / `import` ([token sync](token-sync.md)) |
-| A limited edit of a local main component or the text in it, pinned to a reviewed revision and previous values, or approval of a plan by its hash | `prepare --kind native-edit`. It refuses every other layer: use this document with `expect` |
+| A limited edit of the font size, font family, color, side padding or corner radius of a local main component, pinned to a reviewed revision and previous values, or approval of a plan by its hash | `prepare --kind native-edit`. For the words of a text and for every other layer, use this document with `expect` |
 | Clean up repeated values and blocks of an existing page in one go | `figma_refactor.py` |
 | Convert a real web screen to editable layers | [Web design capture](../../../docs/web-design-capture.md). Afterwards run `look --list not-imported` and [tell the user what is missing](../../../docs/web-design-capture.md#not-imported) |
 | Store assets and place library items with a receipt | [Asset exchange](../../../docs/asset-exchange.md) |

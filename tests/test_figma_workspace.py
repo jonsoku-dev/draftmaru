@@ -318,7 +318,7 @@ class WorkspaceTests(unittest.TestCase):
         packet = self.root / 'packet.json'
         packet.write_text('{}')
         for kind, arguments, reason in (
-                ('native-edit', ('--plan', plan), 'Unsupported native node or field'),
+                ('native-edit', ('--plan', plan), 'Native edit changes only fontSize'),
                 ('import', ('--input', packet, '--reviewed-sha256', '0' * 64), 'figma-bridge: '),
                 ('review', ('--manifest', packet, '--layout', packet), 'direction workflow graph'),
                 ('discover', ('--file-key', 'fixturefile', '--page-id', '12:1', '--read-measure', 'x'), 'timing or getter-counts')):

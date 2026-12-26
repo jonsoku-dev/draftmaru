@@ -28,9 +28,11 @@ test('wrong file, page, before value and instance targets are rejected before an
  for(const alter of [h=>h.figma.fileKey='wrong',h=>h.figma.currentPage={id:'9:9'},h=>h.main.paddingLeft=17]){const h=world();alter(h);const before=h.main.paddingLeft;await assert.rejects(()=>h.run(plan()));assert.equal(h.main.paddingLeft,before);}
  const h=world();await assert.rejects(()=>h.run(plan([{node_id:'5:1',main_id:'2:1',field:'fontSize',before:14,after:18}])) ,/instance overrides/);assert.equal(h.text.fontSize,14);
 });
-test('a layer outside a main component is refused with the command that can change it',async()=>{
+test('a layer that is no main component is refused with the command that can change it',async()=>{
  const h=world();h.text.parent=h.page;
- await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18}])),/only local main components.*design_ops\.py run/);
+ await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18}])),/only a declared local main component.*design_ops\.py run/);
+ h.text.type='FRAME';h.text.parent=h.main;
+ await assert.rejects(()=>h.run(plan([{node_id:'3:1',field:'paddingLeft',before:16,after:24}])),/only a declared local main component.*design_ops\.py run/);
  await assert.rejects(()=>h.run(plan([{node_id:'5:1',main_id:'2:1',field:'fontSize',before:14,after:18}])),/instance overrides.*design_ops\.py run/);
  assert.equal(h.text.fontSize,14);
 });

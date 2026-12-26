@@ -36,19 +36,18 @@ function nativeEditEqual(a,b) {
 function nativeEditScope(figma,plan) {
   if(figma.fileKey!==plan.file_key||figma.currentPage?.id!==plan.page_id)throw Error('Wrong native edit file or page');
 }
-const nativeEditElsewhere='. Change this layer with tools/design_ops.py run';
+const nativeEditRefusal='Native edit changes only a declared local main component on this page and the text in it. Change this layer with tools/design_ops.py run';
 function nativeEditOwner(node,plan,mainId) {
   let main=null,page=null;
   for(let current=node;current;current=current.parent){
-    if(current.type==='INSTANCE')throw Error('Native edit cannot mutate instance overrides'+nativeEditElsewhere);
+    if(current.type==='INSTANCE')throw Error('Native edit cannot mutate instance overrides. Change this layer with tools/design_ops.py run');
     if(current.type==='COMPONENT'){
       if(main)throw Error('Nested component targets are not admitted');
       main=current;
     }
     if(current.type==='PAGE'){page=current;break;}
   }
-  if(page?.id===plan.page_id&&!main)throw Error('Native edit changes only local main components and the text in them'+nativeEditElsewhere);
-  if(page?.id!==plan.page_id||!main||main.remote===true||main.id!==(mainId||node.id))throw Error('Declared local main/component ancestry required');
+  if(page?.id!==plan.page_id||!main||main.remote===true||main.id!==(mainId||node.id))throw Error(nativeEditRefusal);
   return main;
 }
 function nativeEditValue(node,field) {
@@ -268,7 +267,7 @@ async function nativeEditStage(figma,plan) {
       const node=await figma.getNodeByIdAsync(edit.node_id);
       if(!node)throw Error('Declared native node missing: '+edit.node_id);
       nativeEditOwner(node,plan,edit.main_id);
-      if(edit.main_id?node.type!=='TEXT':node.type!=='COMPONENT')throw Error('Only a declared local main or its explicitly scoped TEXT target is editable');
+      if(edit.main_id?node.type!=='TEXT':node.type!=='COMPONENT')throw Error(nativeEditRefusal);
       const job={edit,node,bindingVariables:new Map()};job.before=nativeEditRaw(job);
       const bindings=job.before.bindings||{};
       for(const binding of Object.values(bindings))if(binding){if(binding.type!=='VARIABLE_ALIAS'||typeof binding.id!=='string')throw Error('Uniform existing variable alias required');const variable=await figma.variables.getVariableByIdAsync(binding.id);if(!variable)throw Error('Existing binding variable missing');job.bindingVariables.set(binding.id,variable);}
