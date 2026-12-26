@@ -44,6 +44,8 @@ import web_design_source
 TOOLS = Path(__file__).resolve().parent
 TASK = 'import-page'  # One task that every import replaces, so that imports do not pile up in the workspace.
 WIDTHS = range(320, 3841)
+HINT = 50_000  # px². Less invisible text is a hint that waits for the mouse.
+BLANK = 1500  # px without any content. An ordinary page has no such hole.
 KEEP_SECONDS = 3600  # The same command goes on with a page that it read less than an hour ago.
 CAPTURE_SECONDS = 420
 APPLY_SECONDS = 300
@@ -52,7 +54,7 @@ REOPEN = ('Figma loads new content only when the plugin opens. In the Figma file
           'Then run next_command. The web page then appears within about a minute as a new frame, to the right of everything on the open page.')
 OUTSIDE = 'If the chat runs commands in a sandbox, run next_command outside of it. The user has to allow that.'
 # The capture tells these to its own tools. For the reader they say nothing, or another line says it better.
-INTERNAL = {'unsupported content omitted', 'viewport extent requested', 'lazy or unloaded media', 'canvas pixels unavailable',
+INTERNAL = {'unsupported content omitted', 'internal scroll container content is clipped', 'viewport extent requested', 'lazy or unloaded media', 'canvas pixels unavailable',
             'pictures made smaller to fit into one import'}
 
 
@@ -110,14 +112,61 @@ def places(items):
             f"{large['y']:.0f} px from the top)")
 
 
-def not_imported(graph, shown=()):
+def seen_box(item, frames, layout):
+    """The part of a box that its frames leave. An icon from a sheet of pictures is a small window on a large one."""
+    box = item['box']
+    left, top, right, bottom = box['x'], box['y'], box['x'] + box['width'], box['y'] + box['height']
+    for cut in ({'x': 0, 'y': 0, **layout}, *(frames[key] for key in item['path'] if key in frames)):
+        left, top = max(left, cut['x']), max(top, cut['y'])
+        right, bottom = min(right, cut['x'] + cut['width']), min(bottom, cut['y'] + cut['height'])
+    return {'x': left, 'y': top, 'width': max(0, right - left), 'height': max(0, bottom - top)}
+
+
+def gaps_of(graph):
+    """The places that the import leaves empty, each with the box that a reader sees."""
+    for screen in graph['nodes']:
+        if screen['type'] == 'screen':
+            frames = {item['id']: item['box'] for item in screen['elements'] if item.get('clipsContent')}
+            for item in screen['elements']:
+                if item['kind'] == 'annotation':
+                    box = seen_box(item, frames, screen['layout'])
+                    if box['width'] and box['height']:
+                        yield {**item, 'box': box}
+
+
+def out_of_sight(rows):
+    """What the page holds and does not show: ``(area, line)`` for each kind."""
+    for kind, side, other, where in (('down', 'width', 'width', 'a scrolling area'), ('across', 'height', 'height', 'a row that scrolls sideways')):
+        found = sorted((row for row in rows if row['kind'] == kind), key=lambda row: -row['missing'] * row['box'][side])
+        if found:
+            large = found[0]
+            line = f"{large['missing']} px of {where} ({large['box'][side]:.0f} px {'wide' if kind == 'down' else 'high'}, {large['box']['y']:.0f} px from the top)"
+            yield sum(row['missing'] * row['box'][side] for row in found), f'the hidden {line}' + (f', and the hidden part of {len(found) - 1} more' if found[1:] else '')
+    for area, _, (count, text) in places(('text that the page keeps invisible', row['box']) for row in rows if row['kind'] == 'invisible'):
+        if area > HINT:
+            yield area, f'{count} left out: {text}'
+
+
+def blank_parts(screen):
+    """Large parts of the page with nothing in them, as ``(area, line)``. No other line would tell the reader about these."""
+    layout, end = screen['layout'], 0
+    spans = sorted((item['box']['y'], item['box']['y'] + item['box']['height']) for item in screen['elements'] if item['kind'] != 'frame')
+    for top, bottom in [*spans, (layout['height'], layout['height'])]:
+        top = min(top, layout['height'])
+        if top - end > BLANK and spans:
+            yield (top - end) * layout['width'], f'the page shows nothing from {end:.0f} to {top:.0f} px. Some pages draw such a part only while it is on the screen'
+        end = max(end, bottom)
+
+
+def not_imported(graph, shown=(), unshown=()):
     """What is missing or drawn in another way, in plain words. The largest missing area comes first."""
     screen = next(node for node in graph['nodes'] if node['type'] == 'screen')
     seen = next(node for node in graph['nodes'] if node['type'] == 'reference')
     coverage, layout = screen.get('coverage', {}), screen['layout']
-    empty = list(places((reason_of(item), item['box']) for item in screen['elements'] if item['kind'] == 'annotation'))
+    empty = list(places((reason_of(item), item['box']) for item in gaps_of(graph)))
     groups = [reason for _, reason, _ in empty] + [item['reason'] for item in shown]
     lines = [(area, f'{count} left empty: {text}') for area, _, (count, text) in empty]
+    lines += [*out_of_sight(unshown), *blank_parts(screen)]
     limits = {'more than ': 'the page has more layers than one import can hold', 'document exceeds ': 'Figma allows no taller frame'}
     why = next((words for start, words in limits.items() for reason in coverage.get('reasons', []) if reason.startswith(start)), None)
     if why:
@@ -161,9 +210,8 @@ def make_graph(new, graph_id, title):
 
 def fill_gaps(browser, late, new, graph):
     """Let the browser, which still shows the page, take a picture of each place that has no other form in Figma. Returns these places."""
-    gaps = {item['id']: item for screen in graph['nodes'] if screen['type'] == 'screen' for item in screen['elements'] if item['kind'] == 'annotation'}
-    # Embedded pages come last, because the browser changes its density for them.
-    wanted = sorted(gaps.values(), key=lambda item: ('embedded' in item['label'], -item['box']['width'] * item['box']['height']))
+    gaps = {item['id']: item for item in gaps_of(graph)}
+    wanted = sorted(gaps.values(), key=lambda item: -item['box']['width'] * item['box']['height'])
     capture, shown = json.loads((new / 'capture.json').read_bytes()), []
     try:
         print(json.dumps([{key: item[key] for key in ('id', 'box')} for item in wanted]), file=browser.stdin, flush=True)
@@ -178,6 +226,7 @@ def fill_gaps(browser, late, new, graph):
             place = web_design_canvas_crop.open_place(capture, gap)
         except ValueError:  # A turned picture, or a vector that the graph rules refused.
             continue
+        place['box'] = gaps[gap]['box']
         place['paint'] = {}  # The picture shows the element with its border, its corners and its opacity.
         web_design_canvas_crop.fill_place(capture, place, content, struct.unpack('>II', content[16:24]), 'browser-screenshot')
         reason = reason_of(gaps[gap])
@@ -223,7 +272,7 @@ def read_page(args, folder):
             finally:
                 late.cancel()
         state = {'url': args.url, 'width': args.width, 'viewport': args.viewport, 'read_at': time.time(), 'graph_id': graph_id,
-                 **found, 'title': title, 'shown': shown}
+                 **found, 'title': title, 'shown': shown, 'unshown': json.loads((new / 'capture.json').read_bytes()).get('unshown', [])}
         save(new, state)
         if folder.exists():
             shutil.rmtree(folder)
@@ -242,7 +291,7 @@ def kept_page(args, folder):
     try:
         state = json.loads((folder / 'import.json').read_bytes())
         json.loads((folder / 'graph.json').read_bytes())
-        same = 'shown' in state and all(state[key] == getattr(args, key) for key in ('url', 'width', 'viewport'))
+        same = 'unshown' in state and all(state[key] == getattr(args, key) for key in ('url', 'width', 'viewport'))
         return state if same and not state.get('frame') and time.time() - state['read_at'] < KEEP_SECONDS else None
     except (FileNotFoundError, ValueError, KeyError, TypeError):  # Damaged files are read again from the page.
         return None
@@ -399,6 +448,8 @@ def notes(state, graph):
     lines = []
     if any('pictures made smaller to fit into one import' in node.get('limitations', []) for node in graph['nodes']):
         lines.append('The pictures were larger than the 8 MB that one import takes, so they were scaled down.')
+    if state.get('unfinished'):
+        lines.append('A file of the page did not come in time, so pictures, colors or parts can be missing.')
     if state['cookies']:
         lines.append('The page shows a cookie banner. Draftmaru does not answer it, so the banner is part of the frame.')
     return lines
@@ -433,7 +484,7 @@ def main(argv=None):
         state = kept if kept and not args.dry_run else read_page(args, folder)
         graph = json.loads((folder / 'graph.json').read_bytes())
         result = {'title': state['title'], 'address': state['address'], 'browser_png': str(folder / 'page.png'),
-                  'not_imported': not_imported(graph, state['shown']),
+                  'not_imported': not_imported(graph, state['shown'], () if args.viewport else state['unshown']),
                   'shown_as_pictures': [f'{count}: {text}' for _, _, (count, text) in places((item['reason'], item['box']) for item in state['shown'])],
                   'notes': notes(state, graph)}
         if args.dry_run:

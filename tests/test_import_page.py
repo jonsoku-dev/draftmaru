@@ -281,7 +281,7 @@ class ChoiceTests(unittest.TestCase):
 
     def test_the_largest_missing_part_comes_first_in_plain_words(self):
         box = {'x': 0, 'y': 0, 'width': 300, 'height': 200}
-        screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 2000}, 'elements': [{'kind': 'annotation', 'label': 'embedded page', 'box': box}],
+        screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 2000}, 'elements': [{'kind': 'annotation', 'path': [], 'label': 'embedded page', 'box': box}, {'kind': 'text', 'path': [], 'box': {**box, 'y': 900}}],
                   'coverage': {'reasons': ['more than 5000 layers: the page below 2000 px is left out'], 'requestedExtent': 'document', 'documentHeight': 57000, 'omissions': [{'reason': f'larger than Figma allows: {size}x9 px at 0, 0; the limit is 32768 px'} for size in (40000, 50000)]}}
         graph = {'nodes': [screen, {'type': 'reference', 'limitations': ['CSS blend mode', 'el-38 cut outside the screen: larger than Figma allows: 1440x57021 px']}]}
         lines = import_page.not_imported(graph)
@@ -290,6 +290,25 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(lines[2:], ['2 small parts left out: larger than Figma allows', 'missing or drawn in another way: CSS blend mode'])
         screen['coverage']['documentHeight'] = 2040
         self.assertRegex(import_page.not_imported(graph)[0], 'embedded page', 'the larger area')
+        hidden = [{'kind': 'down', 'missing': 1980, 'box': {**box, 'width': 360}}, {'kind': 'down', 'missing': 20, 'box': box}, {'kind': 'across', 'missing': 500, 'box': {**box, 'height': 10}},
+                  {'kind': 'invisible', 'box': box}, {'kind': 'invisible', 'box': box}]
+        lines = import_page.not_imported(graph, unshown=hidden)
+        self.assertEqual([lines[0], lines[1], lines[4]], ['the hidden 1980 px of a scrolling area (360 px wide, 0 px from the top), and the hidden part of 1 more',
+                         '2 places left out: text that the page keeps invisible (largest 300 x 200 px, 0 px from the top)', 'the hidden 500 px of a row that scrolls sideways (10 px high, 0 px from the top)'])
+
+    def test_a_large_part_without_content_is_named(self):
+        text = lambda y: {'kind': 'text', 'path': [], 'box': {'x': 0, 'y': y, 'width': 100, 'height': 20}}
+        screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 9000}, 'elements': [{'kind': 'frame', 'path': [], 'box': {'x': 0, 'y': 0, 'width': 1000, 'height': 9000}}, text(10), text(1200), text(4000)]}
+        lines = import_page.not_imported({'nodes': [screen, {'type': 'reference', 'limitations': []}]})
+        self.assertEqual([line[:49].split('. ')[0] for line in lines], ['the page shows nothing from 4020 to 9000 px', 'the page shows nothing from 1220 to 4000 px'])
+
+    def test_a_gap_is_as_large_as_the_part_that_shows(self):
+        sheet = {'x': -40, 'y': 60, 'width': 300, 'height': 300}
+        icon = {'id': 'a', 'kind': 'frame', 'path': [], 'clipsContent': True, 'box': {'x': 0, 'y': 100, 'width': 10, 'height': 18}}
+        screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 2000}, 'elements': [
+            icon, {'id': 'b', 'kind': 'annotation', 'path': ['a'], 'label': 'sheet', 'box': sheet}, {'id': 'c', 'kind': 'annotation', 'path': [], 'label': 'page', 'box': {**sheet, 'y': 1900}},
+            {'id': 'd', 'kind': 'annotation', 'path': ['a'], 'label': 'out of sight', 'box': {**sheet, 'y': 500}}]}
+        self.assertEqual({gap['id']: list(gap['box'].values()) for gap in import_page.gaps_of({'nodes': [screen]})}, {'b': [0, 100, 10, 18], 'c': [0, 1900, 260, 100]})
 
 
 if __name__ == '__main__':
