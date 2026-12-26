@@ -688,7 +688,7 @@ def _detected_raster_mime(raw, response_mime):
 def redraw_picture(raw, width=None, height=None):
     """A PNG or JPEG of the picture, no larger than this size and the size that Figma takes. Returns None without Pillow."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return None
     import io
@@ -696,6 +696,11 @@ def redraw_picture(raw, width=None, height=None):
         with Image.open(io.BytesIO(raw)) as source:
             # An animated picture arrives as its first frame.
             source.seek(0)
+            # Without its color profile, a photo in Display P3 looks pale. The profile of a gray or CMYK picture does not fit the new one.
+            profile = source.info.get('icc_profile')
+            profile = profile if profile and profile[16:20] == b'RGB ' else None
+            # A phone stores a photo lying and notes how to turn it.
+            source = ImageOps.exif_transpose(source)
             flat = source.mode == 'P'
             image = source.convert('RGBA' if source.has_transparency_data else 'RGB')
     except (OSError, ValueError, Image.DecompressionBombError):
@@ -706,14 +711,14 @@ def redraw_picture(raw, width=None, height=None):
     lossless = flat or image.mode == 'RGBA' and image.getextrema()[3][0] < 255
     out = io.BytesIO()
     if lossless:
-        image.save(out, 'PNG', optimize=True)
+        image.save(out, 'PNG', optimize=True, icc_profile=profile)
     else:
-        image.convert('RGB').save(out, 'JPEG', quality=85)
+        image.convert('RGB').save(out, 'JPEG', quality=85, icc_profile=profile)
     return out.getvalue(), 'image/png' if lossless else 'image/jpeg'
 
 
 def picture_size(raw):
-    """Width and height of a picture, or None without Pillow."""
+    """Width and height of a picture as a browser shows it, or None without Pillow."""
     try:
         from PIL import Image
     except ImportError:
@@ -721,7 +726,8 @@ def picture_size(raw):
     import io
     try:
         with Image.open(io.BytesIO(raw)) as image:
-            return image.size
+            lying = 'exif' in image.info and image.getexif().get(0x0112, 1) in (5, 6, 7, 8)
+            return image.size[::-1] if lying else image.size
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
 

@@ -229,6 +229,34 @@ class BindTest(unittest.TestCase):
         web_design.embed_local_assets(web)
         self.assertEqual(len(web['assets']), 3)
 
+    def test_a_phone_photo_that_is_drawn_anew_stays_upright_and_keeps_its_colors(self):
+        profile = bytes(16) + b'RGB ' + bytes(108)
+
+        def photo(size, noise=False):
+            """A photo as a phone stores it: lying on its side, with a note to turn it right. Its top edge is red."""
+            image = Image.open(io.BytesIO(self.picture('PNG', size, noise=noise)))
+            image.paste('red', (0, 0, size[0] // 4, size[1]))
+            note = Image.Exif()
+            note[0x0112] = 6
+            out = io.BytesIO()
+            image.save(out, 'JPEG', exif=note, icc_profile=profile, quality=95)
+            return out.getvalue()
+        large, many = photo((4800, 1200)), {f'/{name}.jpg': photo((1500 + index, 1000), True) for index, name in enumerate('abcdefgh')}
+        self.assertGreater(sum(map(len, many.values())), 8_000_000)
+        box = {'x': 0, 'y': 0, 'width': 300, 'height': 450}
+        for files, side in (({'/large.jpg': large}, (1024, 4096)), (many, None)):
+            (self.root / 'graph.json').unlink(missing_ok=True)
+            screen, _seen = self.bind(self.capture(*({'requestTarget': name, 'box': box} for name in files)),
+                                      index=[{'requestTarget': name, **self.file(name[1:], data, 'image/jpeg')} for name, data in files.items()])
+            drawn = [element['asset']['path'] for element in screen['elements'] if 'picture-' in element['asset']['path']]
+            with Image.open(self.root / drawn[0]) as image:
+                self.assertGreater(image.height, image.width)
+                self.assertEqual(image.size, side or image.size)
+                self.assertGreaterEqual(image.width, 300)
+                self.assertEqual((image.getexif().get(0x0112), image.info['icc_profile']), (None, profile))
+                red, green, _blue = image.convert('RGB').getpixel((image.width // 2, image.height // 10))
+                self.assertTrue(red > 200 and green < 60, (red, green))
+
     def test_a_filter_that_cannot_be_drawn_is_a_limitation(self):
         dark = {'cssFilter': [{'name': 'brightness', 'value': 0}]}
         index = [{'requestTarget': '/a.png', **self.file('a.png', png())}, {'requestTarget': '/a.svg', **self.file('a.svg', SVG, 'image/svg+xml')},
