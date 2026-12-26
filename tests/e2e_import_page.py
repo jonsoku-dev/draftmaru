@@ -33,7 +33,7 @@ PAGES = {
              '<div style="position:fixed;bottom:0;background:#eee">We use cookies. <button onclick="document.title=\'clicked\'">Accept</button></div>',
     '/heavy': '<title>Heavy</title><h1>Photos</h1>' + ''.join(f'<img src="/photo.png?{index}" width=300 height=300>' for index in range(4)),
     '/long': '<title>Long</title>' + ''.join(f'<p style="margin:0;font-size:4px;line-height:4px">Row {index}</p>' for index in range(5500)),
-    '/gaps': '<title>Gaps</title><style>body{margin:0}#c,#c canvas{width:400px;height:200px;position:relative}#c p{position:absolute;inset:0;margin:0;background:#ff0000}iframe{border:0;width:400px;height:200px;display:block}'
+    '/gaps': '<title>Gaps</title><style>body{margin:0}#c,#c canvas{width:400px;height:200px;position:relative}#c,#b{opacity:.5}#c p{position:absolute;inset:0;margin:0;background:#ff0000}iframe{border:0;width:400px;height:200px;display:block}'
              '#b{width:400px;height:200px;background:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'200\'%3E%3Crect width=\'400\' height=\'200\' fill=\'%230000ff\'/%3E%3Ctext y=\'90\'%3EA%3C/text%3E%3C/svg%3E")}'
              '#b div{height:200px;background:#ff0000}</style><div id=c><canvas width=400 height=200></canvas><p>Over</p></div><iframe></iframe><div id=b><div>Front</div></div>'
              '<img src="/photo.webp" width=100 height=50><script>const other = location.origin.replace("127.0.0.1", "localhost"), context = document.querySelector("canvas").getContext("2d");'
@@ -143,10 +143,10 @@ class PageTests(unittest.TestCase):
             with Image.open(self.out / 'page' / row['asset']['path']) as picture:
                 self.assertIn(picture.format, ('PNG', 'JPEG'))
                 width, height = picture.size
-                colors.append([tuple(value // 50 * 50 for value in picture.convert('RGB').getpixel(at)) for at in ((width // 2, height // 4), (width - 3, height - 3))])
-        green, blue = (0, 250, 0), (0, 0, 250)
-        self.assertEqual(colors, [[green] * 2, [blue] * 2, [blue] * 2, [green] * 2], 'the other site, the background, the WebP picture and the canvas')
-        self.assertEqual([row['text']['characters'] for row in self.elements('text')], ['Front', 'Over'])
+                colors.append([tuple(value // 50 * 50 for value in picture.convert('RGBA').getpixel(at)) for at in ((width // 2, height // 4), (width - 3, height - 3))])
+        green, blue = (0, 250, 0, 250), (0, 0, 250, 250)  # The frame around a picture is what makes it translucent.
+        self.assertEqual(colors, [[green] * 2, [blue] * 2, [green] * 2, [blue] * 2], 'the other site, the WebP picture, the canvas and the background')
+        self.assertEqual([row['text']['characters'] for row in self.elements('text')], ['Over', 'Front'])
 
     def test_the_browser_picture_of_a_page_that_scrolls_inside_is_whole(self):
         code, result = self.read('/app')

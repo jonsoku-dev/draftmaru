@@ -66,7 +66,8 @@ async function isolate(id, box) {
   if (!window.draftmaruShown) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`*:not([data-draftmaru-shown],[data-draftmaru-shown] *),[data-draftmaru-shown=behind] *,[data-draftmaru-shown=behind]::before,[data-draftmaru-shown=behind]::after{visibility:hidden!important}
-      [data-draftmaru-shown=behind]{-webkit-text-fill-color:transparent!important;text-shadow:none!important}html,body{background:none!important}`);
+      [data-draftmaru-shown=behind]{-webkit-text-fill-color:transparent!important;text-shadow:none!important}html,body{background:none!important}
+      :has([data-draftmaru-shown]),[data-draftmaru-shown=behind]{opacity:1!important;filter:none!important;transition:none!important}`); // The frames around the picture have these.
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
   window.draftmaruShown?.removeAttribute('data-draftmaru-shown');
