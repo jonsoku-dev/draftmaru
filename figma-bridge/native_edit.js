@@ -278,10 +278,15 @@ async function nativeEditStage(figma,plan) {
           job.styleBefore={profile:Object.fromEntries(Object.keys(job.before.profile).map(key=>[key,nativeEditClone(job.sourceStyle[key])])),bindings:nativeEditClone(job.sourceStyle.boundVariables||{})};
         }
         if(typeof node.fontName!=='object')throw Error('Uniform source font required');
-        const available=(await figma.listAvailableFontsAsync()).map(font=>font.fontName);
+        const available=await figma.listAvailableFontsAsync();
         const rawFonts=[node.fontName,...node.getRangeAllFontNames(0,node.characters.length)];
         if(edit.field==='fontFamily'){job.afterFont={family:edit.after,style:node.fontName.style};rawFonts.push(job.afterFont);}
-        for(const font of rawFonts){if(!available.some(item=>item.family===font.family&&item.style===font.style))throw Error('Required existing native font unavailable: '+font.family+' '+font.style);}
+        const checked=[];
+        for(const font of rawFonts){
+          if(checked.some(item=>item.family===font.family&&item.style===font.style))continue;
+          if(!available.some(({fontName})=>fontName.family===font.family&&fontName.style===font.style))throw Error('Required existing native font unavailable: '+font.family+' '+font.style);
+          checked.push(font);
+        }
         await nativeLoadTextNodeFonts(figma,node,job.afterFont?[job.afterFont]:[]);
       }
       jobs.push(job);

@@ -8453,7 +8453,7 @@
     },
     {
       "path": "figma-bridge/native_edit.js",
-      "sha256": "debbbae88113e2818374b7ca3fe2ef783155f4b400084ce0954e804cd57e806d"
+      "sha256": "b2985fa6cd7b12a5a57c45802e08e86de60c32b5d3d2dbb7b0b6ad217ffcfee3"
     },
     {
       "path": "figma-bridge/native_fast_read.js",

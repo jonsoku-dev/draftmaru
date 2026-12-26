@@ -42,6 +42,16 @@ test('font edits await exact existing fonts and reject drift introduced during a
  const page=world();page.state.onLoad=()=>{page.figma.currentPage={id:'9:9'};};await assert.rejects(()=>page.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18}])));assert.equal(page.text.fontSize,14);
  const missing=world();await assert.rejects(()=>missing.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontFamily',before:'Inter',after:'Missing'}])),/font unavailable/);assert.equal(missing.text.fontName.family,'Inter');
 });
+test('a font lost after the first text loads stops both edits before any write',async()=>{
+ const h=world(),second={...h.text,id:'3:2',bindings:{}},get=h.figma.getNodeByIdAsync;
+ h.figma.getNodeByIdAsync=async id=>id===second.id?second:get(id);
+ h.state.onLoad=()=>{h.figma.listAvailableFontsAsync=async()=>[{fontName:{family:'Inter',style:'Bold'}}];};
+ let writes=0;
+ h.text.setRangeBoundVariable=second.setRangeBoundVariable=()=>{writes++;};
+ const edits=[h.text,second].map(node=>({node_id:node.id,main_id:h.main.id,field:'fontSize',before:14,after:18}));
+ await assert.rejects(()=>h.run(plan(edits)),/Required existing native font unavailable: Inter Regular/);
+ assert.equal(h.state.loads.length,1);assert.equal(writes,0);
+});
 test('partial setter failure restores exact old values and bound typography',async()=>{
  const h=world();h.text.bindings.fontSize={type:'VARIABLE_ALIAS',id:'variable'};let right=16,fail=true;
  Object.defineProperty(h.main,'paddingRight',{get(){return right;},set(value){if(value===24&&fail){fail=false;throw Error('setter failure');}right=value;}});
