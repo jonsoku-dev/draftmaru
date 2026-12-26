@@ -885,7 +885,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
             if 'target' in step and (current_nodes is not None or not step.get('coords')):
                 # A sentence repeats the words of the link in it, so it is the target only when no single text is.
                 single = [node if node.get('is_leaf_text', True) else {**node, 'text': ''} for node in current_nodes or ()]
-                found = any(native_app_tree._matches_selector(node, step['target']) for node in single)
+                # The place among equal texts also counts a button with an icon beside its text.
+                found = not {'text', 'occurrence'} <= step['target'].keys() and any(native_app_tree._matches_selector(node, step['target']) for node in single)
                 node = native_app_tree.find_target_node(single if found else current_nodes, step['target'])
                 density = self._density
                 x, y = (value / density for value in _extract_node_coords(node))

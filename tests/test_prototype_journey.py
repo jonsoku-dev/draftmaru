@@ -314,6 +314,34 @@ class PrototypeShapes(unittest.TestCase):
             steps = self.steps(_screen('a', _link('b'), children=parts), _screen('b'), _screen('c'))
             self.assertEqual({step['target_screen_id']: step['target'] for step in steps if 'target' in step}, {'b': {'text': text}, 'c': {'text': 'Save'}})
 
+    def test_a_button_is_told_apart_from_the_same_text_on_the_screen(self):
+        def text(value, name='t'):
+            return {'id': name + value, 'type': 'TEXT', 'characters': value}
+
+        def button(name, value, *reactions, **node):
+            return {'id': name, 'type': 'FRAME', 'name': 'Button', 'reactions': list(reactions), 'children': [text(value, name)], **node}
+
+        def screen(name, *children):
+            return {'id': name, 'type': 'FRAME', 'name': name, 'children': list(children)}
+
+        def targets(*roots):
+            return [step['target'] for step in self.steps(*roots) if 'target' in step]
+
+        for key in ({}, {'semanticKey': 'signin.submit'}):  # Nothing tells whether the app knows the key, so the place decides.
+            self.assertEqual(targets(screen('a', text('Sign in'), button('go', 'Sign in', _link('b'), **key))), [{'text': 'Sign in', 'occurrence': 1}])
+        self.assertEqual(targets(screen('a', {**text('Sign in'), 'visible': False}, button('go', 'Sign in', _link('b')))), [{'text': 'Sign in'}])
+        rows = [button(f'row{index}', 'Buy', *([_link('b')] if index == 1 else ()), testID='buy') for index in range(3)]
+        self.assertEqual(targets(screen('a', *rows)), [{'id': 'buy', 'occurrence': 1}])
+        # A page keeps the screen under an overlay, and a phone can leave it out.
+        ask = screen('ask', text('Sure?'), button('yes', 'Delete', _link('b')))
+        self.assertEqual(targets(screen('a', button('del', 'Delete', _link('ask', navigation='OVERLAY'))), ask), [{'text': 'Delete'}, {'text': 'Delete', 'occurrence': -1}])
+        self.assertEqual(targets(screen('a', button('del', 'Delete', _link('ask'))), ask), [{'text': 'Delete'}] * 2)
+        # The layers of a variant stand in the place of the instance.
+        toggle = {'id': 'i', 'type': 'INSTANCE', 'name': 'Toggle', 'reactions': [_link('on', navigation='CHANGE_TO')], 'children': [text('Off')]}
+        on = {'id': 'on', 'type': 'COMPONENT', 'name': 'State=On', 'reactions': [_link('off', navigation='CHANGE_TO')], 'children': [text('On')]}
+        self.assertEqual(targets(screen('a', text('On', 'title'), toggle, text('On', 'hint')), {'id': 'set', 'type': 'COMPONENT_SET', 'children': [on]}),
+                         [{'text': 'Off'}, {'text': 'On', 'occurrence': 1}])
+
     def test_start_is_found_in_every_document_form(self):
         start = [{'nodeId': 'b', 'name': 'Second'}]
         a, b = _screen('a'), _screen('b')
