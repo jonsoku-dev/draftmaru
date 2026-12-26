@@ -16,6 +16,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import design_device_diff
 import design_preview
 import device_farm
 import local_endpoint
@@ -75,6 +76,20 @@ class WebPageTest(unittest.TestCase):
             run = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])['runs'][0]
         self.assertEqual(run['density'], 2)
         self.assertLessEqual({('offscreen', 'buy', None), ('small-touch-target', 'small', 30)}, {(row['code'], row['id'], row.get('width_pt')) for row in run['steps'][0]['issues']})
+
+    def test_a_step_of_the_report_is_the_observation_to_compare(self):
+        html = '<!doctype html><body style="margin:0"><button id=buy style="position:absolute;left:20px;top:20px;width:200px;height:48px">Buy</button>'
+        with browser() as (port, path):
+            manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path}], 'axes': {'themes': ['dark']},
+                        'steps': [{'action': 'open_url', 'url': 'data:text/html,' + urllib.parse.quote(html)}]}
+            report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
+        run = report['runs'][0]
+        width, height = (side / run['density'] for side in run['steps'][0]['screen'])
+        frame = {'id': '1:2', 'width': width, 'height': height, 'nodes': [{'id': '1:3', 'type': 'FRAME', 'name': 'id:buy', 'bounds': [20, 20, 220, 68]}]}
+        found = design_device_diff.compare_design_and_device(None, figma_frame=frame, device_observation=run['steps'][0])
+        self.assertEqual((found['status'], found['run_id'], found['platform'], found['axis'], found['issues']), ('passed', run['run_id'], 'web', {'theme': 'dark'}, []))
+        with self.assertRaisesRegex(ValueError, r'runs\[0\].steps\[0\]'):
+            design_device_diff.compare_design_and_device(None, figma_frame=frame, device_observation=report)
 
     def test_empty_elements_do_not_use_up_the_limit(self):
         html = '<!doctype html><body>' + '<div></div>' * 5000 + '<div style="height:1px"></div>' * 600 + '<p>After them</p>'

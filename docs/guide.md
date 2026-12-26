@@ -1292,7 +1292,8 @@ python3 -B tools/device_farm.py run --workspace WORKSPACE --manifest MATRIX.json
 python3 -B tools/prototype_journey.py compile --input FIGMA_DOC.json --out JOURNEY.json
 python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platform ios --target-id ios-main --device SIM_UDID --bundle-id BUNDLE_ID --port AGENT_PORT --out MATRIX.json
 
-# 4. Compare, record accepted differences, check the sign-off, make the review page
+# 4. DEVICE_OBS.json is the step of FARM_REPORT.json that shows the screen, for example runs[0].steps[0].
+#    Compare, record accepted differences, check the sign-off, make the review page
 python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
 python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
 python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json

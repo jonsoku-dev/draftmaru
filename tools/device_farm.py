@@ -1110,6 +1110,12 @@ def _execute_single_run(
             if store_blobs and workspace is not None:
                 blob_meta = blob_store.put_blob(workspace, png_bytes, media_type='image/png')
             step_results.append({
+                # One step is the observation that a design is compared with, so it says itself what it was taken from.
+                'run_id': run_entry['run_id'],
+                'platform': target['platform'],
+                'axis': axis,
+                'density': density or 1.0,
+                'chrome_masks': target.get('chrome_masks', []),
                 'step_index': index,
                 'action': step['action'],
                 'driver_mode': getattr(driver, 'driver_mode', 'unknown'),
