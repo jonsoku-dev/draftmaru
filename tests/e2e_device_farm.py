@@ -16,9 +16,11 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import design_device_diff
 import design_preview
 import device_farm
 import local_endpoint
+import prototype_journey
 import schema_ids
 
 
@@ -66,6 +68,49 @@ class WebPageTest(unittest.TestCase):
             wrong = self.issues(port, path, html, {'action': 'capture', 'checks': {'forbid_text': ['Payment failed']}})
             self.assertEqual([row['code'] for row in wrong], ['forbidden-text:Payment failed'])
             self.assertEqual(self.issues(port, path, html, {'action': 'tap', 'target': {'text': 'Buy now'}, 'checks': {'expect_text': ['Bought']}}), [])
+
+    def test_a_prototype_runs_on_a_page_that_shows_a_text_twice(self):
+        def button(name, text, to, how='NAVIGATE'):
+            return {'id': name, 'type': 'FRAME', 'name': 'Button', 'reactions': [{'action': {'navigation': how, 'destinationId': to}}], 'children': [{'id': name + 't', 'characters': text}]}
+
+        def screen(name, *children):
+            return {'id': name, 'type': 'FRAME', 'name': name, 'children': list(children)}
+        done = screen('done', {'id': 'w', 'characters': 'Welcome'})
+        go = 'style="height:44px" onclick="document.body.innerHTML=\'<p>Welcome</p>\'"'
+        sign_in = [screen('a', {'id': 't', 'characters': 'Sign in'}, button('go', 'Sign in', 'done')), done]
+        delete = [screen('a', button('del', 'Delete', 'ask', 'OVERLAY')), screen('ask', {'id': 'q', 'characters': 'Sure?'}, button('yes', 'Delete', 'done')), done]
+        with browser() as (port, path):
+            for roots, html in ((sign_in, f'<h1>Sign in</h1><button {go}>Sign in</button>'), (sign_in, f'<h1>Sign in</h1><button {go}><svg width=9 height=9></svg> Sign in</button>'),
+                                (delete, f'<button style="height:44px" onclick="ask.hidden=false">Delete</button><div id=ask hidden><p>Sure?</p><button {go}>Delete</button></div>')):
+                with self.subTest(html):
+                    app = {'url': 'data:text/html,' + urllib.parse.quote('<!doctype html><body>' + html)}
+                    manifest = prototype_journey.export_platform_spec(prototype_journey.compile_journey({'roots': roots}), platform='web', target_id='w', device='chrome', app=app, agent_port=port)
+                    manifest['targets'][0]['ws_path'] = path
+                    report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
+                    self.assertEqual((report['status'], [step['failures'] for step in report['runs'][0]['steps']]), ('passed', [[]] * len(manifest['steps'])))
+
+    def test_the_page_says_how_dense_its_screen_is(self):
+        html = '<!doctype html><body style="margin:0;overflow:hidden"><button id=buy style="position:absolute;left:600px;width:30px;height:30px">Buy</button><button id=small style="width:30px;height:30px">OK</button>'
+        with browser() as (port, path):
+            manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path}],
+                        'steps': [{'action': 'open_url', 'url': 'data:text/html,' + urllib.parse.quote(html), 'checks': {'check_touch_targets': True}}]}
+            run = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])['runs'][0]
+        self.assertEqual(run['density'], 2)
+        self.assertLessEqual({('offscreen', 'buy', None), ('small-touch-target', 'small', 30)}, {(row['code'], row['id'], row.get('width_pt')) for row in run['steps'][0]['issues']})
+
+    def test_a_step_of_the_report_is_the_observation_to_compare(self):
+        html = '<!doctype html><body style="margin:0"><button id=buy style="position:absolute;left:20px;top:20px;width:200px;height:48px">Buy</button>'
+        with browser() as (port, path):
+            manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path}], 'axes': {'themes': ['dark']},
+                        'steps': [{'action': 'open_url', 'url': 'data:text/html,' + urllib.parse.quote(html)}]}
+            report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
+        run = report['runs'][0]
+        width, height = (side / run['density'] for side in run['steps'][0]['screen'])
+        frame = {'id': '1:2', 'width': width, 'height': height, 'nodes': [{'id': '1:3', 'type': 'FRAME', 'name': 'id:buy', 'bounds': [20, 20, 220, 68]}]}
+        found = design_device_diff.compare_design_and_device(None, figma_frame=frame, device_observation=run['steps'][0])
+        self.assertEqual((found['status'], found['run_id'], found['platform'], found['axis'], found['issues']), ('passed', run['run_id'], 'web', {'theme': 'dark'}, []))
+        with self.assertRaisesRegex(ValueError, r'runs\[0\].steps\[0\]'):
+            design_device_diff.compare_design_and_device(None, figma_frame=frame, device_observation=report)
 
     def test_empty_elements_do_not_use_up_the_limit(self):
         html = '<!doctype html><body>' + '<div></div>' * 5000 + '<div style="height:1px"></div>' * 600 + '<p>After them</p>'

@@ -106,7 +106,8 @@ class NativeAppTreeTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, 'Ambiguous'):
             native_app_tree.find_target_node(dup, {'text': '선택'})
-        self.assertEqual(native_app_tree.find_target_node(dup, {'text': '선택', 'occurrence': 1})['index'], 1)
+        for place, index in ((0, 0), (1, 1), (-1, 1), (-2, 0)):
+            self.assertEqual(native_app_tree.find_target_node(dup, {'text': '선택', 'occurrence': place})['index'], index)
         with self.assertRaisesRegex(ValueError, 'not found'):
             native_app_tree.find_target_node(dup, {'id': 'missing'})
 
@@ -178,7 +179,7 @@ class NativeAppTreeTests(unittest.TestCase):
         self.assertEqual(nodes[0]['role'], 'button')
         for selector, found in (({'label': 'Skip'}, 'later'), ({'text_contains': 'payment'}, 'pay'), ({'id': 'pay', 'text': 'Pay now'}, 'pay')):
             self.assertEqual(native_app_tree.find_target_node(nodes, selector)['id'], found)
-        for message, selector in (('at least one matching key', {'color': 'red'}), ('non-negative integer', {'id': 'pay', 'occurrence': -1}), ('not found', {'id': 'pay', 'occurrence': 4}), ('not found', {'id': 'pay', 'text': 'Later'})):
+        for message, selector in (('at least one matching key', {'color': 'red'}), ('must be an integer', {'id': 'pay', 'occurrence': '1'}), ('not found', {'id': 'pay', 'occurrence': -4}), ('not found', {'id': 'pay', 'occurrence': 4}), ('not found', {'id': 'pay', 'text': 'Later'})):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 native_app_tree.find_target_node(nodes, selector)
 

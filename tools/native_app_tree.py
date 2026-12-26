@@ -293,9 +293,9 @@ def find_target_node(nodes: list[dict] | None, selector: dict) -> dict:
     matches = [node for node in nodes if node.get('visible', True) and _matches_selector(node, selector)]
     if 'occurrence' in selector:
         occurrence = selector['occurrence']
-        if type(occurrence) is not int or occurrence < 0:
-            raise ValueError('Selector occurrence must be a non-negative integer')
-        if occurrence >= len(matches):
+        if type(occurrence) is not int:
+            raise ValueError('Selector occurrence must be an integer. A negative one counts from the end')
+        if not -len(matches) <= occurrence < len(matches):
             raise ValueError(f'Target element not found: {selector}')
         return matches[occurrence]
     if not matches:

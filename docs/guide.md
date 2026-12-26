@@ -1324,7 +1324,8 @@ python3 -B tools/device_farm.py run --workspace WORKSPACE --manifest MATRIX.json
 python3 -B tools/prototype_journey.py compile --input FIGMA_DOC.json --out JOURNEY.json
 python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platform ios --target-id ios-main --device SIM_UDID --bundle-id BUNDLE_ID --port AGENT_PORT --out MATRIX.json
 
-# 4. Compare, record accepted differences, check the sign-off, make the review page
+# 4. DEVICE_OBS.json is the step of FARM_REPORT.json that shows the screen, for example runs[0].steps[0].
+#    Compare, record accepted differences, check the sign-off, make the review page
 python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
 python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
 python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
@@ -1350,11 +1351,14 @@ The comparison has three layers:
 
 - A web page that answers with an HTTP error, or not at all, fails with `page-error` and the status. If a step is about an error page, give it the check `"page_status": 404`. Without an HTTP status, for example in an app or on a `file:` page, this check makes the run `unverified`.
 - A `launch` step needs `app.bundle_id` (iOS), `app.package` (Android) or `app.url` (web). Without it the plan is refused, unless an agent opens the app.
+- A web target needs Chrome with `--remote-debugging-port=PORT` and a `--user-data-dir` of its own. Give the target this port as `cdp_port`, and as `ws_path` the path of `webSocketDebuggerUrl` of the page, for example `/devtools/page/ID`. The browser lists its pages at `http://localhost:PORT/json`, and the IDs are new after each start.
+- A step made from a prototype link finds a button by its element ID (name the layer `id:` and the ID), otherwise by the text in it. When the screen shows the same text or ID more than once, `occurrence` in the `target` of the step gives the place among them in the order of the layers, from 0, or from the end when it is negative. If the app has another order, change this number in `MATRIX.json`.
 - A tap outside the screen is refused, and on iOS and Android also a scroll or a swipe that starts there. A tap, typed text, a scroll, a swipe or `back` that changes nothing within 2 seconds makes the run `unverified`.
 - Without `agent_port`, an iOS Simulator gives only screenshots, so a run there is `unverified` unless each step has `"require_tree": false`. On Android, name `app.package`. An agent that gives no view tree does not show that the app still runs. Draftmaru then asks `simctl` or `adb`, and the run is `unverified` when they cannot tell.
 - After a run, the theme, the text size and the language return to what the device had before, also with an agent. If `adb` or `simctl` cannot read the earlier value, the setting stays and a warning names it.
 - To compare only the pictures, give a Figma frame with an empty `nodes` list. To compare only the values, leave out the pictures.
 - A comparison is also `unverified` when only one of the two pictures is there, when a visible text or a layer named `id:` of the design is not on the device, or when the device gives no color, font or padding and the pictures were not compared. Leave out layers that the app does not draw, such as a status bar.
+- `SIGNOFF.json` is the receipt that **Generate Sign-Off Receipt** of the review page saves in `WORKSPACE/signoffs/`. The page names the file. The button works while `serve` runs.
 - `verify-signoff` judges the targets of the receipt again. A receipt that an earlier version approved with an unobserved target is `unverified`.
 - Replace the node IDs in the example with IDs from a current read.
 - The kinds of `plan-run` are `fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops` and `design-look`. None of them needs a reopen. To export assets, use the [asset exchange](asset-exchange.md).
@@ -1432,7 +1436,8 @@ python3 -B tools/figma_control.py metrics enable --workspace WORKSPACE
 python3 -B tools/figma_control.py metrics set-pull --workspace WORKSPACE \
   --enabled true --auth control-token --format prometheus --format json
 
-# Push to a REST API or StatsD
+# Push to a REST API or StatsD. Only the source operations leaves the computer until you turn on another one
+python3 -B tools/figma_control.py metrics set-source --workspace WORKSPACE --source quality --enabled true
 python3 -B tools/figma_control.py metrics add-sink --workspace WORKSPACE \
   --id company-api --type http-json \
   --url https://metrics.internal.example.com/v1/ingest \

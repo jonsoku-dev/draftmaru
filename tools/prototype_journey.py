@@ -107,6 +107,40 @@ def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list
     return nodes_by_id, owner_frame, starts
 
 
+def _app_id(node: dict) -> str:
+    """The element ID that somebody gave the layer. The semanticKey of Draftmaru is not one, because the app does not have to know it."""
+    name = str(node.get('name') or '')
+    for val in (*(node.get(key) for key in ('testID', 'accessibilityIdentifier', 'testTag', 'data-testid')), name[3:] if name.startswith('id:') else ''):
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ''
+
+
+def _text(node: dict) -> str:
+    txt = node.get('characters') or node.get('text')
+    return txt.strip() if isinstance(txt, str) else ''
+
+
+def _label(node: dict, *, linked: bool = False) -> dict | None:
+    """The first text layer that a button shows. Inside a card, a part with a link of its own leads to another place, so it counts only when ``linked``."""
+    if node.get('visible') is False:
+        return None
+    if _text(node):
+        return node
+    parts = (child for child in node.get('children') or () if isinstance(child, dict) and (linked or not child.get('reactions')))
+    return next(filter(None, (_label(child, linked=linked) for child in parts)), None)
+
+
+def _shown_layers(node: dict | None, variants: dict[str, dict]) -> list[dict]:
+    """Each layer that the app shows, in order. ``variants`` has what an instance shows now in place of the first variant, by the ID of the instance."""
+    if not isinstance(node, dict) or node.get('visible') is False:
+        return []
+    key, children = str(node.get('id') or ''), node.get('children') or ()
+    if key in variants:
+        children, variants = [variants[key]], {other: value for other, value in variants.items() if other != key}
+    return [node, *(layer for child in children for layer in _shown_layers(child, variants))]
+
+
 def _screen_summary(node: dict | None, screen_id: str) -> dict:
     if node is None:
         return {'screen_id': screen_id, 'name': screen_id, 'expect_text': [], 'expect_id': []}
@@ -114,14 +148,14 @@ def _screen_summary(node: dict | None, screen_id: str) -> dict:
     ids: list[str] = []
 
     def collect(cur: dict) -> None:
-        if not isinstance(cur, dict):
+        if not isinstance(cur, dict) or cur.get('visible') is False:
             return
         txt = cur.get('characters') or cur.get('text')
         if isinstance(txt, str) and txt.strip() and len(texts) < 4:
             texts.append(txt.strip())
-        sem = cur.get('semanticKey') or cur.get('semantic_id')
-        if isinstance(sem, str) and sem.strip() and len(ids) < 4:
-            ids.append(sem.strip())
+        given = _app_id(cur)
+        if given and len(ids) < 4:
+            ids.append(given)
         for child in cur.get('children') or ():
             collect(child)
 
@@ -139,7 +173,7 @@ def _collect_reactions(root_node: dict) -> list[tuple[dict, dict, dict | None]]:
     found: list[tuple[dict, dict, dict | None]] = []
 
     def walk(node: dict, instance: dict | None) -> None:
-        if not isinstance(node, dict):
+        if not isinstance(node, dict) or node.get('visible') is False:  # Nobody can touch a hidden layer.
             return
         if node.get('type') == 'INSTANCE':
             instance = node
@@ -182,14 +216,23 @@ def _reaction_to_action(trigger_type: str, nav: str) -> str:
     return 'tap'
 
 
-def _selector_for_node(node: dict) -> dict:
-    for key in ('semanticKey', 'semantic_id', 'testID', 'accessibilityIdentifier', 'testTag', 'data-testid'):
+def _selector_for_node(node: dict, variant: dict | None, shown: list[dict], below: list[dict]) -> dict:
+    """How the app knows the layer. ``variant`` is what an instance shows now in place of the first one, ``shown`` are the layers of the
+    screen or overlay with the layer, and ``below`` those of the screens under the overlay."""
+    # The link is often on the frame of a button. The app shows the text in it, not the name of the layer.
+    label = variant and _label(variant) or _label(node) or _label(node, linked=True)
+    for key, read, layer in (('id', _app_id, node), ('text', _text, label)):
+        if layer and (value := read(layer)):
+            same = [other is layer for other in shown if read(other) == value]
+            under = any(read(other) == value for other in below)
+            if True not in same or len(same) == 1 and not under:
+                return {key: value}
+            # A page keeps what is under an overlay and a phone can leave it out, so count from the end there.
+            return {key: value, 'occurrence': same.index(True) - (len(same) if under else 0)}
+    for key in ('semanticKey', 'semantic_id'):
         val = node.get(key)
         if isinstance(val, str) and val.strip():
             return {'id': val.strip()}
-    txt = node.get('characters') or node.get('text')
-    if isinstance(txt, str) and txt.strip():
-        return {'text': txt.strip()}
     name = node.get('name')
     if isinstance(name, str) and name.strip():
         return {'text': name.strip()}
@@ -267,16 +310,19 @@ def compile_journey(
     visited_edges: set[tuple[str, str, str]] = set()
     # Each screen waits with the screens and the steps that lead to it from the start.
     # A variant waits the same way, with the instance that shows it: it changes that instance, not the screen.
-    queue = deque([(start_id, [(start_id, False)], steps[:], None)])
+    queue = deque([(start_id, [(start_id, False)], steps[:], None, {})])
     app_place = (start_id, [(start_id, False)])
     skipped_cycles = 0
 
     while queue and len(steps) < step_limit:
-        place_id, stack_trail, path, shown_by = queue.popleft()
+        place_id, stack_trail, path, shown_by, variants = queue.popleft()
         screen_id = stack_trail[-1][0]
         place_node = nodes_by_id.get(place_id)
         if place_node is None:
             continue
+        layers = _shown_layers(nodes_by_id.get(screen_id), variants)
+        first = max(index for index, (_, over) in enumerate(stack_trail) if not over)
+        below = [layer for under, _ in stack_trail[first:-1] for layer in _shown_layers(nodes_by_id.get(under), {})]
         for source_node, reaction, instance in _collect_reactions(place_node):
             if len(steps) >= step_limit:
                 break
@@ -331,7 +377,8 @@ def compile_journey(
             if step_action == 'open_url':
                 step_entry['url'] = str(action_obj.get('url') or 'https://example.invalid')
             elif step_action not in ('back', 'wait_idle'):
-                step_entry['target'] = _selector_for_node(shown_by if shown_by and source_node is place_node else source_node)
+                changed = shown_by if source_node is place_node else None
+                step_entry['target'] = _selector_for_node(changed or source_node, changed and place_node, layers, below)
             if in_branch or action_obj.get('type') == 'CONDITIONAL':
                 step_entry['branch_note'] = 'Compiled default primary branch'
 
@@ -347,7 +394,9 @@ def compile_journey(
                 app_place = (next_id, next_trail)
             if dest_id and next_id not in visited:
                 visited.add(next_id)
-                queue.append((next_id, next_trail, [*path, step_entry], (instance or shown_by or source_node) if variant else None))
+                holder = (instance or shown_by or source_node) if variant else {}
+                queue.append((next_id, next_trail, [*path, step_entry], holder or None,
+                              {**variants, str(holder.get('id') or ''): nodes_by_id.get(variant)} if variant else {}))
             elif dest_id:
                 skipped_cycles += 1
 

@@ -252,7 +252,7 @@ def _start_cdp_mock_server(
                 _sleep_tracked(delay_sec, tracker)
                 method = req.get('method')
                 if method == 'Runtime.evaluate' and 'responseStatus' in req['params']['expression']:
-                    result = {'result': {'value': None}}
+                    result = {'result': {'value': [1, None]}}
                 elif method == 'Runtime.evaluate':
                     result = {
                         'result': {
@@ -456,6 +456,8 @@ class DeviceFarmTest(unittest.TestCase):
             if method == 'Runtime.evaluate':
                 expr = (params or {}).get('expression', '')
                 seen_exprs.append(expr)
+                if 'responseStatus' in expr:
+                    return {'result': {'value': [1, None]}}
                 return {
                     'result': {
                         'value': [
@@ -763,7 +765,7 @@ class MatrixRunTests(unittest.TestCase):
                     return {'data': shot}
                 if method == 'Page.navigate':
                     return dict(opened)
-                value = status if 'responseStatus' in str(params) else [{'text': 'Sorry', 'rect': [0, 0, 8, 8]}]
+                value = [1, status] if 'responseStatus' in str(params) else [{'text': 'Sorry', 'rect': [0, 0, 8, 8]}]
                 return {'result': {'value': value}}
 
             def factory(target):
@@ -1057,7 +1059,7 @@ class AgentTests(unittest.TestCase):
             device_farm.WebViewCdpDriver({'cdp_port': 80})
         failed = b'{"id":1,"error":"no page"}'
         for reply, error, message in (
-                ((b'',), ConnectionError, 'handshake closed'), ((b'HTTP/1.1 403 No\r\n\r\n',), ConnectionError, 'rejected handshake: HTTP/1.1 403'),
+                ((b'',), ConnectionError, 'handshake closed'), ((b'HTTP/1.1 403 No\r\n\r\n',), ConnectionError, 'rejected handshake: HTTP/1.1 403.*/json and give .* as ws_path'),
                 ((self.HELLO, b''), ConnectionError, 'Unexpected WebSocket EOF'), ((self.HELLO, b'\x88\x00'), ConnectionError, 'closed by target'),
                 ((self.HELLO, b'\x81\x7f' + struct.pack('!Q', 1 << 40)), ValueError, 'exceeds size limit'),
                 ((self.HELLO, bytes([0x81, len(failed)]) + failed), RuntimeError, 'CDP error in Page.enable: no page')):

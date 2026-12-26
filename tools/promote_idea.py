@@ -591,6 +591,45 @@ def computer_failed(error):
     return isinstance(cause, safe_node_tests.TestRunError) and cause.results.get('error_kind') == 'sandbox'
 
 
+def selection_declaration(out, selection_path):
+    from check_project import project_path
+    return json.dumps({'design_directions': {'selection': os.path.relpath(project_path(selection_path), project_path(out))}})
+
+
+def creative_bindings(out, selection_path):
+    return (f'\nCopy this declaration of the user\'s choice into bindings.json: {selection_declaration(out, selection_path)}\n'
+            'If graph.json has state nodes, write their names with tools/app_states.py --graph graph.json --out app/state.js, import\n'
+            'AppState from that file in the app, repeat no state ID as a string there, and add to bindings.json:\n'
+            '{"app_state_ssot": {"exports": [{"path": "app/state.js"}], "consumers": [{"path": "app/main.js", "export": "app/state.js"}]}}\n'
+            'Consumers are the app files that import it. Write app/state.js again after every change of graph.json.\n')
+
+
+def require_declared_selection(out, selection_path):
+    """The admission reads the selection from the bindings, but only the caller of this tool knows where it is."""
+    from check_project import project_path
+    declared = parse(project_read(out, 'bindings.json')[1]).get('design_directions')
+    value = declared.get('selection') if isinstance(declared, dict) else None
+    if not isinstance(value, str) or os.path.normpath(project_path(out) / value) != os.path.normpath(project_path(selection_path)):
+        raise RecoverableError('bindings.json must declare the selection: ' + selection_declaration(out, selection_path))
+
+
+def refused_admission(out, attempt):
+    """Nothing was accepted: keep the records with their attempt, so that --finish can check a corrected project."""
+    log = project_read(out, 'logs/admission.stderr.log')[1].decode('utf-8').strip()
+    reasons = [log.removeprefix('Error: ')] if log else []
+    if (out / 'admission/summary.json').is_file():
+        summary = parse(project_read(out, 'admission/summary.json')[1])
+        reasons += summary['strict_local']['errors'] + ((summary.get('app_state_ssot') or {}).get('errors') or [])
+        for name in ('design-review.json', 'native-handoff.json'):
+            if (out / 'admission' / name).is_file():
+                reasons += parse(project_read(out, 'admission/' + name)[1])['errors']
+    for name in ('admission', 'evidence/promotion-receipts', 'logs/tests.json', 'logs/admission.json', 'logs/admission.stdout.log', 'logs/admission.stderr.log'):
+        if (out / name).exists():
+            os.rename(out / name, attempt / Path(name).name)
+    return RecoverableError(f'Local admission refused the project: {"; ".join(reasons) or "no reason given"}. '
+                            f'Its records are in {attempt.relative_to(out)}')
+
+
 def published(out):
     return (out / 'admission').exists() or (out / 'evidence/promotion-receipts').exists()
 
@@ -628,6 +667,8 @@ def _finish(out, request, selection_path):
     status(out, 'validating')
     try:
         tests = validate_generated(out, request)
+        if request.get('design_intent') != 'technical':
+            require_declared_selection(out, selection_path)
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         raise RecoverableError(f'Generated artifact missing or malformed: {exc}') from exc
     attempt_number = 1
@@ -689,7 +730,7 @@ def _finish(out, request, selection_path):
                             '--bindings', str(out / 'bindings.json'), '--intent', request.get('design_intent', 'create'), '--out', str(out / 'admission')], out, 'logs/admission')
     write_json(out / 'logs/admission.json', admission, exclusive=True, root=out)
     if admission['exit_code']:
-        raise ValueError(f'Local admission failed ({admission["exit_code"]}); see logs/admission.stderr.log')
+        raise refused_admission(out, attempt)
     require_snapshot(out, snapshot)
     receipt_check(out, execution)
     if project_read(out, audit_receipt['report'])[0] != audit_receipt['sha256']:
@@ -756,6 +797,8 @@ def promote(catalog, idea, graph_path, brief, out, *, prepare_only=False, select
     generation_prompt = PROMPT
     if request.get('design_intent') == 'technical':
         generation_prompt += '\nTechnical scope only: change declared non-visual targets; preserve protected existing UI byte-for-byte. Do not create HTML, CSS, images, Figma imports or new visible design claims. Read technical_scope in promotion-catalog.json.\n'
+    else:
+        generation_prompt += creative_bindings(out, selection_path)
     require_selection(request, out / 'draft.json', selection_path, out / 'brief.md')
     execution = run_logged(command, out, 'logs/generator', prompt=generation_prompt, timeout=1200)
     write_json(out / 'logs/generator.json', execution, exclusive=True, root=out)

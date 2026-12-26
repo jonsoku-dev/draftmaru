@@ -96,7 +96,7 @@ class PrototypeJourneyTest(unittest.TestCase):
         actions = [step['action'] for step in journey['steps']]
         # A step that starts on another screen than the last one ended on is reached again from the start.
         self.assertEqual(actions, ['launch', 'tap', 'back', 'launch', 'tap', 'swipe', 'open_url', 'launch', 'tap', 'swipe', 'tap'])
-        self.assertEqual(journey['steps'][1]['target'], {'id': 'cta.start'})
+        self.assertEqual(journey['steps'][1]['target'], {'text': '시작하기'})
         self.assertEqual(journey['steps'][1]['figma_frame_id'], '20:1')
 
         manifest = prototype_journey.export_platform_spec(
@@ -274,10 +274,73 @@ class PrototypeShapes(unittest.TestCase):
                 before = [journey['steps'][index - 1].get('target') for index, step in enumerate(journey['steps']) if step.get('target') == {'text': 'Details'}]
                 self.assertEqual(before, [{'text': 'Menu'}])
 
+    def test_a_changed_variant_is_found_by_its_own_text(self):
+        inner = {'id': 'inner', 'type': 'FRAME', 'reactions': [_link('on', navigation='CHANGE_TO')], 'children': [{'id': 't', 'type': 'TEXT', 'characters': 'Off'}]}
+        for name, text, back in (('Toggle', 'On', {'text': 'On'}), ('id:toggle', 'On', {'id': 'toggle'}), ('Toggle', '', {'text': 'Off'})):
+            on = {'id': 'on', 'type': 'COMPONENT', 'name': 'State=On', 'reactions': [_link('off', navigation='CHANGE_TO')], 'children': [{'id': 'v', 'type': 'TEXT', 'characters': text}]}
+            screen = {'id': 'a', 'type': 'FRAME', 'name': 'a', 'children': [{'id': 'i', 'type': 'INSTANCE', 'name': name, 'children': [inner]}]}
+            with self.subTest(name=name, text=text):
+                steps = self.steps(screen, {'id': 'set', 'type': 'COMPONENT_SET', 'name': 'Toggle', 'children': [{'id': 'off', 'type': 'COMPONENT', 'name': 'State=Off'}, on]})
+                self.assertEqual([step.get('target') for step in steps], [None, {'text': 'Off'}, back])
+
     def test_selector_uses_what_the_layer_offers(self):
         for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):
             with self.subTest(node=node):
                 self.assertEqual(self.steps(_screen('a', _link('b'), **node))[1]['target'], selector)
+
+    def test_a_button_is_found_by_what_the_app_shows(self):
+        label = {'id': 'l', 'type': 'TEXT', 'characters': 'Buy now'}
+        hidden = {'id': 'h', 'type': 'TEXT', 'characters': 'Old label', 'visible': False}
+        for node, selector in (({'name': 'Button/Primary', 'children': [hidden, label]}, {'text': 'Buy now'}), ({'name': 'id:buy', 'children': [label]}, {'id': 'buy'}),
+                               ({'name': 'action:buy', 'semanticKey': 'action:buy', 'children': [label]}, {'text': 'Buy now'}),
+                               ({'semanticKey': 'action:buy'}, {'id': 'action:buy'})):
+            with self.subTest(node=node):
+                launch, tap = self.steps(_screen('a', _link('b'), **node))[:2]
+                self.assertEqual(tap['target'], selector)
+                self.assertEqual((launch['checks']['expect_text'], launch['checks']['expect_id']),
+                                 (['Buy now'] if 'children' in node else [], ['buy'] if node.get('name') == 'id:buy' else []))
+
+    def test_a_link_of_a_hidden_layer_gives_no_step(self):
+        old = {'id': 'old', 'type': 'FRAME', 'name': 'Button/Old', 'children': [{'id': 'o', 'type': 'TEXT', 'characters': 'Old', 'reactions': [_link('b')]}]}
+        for hidden in ({**old, 'visible': False, 'reactions': [_link('b')]}, {**old, 'visible': False}):
+            screen = _screen('a', _link('b'), characters='Buy')
+            screen['children'].insert(0, hidden)
+            self.assertEqual([step.get('target') for step in self.steps(screen, _screen('b'))], [None, {'text': 'Buy'}])
+
+    def test_a_card_is_touched_beside_the_buttons_in_it(self):
+        save = {'id': 's', 'type': 'FRAME', 'name': 'Save', 'reactions': [_link('c')], 'children': [{'id': 'st', 'type': 'TEXT', 'characters': 'Save'}]}
+        title = {'id': 't', 'type': 'TEXT', 'characters': 'Shoes'}
+        for parts, text in (([save, title], 'Shoes'), ([save], 'Save')):
+            steps = self.steps(_screen('a', _link('b'), children=parts), _screen('b'), _screen('c'))
+            self.assertEqual({step['target_screen_id']: step['target'] for step in steps if 'target' in step}, {'b': {'text': text}, 'c': {'text': 'Save'}})
+
+    def test_a_button_is_told_apart_from_the_same_text_on_the_screen(self):
+        def text(value, name='t'):
+            return {'id': name + value, 'type': 'TEXT', 'characters': value}
+
+        def button(name, value, *reactions, **node):
+            return {'id': name, 'type': 'FRAME', 'name': 'Button', 'reactions': list(reactions), 'children': [text(value, name)], **node}
+
+        def screen(name, *children):
+            return {'id': name, 'type': 'FRAME', 'name': name, 'children': list(children)}
+
+        def targets(*roots):
+            return [step['target'] for step in self.steps(*roots) if 'target' in step]
+
+        for key in ({}, {'semanticKey': 'signin.submit'}):  # Nothing tells whether the app knows the key, so the place decides.
+            self.assertEqual(targets(screen('a', text('Sign in'), button('go', 'Sign in', _link('b'), **key))), [{'text': 'Sign in', 'occurrence': 1}])
+        self.assertEqual(targets(screen('a', {**text('Sign in'), 'visible': False}, button('go', 'Sign in', _link('b')))), [{'text': 'Sign in'}])
+        rows = [button(f'row{index}', 'Buy', *([_link('b')] if index == 1 else ()), testID='buy') for index in range(3)]
+        self.assertEqual(targets(screen('a', *rows)), [{'id': 'buy', 'occurrence': 1}])
+        # A page keeps the screen under an overlay, and a phone can leave it out.
+        ask = screen('ask', text('Sure?'), button('yes', 'Delete', _link('b')))
+        self.assertEqual(targets(screen('a', button('del', 'Delete', _link('ask', navigation='OVERLAY'))), ask), [{'text': 'Delete'}, {'text': 'Delete', 'occurrence': -1}])
+        self.assertEqual(targets(screen('a', button('del', 'Delete', _link('ask'))), ask), [{'text': 'Delete'}] * 2)
+        # The layers of a variant stand in the place of the instance.
+        toggle = {'id': 'i', 'type': 'INSTANCE', 'name': 'Toggle', 'reactions': [_link('on', navigation='CHANGE_TO')], 'children': [text('Off')]}
+        on = {'id': 'on', 'type': 'COMPONENT', 'name': 'State=On', 'reactions': [_link('off', navigation='CHANGE_TO')], 'children': [text('On')]}
+        self.assertEqual(targets(screen('a', text('On', 'title'), toggle, text('On', 'hint')), {'id': 'set', 'type': 'COMPONENT_SET', 'children': [on]}),
+                         [{'text': 'Off'}, {'text': 'On', 'occurrence': 1}])
 
     def test_start_is_found_in_every_document_form(self):
         start = [{'nodeId': 'b', 'name': 'Second'}]

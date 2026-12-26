@@ -653,6 +653,8 @@ def compare_design_and_device(
         raise ValueError('figma_frame must be a JSON object')
     if not isinstance(device_observation, dict):
         raise ValueError('device_observation must be a JSON object')
+    if isinstance(device_observation.get('runs'), list):
+        raise ValueError('device_observation is the report of a whole run. Take one step of it, the one that shows the screen of the Figma frame: runs[0].steps[0]')
     _check_not_control_envelope(figma_frame, 'figma_frame')
     _check_not_control_envelope(device_observation, 'device_observation')
     if not isinstance(figma_frame.get('nodes'), list) and not isinstance(figma_frame.get('elements'), list):
