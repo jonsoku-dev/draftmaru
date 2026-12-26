@@ -263,6 +263,15 @@ print('[]')
         self.assertEqual((read['status'], read['shown_as_pictures']), ('captured', []))
         self.assertRegex(read['not_imported'][0], '^1 place left empty')
 
+    def test_a_browser_that_ends_before_the_pictures_costs_only_them(self):
+        self.browser.write_text(self.browser.read_text().replace("print('[]')", "sys.exit('gone')"))
+        code, read = self.page('https://example.com', '--dry-run')
+        self.assertEqual((code, read['status'], read['shown_as_pictures']), (0, 'captured', []))
+        self.assertRegex(read['not_imported'][0], '^1 place left empty')
+        self.browser.write_text(f"#!{sys.executable}\nimport sys; sys.exit('no memory')")
+        code, failed = self.page('https://example.com', '--dry-run')
+        self.assertEqual((code, failed['message']), (1, 'The browser part stopped: no memory'))
+
     def test_a_task_of_the_user_with_the_same_name_is_left_alone(self):
         self.open_figma()
         workspace.prepare(self.root, 'import-page', 'Mine', 'discover', ['--file-key', FILE, '--page-id', '1:2'], infer_thread=False)
