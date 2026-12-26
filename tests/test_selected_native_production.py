@@ -159,8 +159,8 @@ class SelectedProductionTests(unittest.TestCase):
             ('Reference authority cannot replace campaign art', None, lambda case: case.request.update(reference_assets={'art': {}})))
 
     def test_a_korean_or_japanese_request_authorizes_its_change(self):
-        for directive, refusal in (('요약 글자 대비를 높여 줘.', None), ('要約の文字のコントラストを上げてください。', None),
-                                   ('대비 고쳐', 'literal production directive'), ('この案で画面の制作を進めてください。', 'explicitly authorize')):
+        for directive, refusal in (('요약 글자 대비를 높여 줘.', None), ('要約の文字のコントラストを上げてください。', None), ('대비를 높여줘', None), ('대비 고쳐', None),
+                                   (' ', 'literal production directive'), ('동기화 해줘', 'explicitly authorize'), ('この案で画面の制作を進めてください。', 'explicitly authorize')):
             with self.subTest(directive):
                 self.user_file.write_text(json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': directive}}) + '\n')
                 message = list(directions._messages(self.user_file))[0]
