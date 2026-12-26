@@ -248,7 +248,7 @@ def touched_roots(pairing, report, events):
     names = {'backgroundColor': {'fills'}, 'color': {'fills'}, 'textColor': {'fills'},
              'borderColor': {'strokes'}, 'borderWidth': {'strokeWeight'},
              'borderRadius': {'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'},
-             'fontFamily': {'fontName'},
+             'fontFamily': {'fontName'}, 'instanceSwap': {'componentProperties'},
              'gap': {'itemSpacing'}, 'gridRowGap': {'gridRowGap', 'gridAutoTracks'},
              'gridColumnGap': {'gridColumnGap', 'gridAutoTracks'}, 'counterAxisSpacing': {'counterAxisSpacing'},
              'gridStyleId': {'gridStyleId', 'layoutGrids'}, 'layoutGrids': {'layoutGrids', 'gridStyleId'},
