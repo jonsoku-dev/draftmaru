@@ -41,6 +41,7 @@ class LocalCloneChangesTests(unittest.TestCase):
         self.commit(self.canonical, 'v1.1.0')
         self.git(self.canonical, 'tag', '-am', 'v1.1.0', 'v1.1.0')
         self.git(self.clone, 'fetch', '-q', 'origin')
+        self.version, self.marketplace = '1.0.0', 'company-private'
 
     def git(self, repo, *args):
         return subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
@@ -54,13 +55,13 @@ class LocalCloneChangesTests(unittest.TestCase):
     def require(self, **options):
         host = startup.HostAdapter(installed_root=self.installed)
         self.addCleanup(host.discard)
-        inventory = {'installedPath': str(self.installed), 'version': '1.0.0', 'marketplace': 'company-private',
+        inventory = {'installedPath': str(self.installed), 'version': self.version, 'marketplace': self.marketplace,
                      'marketplace_root': str(self.clone), 'authority': startup.authority(CANONICAL),
                      'registered_source': str(self.clone), 'package_source': {'source': 'local', 'path': './'},
                      'shared': False, 'source_type': 'local', 'pin': None, 'enabled': True, 'release_provenance': False}
         updated = {'status': 'updated', 'version': '1.1.0', 'installedPath': str(self.installed), 'source': 'release'}
         with patch.object(host, 'inventory', return_value=inventory), patch.object(host, 'verify_installed_path'), \
-             patch.object(host, 'native', return_value=NATIVE), patch.object(host, 'upgrade', return_value=updated) as upgrade:
+             patch.object(host, 'native', return_value={**NATIVE, 'runtime': {**RUNTIME, 'version': self.version}}), patch.object(host, 'upgrade', return_value=updated) as upgrade:
             result = startup.require(host, figma_access='allowed', workspace_path=self.root, **options)
         return result, upgrade
 
@@ -96,6 +97,20 @@ class LocalCloneChangesTests(unittest.TestCase):
                 upgrade.assert_not_called()
                 self.assertEqual(strict['status'], 'blocked')
                 self.assertEqual(strict['codex']['reason'], 'local-changes')
+
+    def test_a_clone_with_its_own_name_or_version_runs_as_is_with_a_notice(self):
+        for version, marketplace in (('1.0.0', 'acme'), ('9.0.0', 'company-private')):
+            with self.subTest(version=version, marketplace=marketplace):
+                self.version, self.marketplace = version, marketplace
+                self.assertEqual(self.require()[0]['status'], 'blocked')  # Without a change, the install and its source disagree.
+                (self.clone / 'runtime.py').write_text('patched')
+                self.commit(self.clone, 'my copy')
+                result, upgrade = self.require()
+                upgrade.assert_not_called()
+                self.assertEqual(result['status'], 'ready-unverified-source', result)
+                self.assertIn('runs as installed', result['codex']['action'])
+                self.assertEqual(self.require(strict_source=True)[0]['status'], 'blocked')
+                self.git(self.clone, 'reset', '-q', '--hard', 'v1.0.0')
 
 
 if __name__ == '__main__':
