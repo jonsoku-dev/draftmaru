@@ -73,7 +73,7 @@ def applied(plan, source):
     for conversion in body['auto_layout_conversions']:
         top, right, bottom, left = conversion['padding']
         nodes[conversion['frame_id']].update(layoutMode=conversion['direction'], paddingTop=top, paddingRight=right, paddingBottom=bottom, paddingLeft=left,
-            gridColumnCount=conversion['grid_columns'], gridRowCount=conversion['grid_rows'], gridColumnGap=conversion['column_gap'], gridRowGap=conversion['row_gap'], minWidth=320, primaryAxisAlignItems='MIN')
+            gridColumnCount=conversion.get('grid_columns'), gridRowCount=conversion.get('grid_rows'), gridColumnGap=conversion.get('column_gap'), gridRowGap=conversion.get('row_gap'), minWidth=320, primaryAxisAlignItems='MIN')
     return post
 
 
@@ -249,6 +249,13 @@ class RefactorTests(unittest.TestCase):
                 self.assertRegex(error, '^card-changed: 4:11: ' + message.replace('look', 'blendMode'))
         old = verified(lambda nodes: nodes['9:1'].pop('look'))
         self.assertEqual(old['errors'], ['old-reading-read-the-page-again: 4:11'])
+        # Without the reading of the plan only the hidden card is left. One that fills its row has another width beside the other hidden cards.
+        def filled(nodes, **look):
+            nodes['4:11']['layoutSizingHorizontal'] = 'FILL'
+            nodes['9:1'].update(layoutSizingHorizontal='FILL', width=190)
+            nodes[label].update(width=90, look=look)
+        self.assertEqual(verified(filled)['errors'], [])
+        self.assertEqual(verified(lambda nodes: filled(nodes, blendMode='MULTIPLY'))['errors'], ['card-changed: 4:11: blendMode of 4:21'])
         # A variable of the card must stay. One that the run adds is fine.
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder).resolve() / 'page.json'
@@ -267,6 +274,21 @@ class RefactorTests(unittest.TestCase):
         self.assertEqual(result['pictures_not_compared'], ['4:11', '4:12'])
         pictured = verified(lambda nodes: None, receipt={'refactor': {'pictures': {'4:11': ['a', 'b']}}})
         self.assertEqual((pictured['errors'], pictured['pictures_not_compared']), (['card-picture-changed: 4:11'], ['4:12']))
+
+    def test_auto_layout_may_move_a_card_by_a_little_only(self):
+        nodes = {node['id']: node for node in self.source['nodes']}
+        nodes['4:0']['layoutMode'] = 'NONE'
+        for at in range(3):
+            nodes[f'4:{10 + at}']['look']['place'] = [[1, 0, at * 220], [0, 1, 10]]
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder).resolve() / 'page.json'
+            source.write_text(json.dumps(self.source))
+            plan = refactor.plan(self.source, 'file123', '0:1', readback_path=source)
+            for place, errors in (([[1, 0, 222], [0, 1, 10]], []), ([[1, 0, 225], [0, 1, 10]], ['card-changed: 4:11: place']), ([[0, -1, 220], [1, 0, 10]], ['card-changed: 4:11: place'])):
+                with self.subTest(place):
+                    post = applied(plan, self.source)
+                    next(node for node in post['nodes'] if node['id'] == '9:1')['look']['place'] = place
+                    self.assertEqual([row for row in refactor.verify(plan, post)['errors'] if row.startswith('card-')], errors)
 
     def test_two_labels_with_one_name_get_two_properties(self):
         source = full_page()
