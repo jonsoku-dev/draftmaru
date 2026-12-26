@@ -7,6 +7,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import shlex
 import socket
 import sys
 import tempfile
@@ -548,6 +549,16 @@ class CommandTests(MetricsCase):
                                                    'include_sources': ['quality'], 'exclude_metrics': ['draftmaru_plugin_online'], 'payload_mapping': {'envelope': 'events'}, 'allow_insecure_http': True, 'headers': {}}])
         self.cli('add-sink', '--workspace', self.root, '--id', 'file', '--type', 'jsonl-file', '--path', self.dir / 'out.jsonl', '--max-bytes', '65536', '--max-files', '2')
         self.assertEqual({key: self.config()['sinks'][1][key] for key in ('path', 'max_bytes', 'max_files')}, {'path': str(self.dir / 'out.jsonl'), 'max_bytes': 65536, 'max_files': 2})
+
+    def test_the_commands_of_the_guide_send_what_the_receiver_asks_for(self):
+        guide = (Path(__file__).resolve().parents[1] / 'docs/guide.md').read_text().replace('\\\n', ' ')
+        for line in guide.splitlines():
+            _, tool, command = line.partition('tools/figma_control.py metrics ')
+            if tool and command.split()[0] in ('init', 'enable', 'set-source', 'add-sink'):
+                self.assertEqual(self.cli(*shlex.split(command.replace('WORKSPACE', str(self.root))))[0], 0, line)
+        exported = metrics.load_effective_config(self.root)[1]['export_sources']
+        for sink in self.config()['sinks']:
+            self.assertEqual([name for name in sink.get('include_sources', []) if not exported[name]], [])
 
     def test_pull_and_privacy_commands_store_secrets_without_printing_them(self):
         code, output = self.cli('set-pull', '--workspace', self.root, '--auth', 'bearer-secret', '--bearer-secret', '${PULL_TOKEN}')

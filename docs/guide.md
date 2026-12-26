@@ -1403,7 +1403,8 @@ python3 -B tools/figma_control.py metrics enable --workspace WORKSPACE
 python3 -B tools/figma_control.py metrics set-pull --workspace WORKSPACE \
   --enabled true --auth control-token --format prometheus --format json
 
-# Push to a REST API or StatsD
+# Push to a REST API or StatsD. Only the source operations leaves the computer until you turn on another one
+python3 -B tools/figma_control.py metrics set-source --workspace WORKSPACE --source quality --enabled true
 python3 -B tools/figma_control.py metrics add-sink --workspace WORKSPACE \
   --id company-api --type http-json \
   --url https://metrics.internal.example.com/v1/ingest \
