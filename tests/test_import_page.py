@@ -264,7 +264,8 @@ class ChoiceTests(unittest.TestCase):
     def test_an_address_is_a_site_or_a_local_file(self):
         self.assertEqual(import_page.page_address('http://localhost:3000/a'), 'http://localhost:3000/a')
         self.assertTrue(import_page.page_address(str(ROOT / 'README.md')).startswith('file:///'))
-        for value, hint in (('example.com/shop', 'https://example.com/shop'), ('no file', 'not a local file'), ('https://me:secret@example.com', 'no user name'),
+        for value, hint in (('example.com/shop', 'https://example.com/shop'), ('example.com:8443', 'https://example.com:8443'), ('localhost:3000', r'mean http://localhost:3000\?'), ('localhost/app', 'mean http://localhost/app'),
+                            ('127.0.0.1:8080/a.html', 'mean http://127.0.0.1:8080/a.html'), ('[::1]:3000', r'mean http://\[::1\]:3000'), ('web:3000', 'mean http://web:3000'), ('shop.test/a', 'mean http://shop.test/a'), ('no file', 'not a local file'), ('https://me:secret@example.com', 'no user name'),
                             ('javascript:alert(1)', 'not an http'), ('http://[::1', 'not an http'), ('~no-such-user/a.html', 'not a local file'), ('data:' + 'x' * 5000, 'not an http')):
             with self.subTest(value[:40]), self.assertRaisesRegex(import_page.Stop, hint):
                 import_page.page_address(value)

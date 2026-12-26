@@ -80,7 +80,10 @@ def page_address(value):
             return path.resolve().as_uri() + state
     except (ValueError, RuntimeError, OSError):  # A broken address, an unknown ~user or a name that is too long.
         pass
-    hint = f' Did you mean https://{value}?' if re.match(r'[\w-]+(?:\.[\w-]+)+(?:[/:?]|$)', value) else ''
+    host = re.match(r'(localhost|[\w-]+(?=:\d)|\[[\da-f:.]+\]|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:[/?#]|$)', value, re.I)
+    # Only a public site has a certificate as a rule.
+    local = host and re.fullmatch(r'[^.]+|[\d.]+|\[.*|.+\.(?:localhost|local|test|internal)', host[1], re.I)
+    hint = f" Did you mean {'http' if local else 'https'}://{value}?" if host else ''
     raise Stop('invalid', f'{value} is not an http or https address and not a local file.{hint}')
 
 
