@@ -48,6 +48,7 @@ HINT = 50_000  # px². Less invisible text is a hint that waits for the mouse.
 BLANK = 1500  # px without any content. An ordinary page has no such hole.
 KEEP_SECONDS = 3600  # The same command goes on with a page that it read less than an hour ago.
 CAPTURE_SECONDS = 420
+STOP_SECONDS = 10  # The browser part closes Chrome in this time.
 APPLY_SECONDS = 300
 OPEN = 'the menu at the top left > Plugins > Development > Draftmaru'
 REOPEN = ('Figma loads new content only when the plugin opens. In the Figma file{}, close the Draftmaru window with its X. Open it again: ' + OPEN + '. '
@@ -269,7 +270,7 @@ def read_page(args, folder):
                 # It closes Chrome and deletes the profile before it ends.
                 browser.terminate()
                 try:
-                    browser.wait(10)
+                    browser.wait(STOP_SECONDS)
                 except subprocess.TimeoutExpired:
                     browser.kill()
                 raise

@@ -272,6 +272,16 @@ print('[]')
         code, failed = self.page('https://example.com', '--dry-run')
         self.assertEqual((code, failed['message']), (1, 'The browser part stopped: no memory'))
 
+    def test_a_browser_that_does_not_stop_is_ended(self):
+        number = self.base / 'number'
+        self.browser.write_text(f"#!{sys.executable}\nimport os, pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                                f"pathlib.Path({str(number)!r}).write_text(str(os.getpid())); print('{{\"error\": \"stuck\"}}', flush=True); time.sleep(60)")
+        with mock.patch.object(import_page, 'STOP_SECONDS', .2):
+            code, failed = self.page('https://example.com', '--dry-run')
+        self.assertEqual((code, failed['message']), (1, 'stuck'))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(number.read_text()), 0)
+
     def test_a_task_of_the_user_with_the_same_name_is_left_alone(self):
         self.open_figma()
         workspace.prepare(self.root, 'import-page', 'Mine', 'discover', ['--file-key', FILE, '--page-id', '1:2'], infer_thread=False)
