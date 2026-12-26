@@ -80,6 +80,15 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Source inputs changed'):
             workspace.replay(self.path, 'read', result['revision'])
 
+    def test_a_web_page_with_hundreds_of_pictures_can_be_prepared(self):
+        pins = []
+        for index in range(700):
+            picture = self.root / f'picture-{index:0>64}.png'
+            picture.write_bytes(b'x')
+            pins.append({'path': str(picture), 'sha256': workspace.digest(b'x')})
+        workspace.atomic(self.root / 'source-inputs.json', workspace.encode({'schema': 'draftmaru-source-pins-v1', 'pins': pins}))
+        self.assertEqual(len(workspace.source_inputs(self.root)), 700)
+
     def test_source_sidecar_rejects_escaping_or_unbounded_shapes(self):
         for pin in ({'path':'relative', 'sha256':'0'*64}, {'path':str(self.root), 'sha256':'not-sha'},
                     {'path':str(self.root), 'sha256':'0'*64, 'other':True}):

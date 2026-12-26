@@ -465,7 +465,7 @@ def current(workspace, *, repair=True):
 
 
 def check_source_pins(pins):
-    if not isinstance(pins, list) or len(pins) > 256:
+    if not isinstance(pins, list) or len(pins) > MAX_PINNED_SOURCES:
         raise ValueError('Invalid bounded source input pins')
     seen = set()
     for pin in pins:
@@ -484,7 +484,7 @@ def source_inputs(staging):
     sidecar = staging / 'source-inputs.json'
     if not sidecar.exists():
         return []
-    value = read(sidecar, private=True, limit=128 * 1024)
+    value = read(sidecar, private=True, limit=2 * 1024 * 1024)
     if not isinstance(value, dict) or set(value) != {'schema', 'pins'} or value['schema'] != schema_ids.ID['sourcePins']:
         raise ValueError('Invalid generator source input sidecar')
     return check_source_pins(value['pins'])
