@@ -992,6 +992,39 @@ test('words show only the part of a gradient that lies behind them', async t => 
   assert.ok(Math.abs(middle - 255 * second / (first + second)) < 12, 'the lines share one gradient');
 });
 
+test('a page that an open box locks arrives to its end', async t => {
+  const stories = Array.from({ length: 20 }, (_, index) => `<section style="height:150px"><h2>Story ${index}</h2></section>`).join('');
+  const box = '<div style="position:fixed;inset:0;background:#00000080"><div role="dialog" style="width:300px;background:#ffffff">Subscribe</div></div>';
+  const sheet = '<h1>Sign in</h1><div style="position:absolute;bottom:0;height:500px;transform:translateY(100%)">Closed sheet</div>';
+  for (const [css, body, height] of [['body{overflow:hidden}', stories], ['html,body{overflow:hidden;height:100%}', stories], ['body{position:fixed;width:100%;top:0}', stories], ['body{position:fixed;inset:0;overflow:hidden}', stories],
+    ['html{position:fixed;width:100%;height:100%;overflow:hidden}', stories], ['html{overflow:hidden} body{height:100vh;overflow:clip}', stories], ['main{height:100vh;overflow:hidden}', `<main>${stories}</main>`], ['main{position:fixed;top:0;width:100%}', `<main>${stories}</main>`],
+    ['html,body{overflow:hidden;height:100%} body{position:relative}', sheet, 720], ['main{height:100vh;overflow:hidden;position:relative}', `<main>${sheet}</main>`, 720]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Locked</title><style>body{margin:0} ${css}</style>${body}${box}`), { screenId: 'WEB-locked' });
+    if (!observed) return;
+    const { screen, coverage } = observed.capture, words = screen.elements.map(element => element.text?.characters);
+    if (height) { assert.deepEqual([screen.layout.height, words.includes('Closed sheet')], [height, false], css); continue; }
+    assert.ok(screen.layout.height >= 3000, css + ' ' + screen.layout.height);
+    assert.ok(words.includes('Story 19') && words.includes('Subscribe'), css);
+    assert.deepEqual(plain([coverage.complete, coverage.documentHeight]), [true, screen.layout.height], css);
+  }
+});
+
+test('what the page holds and does not show is listed with its size', async t => {
+  const rows = (count, words) => Array.from({ length: count }, (_, index) => `<p style="height:40px;margin:0">${words} ${index}</p>`).join('');
+  const page = async body => (await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>App</title><style>html,body{height:100%;margin:0}</style>${body}`), { screenId: 'WEB-unshown' }))?.capture;
+  const columns = await page(`<div style="display:flex;height:100%"><main style="flex:1;overflow:auto">${rows(60, 'Row')}</main><aside style="width:300px;overflow:auto">${rows(40, 'Event')}</aside></div>`);
+  if (!columns) return;
+  assert.deepEqual(plain([columns.unshown || [], columns.coverage.reasons]), [[], []], 'the second column grows with the first');
+  const mail = await page(`<div style="display:flex;height:100%"><div style="width:360px;overflow:auto">${rows(40, 'Mail')}</div><main style="flex:1">Read</main></div>`);
+  assert.deepEqual(plain(mail.unshown), [{ kind: 'down', missing: 880, box: { x: 0, y: 0, width: 360, height: 720 } }]);
+  assert.deepEqual(plain(mail.coverage.reasons), ['internal scroll container content is clipped']);
+  const rail = await page('<div style="display:flex;overflow-x:auto"><div style="flex:0 0 2000px;height:100px">Card</div></div>');
+  assert.deepEqual(plain(rail.unshown), [{ kind: 'across', missing: 720, box: { x: 0, y: 0, width: 1280, height: 100 } }]);
+  const faded = await page('<div style="height:900px">Top</div><section style="height:300px;opacity:0">Later</section><div style="position:relative;height:200px"><p style="position:absolute;opacity:0">Menu</p></div>'
+    + '<div style="display:grid"><p style="grid-area:1/1">Slide</p><p style="grid-area:1/1;opacity:0">Next slide</p></div>');
+  assert.deepEqual(plain(faded.unshown), [{ kind: 'invisible', box: { x: 0, y: 900, width: 1280, height: 300 } }]);
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>
