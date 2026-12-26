@@ -633,7 +633,10 @@ def run_command(args):
                        apply=args.command in {'require', 'ensure'} and not args.read_only,
                        figma_access=args.figma_access, workspace_path=args.workspace, source=args.source, pin=args.pin,
                        strict_source=args.strict_source)
-    if (required and result['status'] == 'blocked' and result.get('codex', {}).get('status') in ('current', 'source-unverified')
+    codex = result.get('codex', {})
+    # An unfinished operation also holds back a new release. The setup state names it and how to settle it.
+    if (required and result['status'] == 'blocked' and
+            (codex.get('status') in ('current', 'source-unverified') or codex.get('reason') == 'active-or-uncertain-native-operation')
             and args.figma_access == 'allowed' and args.workspace):
         from figma_control import setup_status
         setup = setup_status(args.workspace)

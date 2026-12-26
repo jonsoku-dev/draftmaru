@@ -76,6 +76,15 @@ class SourceUnverifiedTests(unittest.TestCase):
                  patch('builtins.print'):
                 self.assertEqual(startup.run_command(startup.parse_options(['require'])), code)
 
+    def test_an_unfinished_operation_that_holds_back_an_update_is_named(self):
+        blocked = {'status': 'blocked', 'codex': {'status': 'exception', 'reason': 'active-or-uncertain-native-operation'}}
+        setup = {'ready_for_work': False, 'next_action': 'reconcile-uncertain', 'guidance': 'Read it first.'}
+        options = startup.parse_options(['require', '--figma-access', 'allowed', '--workspace', str(self.workspace)])
+        with patch.object(startup, 'require', return_value=blocked), patch('figma_control.setup_status', return_value=setup), \
+                patch('builtins.print') as printed:
+            self.assertEqual(startup.run_command(options), 1)
+        self.assertEqual(json.loads(printed.call_args.args[0])['next_action'], 'reconcile-uncertain')
+
     def test_local_clone_without_a_usable_origin_is_unverified_not_blocked(self):
         """A shallow or recommitted clone may have a file or http origin, none, or no git to read it."""
         root = (self.workspace / 'market').resolve()
