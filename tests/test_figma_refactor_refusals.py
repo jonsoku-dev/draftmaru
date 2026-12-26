@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import figma_refactor as refactor
+import native_edit
 from refactor_page import instance_rows
 
 SHADOW = {'type': 'DROP_SHADOW', 'visible': True, 'radius': 4, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25}, 'offset': {'x': 0, 'y': 4}, 'spread': 0, 'blendMode': 'NORMAL'}
@@ -355,6 +356,15 @@ class RefactorTests(unittest.TestCase):
         post = page()
         next(row for row in post['nodes'] if row['id'] == '1:0')['gridColumnSizes'][0]['value'] = 50
         self.assertEqual(refactor.verify(self.plan, post)['errors'], ['autolayout-gridColumnSizes-mismatch: 1:0'])
+
+    def test_the_plan_of_a_large_page_can_be_prepared(self):
+        layers = [layer(f'9:{at}', fills=[paint(at % 3 / 10)], cornerRadius=8, box=(at * 20, 0, 10, 10)) for at in range(600)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / 'plan.json'
+            refactor.plan(page(*layers), 'FILE123', '0:1', out=path)
+            self.assertGreater(path.stat().st_size, native_edit.MAX_PLAN_BYTES)
+            native_edit.prepare(path, path.with_name('task'))
+            self.assertTrue((path.with_name('task') / 'code.js').is_file())
 
     def test_a_damaged_plan_is_refused_with_the_part_that_is_wrong(self):
         def set_in(key, **fields):

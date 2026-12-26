@@ -247,7 +247,8 @@ def prepare(plan_path, out, plugin_id=None):
         isinstance(parsed.get('provision'), dict)
         and parsed['provision'].get('schema') == schema_ids.ID['componentFamiliesProvision']
     )
-    plan_limit = MAX_PROVISION_PLAN_BYTES if is_provision else MAX_PLAN_BYTES
+    # figma_refactor.py names every layer that gets a variable, so its plan grows with the page.
+    plan_limit = MAX_PROVISION_PLAN_BYTES if is_provision or 'refactor' in parsed else MAX_PLAN_BYTES
     if len(raw) > plan_limit and 'web_design' not in parsed:
         raise ValueError('Bounded plan JSON required')
     plan = validate_plan(parsed)
