@@ -36,16 +36,18 @@ function nativeEditEqual(a,b) {
 function nativeEditScope(figma,plan) {
   if(figma.fileKey!==plan.file_key||figma.currentPage?.id!==plan.page_id)throw Error('Wrong native edit file or page');
 }
+const nativeEditElsewhere='. Change this layer with tools/design_ops.py run';
 function nativeEditOwner(node,plan,mainId) {
   let main=null,page=null;
   for(let current=node;current;current=current.parent){
-    if(current.type==='INSTANCE')throw Error('Native edit cannot mutate instance overrides');
+    if(current.type==='INSTANCE')throw Error('Native edit cannot mutate instance overrides'+nativeEditElsewhere);
     if(current.type==='COMPONENT'){
       if(main)throw Error('Nested component targets are not admitted');
       main=current;
     }
     if(current.type==='PAGE'){page=current;break;}
   }
+  if(page?.id===plan.page_id&&!main)throw Error('Native edit changes only local main components and the text in them'+nativeEditElsewhere);
   if(page?.id!==plan.page_id||!main||main.remote===true||main.id!==(mainId||node.id))throw Error('Declared local main/component ancestry required');
   return main;
 }

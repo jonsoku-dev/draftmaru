@@ -4,6 +4,17 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+A model that chose the exact edit for a layer that it cannot change now learns which command can. The benchmark shows 4.4.2.
+
+- Areas: panel · skills · docs · tests
+- Changes:
+  - `native-edit` changes only local main components and the text in them. The skill and the guide did not say so where they recommend it. In the benchmark, `claude-haiku-5-5` used it for a normal frame, got "Declared local main/component ancestry required" and gave up. The skill and the guide now name the limit, and the error names `tools/design_ops.py run`, which changes other layers too.
+  - [Model benchmark](docs/model-benchmark.md): 48 new runs with 4.4.2.
+  - The entry for 4.4.2 below has corrected numbers for how often `gpt-6-luna` finds Draftmaru.
+- If you patched your copy: None
+
 ## 4.4.2 · 2026-12-26
 
 Small Codex models now find Draftmaru by themselves in most cases when a request names Figma. On Linux, the tests of generated apps run again with a Codex from npm.

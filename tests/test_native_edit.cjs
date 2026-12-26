@@ -28,6 +28,12 @@ test('wrong file, page, before value and instance targets are rejected before an
  for(const alter of [h=>h.figma.fileKey='wrong',h=>h.figma.currentPage={id:'9:9'},h=>h.main.paddingLeft=17]){const h=world();alter(h);const before=h.main.paddingLeft;await assert.rejects(()=>h.run(plan()));assert.equal(h.main.paddingLeft,before);}
  const h=world();await assert.rejects(()=>h.run(plan([{node_id:'5:1',main_id:'2:1',field:'fontSize',before:14,after:18}])) ,/instance overrides/);assert.equal(h.text.fontSize,14);
 });
+test('a layer outside a main component is refused with the command that can change it',async()=>{
+ const h=world();h.text.parent=h.page;
+ await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18}])),/only local main components.*design_ops\.py run/);
+ await assert.rejects(()=>h.run(plan([{node_id:'5:1',main_id:'2:1',field:'fontSize',before:14,after:18}])),/instance overrides.*design_ops\.py run/);
+ assert.equal(h.text.fontSize,14);
+});
 test('font edits await exact existing fonts and reject drift introduced during any await',async()=>{
  const h=world();await h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontFamily',before:'Inter',after:'Other'}]));assert.equal(h.text.fontName.family,'Other');assert(h.state.loads.some(font=>font.family==='Other'));
  const stale=world();stale.state.onLoad=()=>{stale.main.paddingLeft=99;};await assert.rejects(()=>stale.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18},{node_id:'2:1',field:'paddingLeft',before:16,after:24}])));assert.equal(stale.text.fontSize,14);assert.equal(stale.main.paddingLeft,99);

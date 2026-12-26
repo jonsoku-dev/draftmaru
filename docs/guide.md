@@ -450,7 +450,7 @@ In a native draft, repeated controls share one main component and their labels a
 
 ### Edit exact Figma values with JSON
 
-Use `native-edit` when you know the node and the value. The plan holds the value before and after the change. The plugin applies it through the Figma API and runs no other JavaScript.
+Use `native-edit` when you know the node and the value, and the node is a local main component or a text in one. It refuses other layers, such as a normal frame or an instance. Change those with [design-ops](../skills/draftmaru/references/design-ops.md), where `expect` protects the previous value. The plan holds the value before and after the change. The plugin applies it through the Figma API and runs no other JavaScript.
 
 ```json
 {
