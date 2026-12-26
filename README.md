@@ -33,12 +33,13 @@ In Codex:
    ```
 
    The page becomes a frame with editable text, shapes and pictures. Codex asks you to allow a command outside of its sandbox, and once to close Draftmaru and open it again.
-4. Ask for a screen of your own. For example:
+4. Go on with your own work. Open Codex in the folder of your project and ask:
 
    ```text
-   $draftmaru Design a sign-up screen for a weekend pottery workshop, for desktop and mobile.
-   Use the text styles and colors that already exist in this file.
+   $draftmaru Look at what I am working on and suggest a first task.
    ```
+
+   Codex looks at the project and at your recent chats about it, on your computer, and offers up to three tasks. [How it works](docs/guide.md#first-task)
 
 You can also hand the whole setup to Codex with the [setup prompt](docs/installation.md#setup-prompt).
 
