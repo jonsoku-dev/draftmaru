@@ -23,9 +23,9 @@ COVERAGE = {'requestedExtent': 'viewport', 'extent': 'viewport', 'width': 1440, 
 
 
 class LimitTests(unittest.TestCase):
-    def bind(self, elements, canvases=()):
+    def bind(self, elements, canvases=(), **coverage):
         capture = {'origin': 'http://localhost', 'pathname': '/', 'observedAt': '2026-01-01T00:00:00Z', 'extent': 'viewport',
-                   'viewport': {'width': 1440, 'height': 900}, 'images': [], 'canvases': list(canvases), 'coverage': dict(COVERAGE),
+                   'viewport': {'width': 1440, 'height': 900}, 'images': [], 'canvases': list(canvases), 'coverage': {**COVERAGE, **coverage},
                    'screen': {'id': 'WEB-a', 'type': 'screen', 'title': 'A', 'status': 'observed',
                               'layout': {'width': 1440, 'height': 900, 'background': '#ffffff'}, 'elements': elements}}
         with tempfile.TemporaryDirectory() as folder:
@@ -53,10 +53,12 @@ class LimitTests(unittest.TestCase):
         shape = SVG % '<path d="M0 0h1"/>'
         captured = {'id': 'pic', 'path': [], 'box': {'x': 0, 'y': 0, 'width': 5, 'height': 5}, 'position': 2, 'paint': {},
                     'canvas': {'status': 'unavailable', 'reason': 'x'}}
-        _, layers, coverage, _ = self.bind([vector('huge', shape, width=99999), vector('kept', shape)], [captured])
+        _, layers, coverage, _ = self.bind([vector('huge', shape, width=99999), vector('kept', shape)],
+                                          [captured, {**captured, 'id': 'far', 'box': {**captured['box'], 'x': 9999999}}], lastText={'elementId': 'huge', 'text': 'x', 'bottom': 5})
         # A picture without its pixels leaves a marker in its place. The huge layer has no place that Figma allows.
         self.assertEqual([(key, layer['kind']) for key, layer in layers.items()], [('kept', 'vector'), ('pic', 'annotation')])
-        self.assertEqual([row['elementId'] for row in coverage['omissions']], ['huge'])
+        self.assertEqual([row['elementId'] for row in coverage['omissions']], ['huge', 'far'])
+        self.assertIsNone(coverage['lastText'])
         self.assertEqual((coverage['complete'], coverage['reasons']), (False, ['unsupported content omitted']))
 
     def test_one_refused_svg_does_not_stop_the_page(self):
@@ -67,8 +69,9 @@ class LimitTests(unittest.TestCase):
         self.assertIn('SVG refused', coverage['omissions'][0]['reason'])
 
     def test_a_broken_box_is_still_refused_with_the_next_step(self):
-        with self.assertRaisesRegex(ValueError, 'capture it again'):
-            self.bind([frame('bad', 0, 0, -5, 10)])
+        for width in (-5, None):
+            with self.subTest(width), self.assertRaisesRegex(ValueError, 'capture it again'):
+                self.bind([frame('bad', 0, 0, width, 10)])
 
 
 if __name__ == '__main__':
