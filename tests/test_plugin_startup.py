@@ -242,6 +242,24 @@ class StartupTests(unittest.TestCase):
             host.upgrade(self.candidate,self.inventory)
         self.assertEqual(host.recovery['old_source'],str(self.old))
 
+    def test_an_update_leaves_the_plugin_folder_before_codex_deletes_it(self):
+        installed = self.root / 'installed'
+        cached = package(self.root / 'cached')
+        def command(args, **_kwargs):
+            if args[:3] == ['codex','plugin','remove']:
+                shutil.rmtree(cached)
+            Path.cwd()  # A command of Codex does not start in a missing folder.
+            if args[:3] == ['codex','plugin','add']:
+                shutil.copytree(self.new,installed)
+                return {'pluginId':startup.NAME + '@company-private','name':startup.NAME,'marketplaceName':'company-private',
+                        'version':'1.1.0','installedPath':str(installed)}
+            return {}
+        host = startup.HostAdapter(installed_root=cached)
+        host.command = Mock(side_effect=command)
+        self.addCleanup(os.chdir,os.getcwd())
+        os.chdir(cached)
+        self.assertEqual(host.upgrade(self.candidate,{**self.inventory,'installedPath':str(cached)})['status'],'updated')
+
     def test_verified_stable_tag_snapshot_preserves_fork_provenance(self):
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream,mode='w') as archive:

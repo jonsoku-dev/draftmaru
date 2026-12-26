@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -90,6 +91,11 @@ class OtherHostTests(HostCase):
         self.assertNotIn('codex', action)
         (installed / 'runtime.py').write_text('edited in place')
         self.assertEqual(self.require(installed)['status'], 'ready-unverified-source')
+
+    def test_the_documented_update_reads_the_marketplace_again_first(self):
+        """`claude plugin update` alone compares with the copy of the marketplace that it already has."""
+        commands = re.findall(r'claude plugin (?:marketplace )?update', (ROOT / 'docs/installation.md').read_text(encoding='utf-8'))
+        self.assertEqual(commands, ['claude plugin marketplace update', 'claude plugin update'])
 
     def test_unknown_host_runs_and_a_stale_figma_runtime_still_blocks(self):
         installed = package(self.root / 'elsewhere')

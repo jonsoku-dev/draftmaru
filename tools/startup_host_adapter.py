@@ -25,7 +25,10 @@ def one_at_a_time(update):
     def locked(self, candidate, inventory):
         updates, source_bytes = self.updates(create=True), self._facade().source_bytes
         with self._facade().workspace.locked(updates):
-            earlier = set(updates.iterdir())
+            earlier, here = set(updates.iterdir()), Path.cwd()
+            if here.is_relative_to(self.installed_root.resolve()):
+                # Codex deletes this folder, and then none of its commands starts here, so the plugin would stay removed.
+                os.chdir(updates)
             try:
                 return self.installed_meanwhile(candidate, inventory) or update(self, candidate, inventory)
             except BaseException:
@@ -36,6 +39,9 @@ def one_at_a_time(update):
                     for folder in set(updates.iterdir()) - earlier:
                         shutil.rmtree(folder, ignore_errors=True)
                 raise
+            finally:
+                if here.is_dir():
+                    os.chdir(here)
     return locked
 
 

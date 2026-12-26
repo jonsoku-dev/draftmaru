@@ -230,9 +230,14 @@ def prepared_status(root, key, revision):
     observed = _fc().local_endpoint.probe_workspace(root) if setup['server_running'] else {}
     actual = (observed or {}).get('observed_native') or {}
     expected = catalogue.get('runtime') or {}
+    # Each open file has its own panel, so the panel of another file does not stand for this task.
+    panels = [p for p in setup.get('connected_sessions', ()) if row and p['file_key'] == row.get('fileKey')]
+    panels = [p for p in panels if p['page_id'] == row.get('pageId')] or panels
+    loaded = [p['native_generation'] for p in panels] or [actual.get('generation')]
+    loaded = expected.get('generation') if expected.get('generation') in loaded else loaded[0]
     result = dict(key=key, plugin_id=setup['plugin_id'], version=expected.get('version'),
                   server_online=setup['server_running'], expected_generation=expected.get('generation'),
-                  loaded_generation=actual.get('generation'), supplied_revision=revision,
+                  loaded_generation=loaded, supplied_revision=revision,
                   current_revision=row['revision'] if row else None, page_id=row.get('pageId') if row else None,
                   write='not-attempted', checks='not-run')
     if not row:
@@ -241,7 +246,7 @@ def prepared_status(root, key, revision):
         state, action = 'revision-mismatch', 'compare-plan-and-revision'
     elif not setup['server_running'] or not setup['workspace_initialized']:
         state, action = 'offline', setup['next_action']
-    elif actual != expected or not setup['plugin_connected']:
+    elif actual != expected or loaded != expected.get('generation') or not setup['plugin_connected']:
         state, action = 'awaiting-runtime', 'reopen-same-plugin'
     elif not setup['ready_for_work']:
         state, action = 'blocked', setup['next_action']

@@ -590,6 +590,13 @@ def native_state(root, *, session_id=None, file_key=None, page_id=None):
             client = None
     observed = client['runtime'] if client and time.time() - client['seen_at'] <= _fc().RELAY_TTL else None
     current = _fc().loaded_native_matches(catalogue, observed)
+    if not current and session_id is None and file_key is None:
+        # The panel of another open file can be the old one and poll last. Work in a file asks for that file again.
+        with _fc().NATIVE_SESSIONS_LOCK:
+            others = [session for key, session in _fc().NATIVE_SESSIONS if key == root_key]
+        for state in (_fc().native_state(root, session_id=session) for session in others):
+            if state['native_status'] == 'current-self-reported':
+                return state
     return {'expected_native': expected, 'observed_native': observed,
             'native_status': 'current-self-reported' if current else 'unverified',
             'native_action': None if current else 'Reopen the SAME registered Draftmaru plugin; then wait for its authenticated poll.'}

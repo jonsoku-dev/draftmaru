@@ -324,6 +324,41 @@ class MultiTabControlTests(unittest.TestCase):
         self.assertEqual(control.native_state(self.root, session_id='tab-b1', file_key='fileB')['native_status'], 'current-self-reported')
         self.assertEqual(control._cli_context(self.root, {'session_id': 'tab-b1', 'file_key': 'fileB', 'page_id': '12:2', 'runtime': runtime})['native_status'], 'current-self-reported')
 
+    def test_an_old_panel_in_another_file_does_not_hide_the_one_that_was_opened_again(self):
+        old = self._poll_payload('tab-b1', 'fileB', '12:2')
+        old['runtime'] = {**old['runtime'], 'generation': 'a' * 32}
+        control.poll(self.root, old)
+        self.assertEqual(control.native_state(self.root)['native_status'], 'unverified')
+        control.poll(self.root, self._poll_payload('tab-a1', 'fileA', '12:1'))
+        control.poll(self.root, old)
+        self.assertEqual(control.native_state(self.root)['native_status'], 'current-self-reported')
+        self.assertEqual(control.native_state(self.root, file_key='fileB')['native_status'], 'unverified')
+        with patch.object(control, 'RELAY_TTL', 0):
+            self.assertEqual(control.native_state(self.root)['native_status'], 'unverified')
+
+    def _two_files_with_an_old_panel_in_the_second(self):
+        server, settings = self.start_server()
+        old = self._poll_payload('tab-b1', 'fileB', '12:2', plan='professional', seat='full')
+        old['runtime'] = {**old['runtime'], 'generation': 'a' * 32}
+        for payload in (self._poll_payload('tab-a1', 'fileA', '12:1', plan='professional', seat='full'), old):
+            self.assertEqual(self.post(server, settings, '/control/poll', payload)[0], 200)
+
+    def test_the_wait_for_the_plugin_ends_although_an_old_panel_polls_last(self):
+        self._two_files_with_an_old_panel_in_the_second()
+        self.assertEqual(control.setup_status(self.root)['next_action'], 'ready')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = control.main(['metrics', 'watch', '--workspace', str(self.root), '--until-ready', '--interval', '0.1', '--count', '1'])
+        self.assertEqual((code, json.loads(output.getvalue())['runtime_status']), (0, 'current-self-reported'))
+
+    def test_a_prepared_task_is_judged_by_the_panel_of_its_own_file(self):
+        self._two_files_with_an_old_panel_in_the_second()
+        status = {key: control.prepared_status(self.root, key, task['revision'])
+                  for key, task in (('disc-a', self.task_a), ('disc-b', self.task_b))}
+        self.assertEqual((status['disc-a']['state'], status['disc-a']['next_action']), ('prepared', 'require-startup-and-read'))
+        self.assertEqual((status['disc-b']['state'], status['disc-b']['next_action']), ('awaiting-runtime', 'reopen-same-plugin'))
+        self.assertEqual(status['disc-b']['loaded_generation'], 'a' * 32)
+
 
 if __name__ == '__main__':
     unittest.main()

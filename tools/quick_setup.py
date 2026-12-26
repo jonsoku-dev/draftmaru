@@ -336,6 +336,8 @@ def update_plugin(source, ref):
         return install_plugin(source, ref)[0]
     market = copies[0][0]
     require_ref(market, ref)
+    if Path.cwd().is_relative_to(copies[0][1].resolve()):
+        os.chdir(Path.home())  # No command starts in a folder that is gone.
     config = codex_config()[1]
     entry, updater = config.get('marketplaces', {}).get(market, {}), plugin_startup.HostAdapter()
     if entry.get('ref') and entry.get('source_type') == 'git':
@@ -720,6 +722,10 @@ def go_on(plugin, args, page=None):
 
 
 def main(argv=None):
+    try:
+        os.getcwd()
+    except FileNotFoundError:
+        os.chdir(ROOT)  # An update that began in the folder of the earlier version removed it, and pip does not start in a missing one.
     options = parse(argv)
     args = sys.argv[1:] if argv is None else argv
     if os.name != 'posix':
@@ -750,7 +756,7 @@ def main(argv=None):
             copies = installed_copies(NAME)
         except SetupStop:
             copies = []
-        if len(copies) != 1 or copies[0][1].resolve() == ROOT:
+        if len(copies) != 1:
             say('Stopped: The installed plugin was replaced while the setup ran. Run the setup command again.')
             return 1
         say(f'\nDraftmaru was updated: {copies[0][1]}')

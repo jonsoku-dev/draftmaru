@@ -318,7 +318,19 @@ You need Claude Code 2.1.287 or newer, in the terminal or in the desktop app. Fi
 
 3. Optional: `/draftmaru-status` opens a pane that shows the open file, the page, the selection count and the connection.
 
-To update, run `claude plugin update draftmaru@draftmaru-local`, and then the command of step 2 again. The startup check reports `ready-unverified-source` here, which is normal. See [what differs in Claude Code](guide.md#claude-code).
+To update:
+
+1. Run these commands. Without the first one, Claude Code does not look for a new release and says that you have the latest version.
+
+   ```sh
+   claude plugin marketplace update draftmaru-local
+   claude plugin update draftmaru@draftmaru-local
+   ```
+
+2. Run the command of step 2 above again, with the new `installPath`.
+3. Start a new session, and close the earlier ones. An open session keeps the old version and puts your workspace back to it.
+
+The startup check reports `ready-unverified-source` here, which is normal. See [what differs in Claude Code](guide.md#claude-code).
 
 <a id="method-other-hosts"></a>
 

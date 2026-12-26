@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -455,7 +456,10 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                                        'action':'This install runs without release verification. ' + (
                                            'Update it with the tool that installed it.' if inventory.get('host') else
                                            'Rerun with --strict-source where its Git source and release tags are reachable to verify it.')}
-                elif distributor and str(error) not in _CALLER_ERRORS and not str(error).startswith('snapshot-'):
+                elif (str(error) not in _CALLER_ERRORS and not str(error).startswith('snapshot-') and
+                      # A clone of the original with its own name or version has no release there to compare with.
+                      (distributor or not strict_source and inventory.get('source_type') == 'local' and
+                       str(error) in ('release-marketplace-mismatch', 'installed-newer-than-release') and adapter.local_changes(inventory, {}))):
                     adapter.verify_own_copy(inventory)
                     result['codex'] = distributor_notice(inventory, str(error) if known else 'release-unreadable', **diagnostic)
                 else:
@@ -533,6 +537,9 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 raise ExceptionStatus('installed-bytes-unverified',install_difference(installed_bytes,candidate['bytes']))
             elif candidate.get('split_catalog') and same_version:
                 raise ExceptionStatus('installed-bytes-unverified', install_difference(installed_bytes, candidate['bytes']))
+            elif strict and not apply and getattr(adapter, 'recovery_scope', None) is not None:
+                # The operation that this read settles holds back the update, so the read runs on the installed version.
+                result['codex'] = {'status':'current', 'version':inventory['version']}
             elif not candidate.get('split_catalog') and inventory.get('shared') and (not apply or inventory.get('source_type') != 'git'):
                 raise ExceptionStatus('shared-marketplace', {'action':'Update this plugin through its registered organization marketplace and rerun require.'})
             elif not apply:
@@ -633,13 +640,20 @@ def run_command(args):
                        apply=args.command in {'require', 'ensure'} and not args.read_only,
                        figma_access=args.figma_access, workspace_path=args.workspace, source=args.source, pin=args.pin,
                        strict_source=args.strict_source)
-    if (required and result['status'] == 'blocked' and result.get('codex', {}).get('status') in ('current', 'source-unverified')
+    codex = result.get('codex', {})
+    # An unfinished operation also holds back a new release. The setup state names it and how to settle it.
+    held = 'active-or-uncertain-native-operation' in (codex.get('reason'), result.get('native', {}).get('reason'))
+    if (required and result['status'] == 'blocked' and (held or codex.get('status') in ('current', 'source-unverified'))
             and args.figma_access == 'allowed' and args.workspace):
         from figma_control import setup_status
         setup = setup_status(args.workspace)
         if not setup['ready_for_work']:
             result['next_action'] = setup['next_action']
             result['guidance'] = setup['guidance']
+        elif held:
+            result['next_action'] = 'wait-for-native-operation'
+            result['guidance'] = ('An operation still waits or runs in Figma. Run figma_control.py status --workspace '
+                                  f'{shlex.quote(str(args.workspace))} until active_operations is empty, then run this check again.')
     if required and result['status'] == 'review-ready' and args.tool is not None:
         result.update(status='blocked', reason='review-use-scoped-workspace-only')
     if required and result['status'] in ('ready', 'ready-unverified-source') and args.tool is not None:
