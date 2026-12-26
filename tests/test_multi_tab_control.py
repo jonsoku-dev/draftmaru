@@ -351,6 +351,14 @@ class MultiTabControlTests(unittest.TestCase):
             code = control.main(['metrics', 'watch', '--workspace', str(self.root), '--until-ready', '--interval', '0.1', '--count', '1'])
         self.assertEqual((code, json.loads(output.getvalue())['runtime_status']), (0, 'current-self-reported'))
 
+    def test_a_prepared_task_is_judged_by_the_panel_of_its_own_file(self):
+        self._two_files_with_an_old_panel_in_the_second()
+        status = {key: control.prepared_status(self.root, key, task['revision'])
+                  for key, task in (('disc-a', self.task_a), ('disc-b', self.task_b))}
+        self.assertEqual((status['disc-a']['state'], status['disc-a']['next_action']), ('prepared', 'require-startup-and-read'))
+        self.assertEqual((status['disc-b']['state'], status['disc-b']['next_action']), ('awaiting-runtime', 'reopen-same-plugin'))
+        self.assertEqual(status['disc-b']['loaded_generation'], 'a' * 32)
+
 
 if __name__ == '__main__':
     unittest.main()
