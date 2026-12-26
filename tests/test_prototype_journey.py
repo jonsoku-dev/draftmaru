@@ -291,6 +291,13 @@ class PrototypeShapes(unittest.TestCase):
                 self.assertEqual((launch['checks']['expect_text'], launch['checks']['expect_id']),
                                  (['Buy now'] if 'children' in node else [], ['buy'] if node.get('name') == 'id:buy' else []))
 
+    def test_a_link_of_a_hidden_layer_gives_no_step(self):
+        old = {'id': 'old', 'type': 'FRAME', 'name': 'Button/Old', 'children': [{'id': 'o', 'type': 'TEXT', 'characters': 'Old', 'reactions': [_link('b')]}]}
+        for hidden in ({**old, 'visible': False, 'reactions': [_link('b')]}, {**old, 'visible': False}):
+            screen = _screen('a', _link('b'), characters='Buy')
+            screen['children'].insert(0, hidden)
+            self.assertEqual([step.get('target') for step in self.steps(screen, _screen('b'))], [None, {'text': 'Buy'}])
+
     def test_start_is_found_in_every_document_form(self):
         start = [{'nodeId': 'b', 'name': 'Second'}]
         a, b = _screen('a'), _screen('b')

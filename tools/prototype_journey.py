@@ -157,7 +157,7 @@ def _collect_reactions(root_node: dict) -> list[tuple[dict, dict, dict | None]]:
     found: list[tuple[dict, dict, dict | None]] = []
 
     def walk(node: dict, instance: dict | None) -> None:
-        if not isinstance(node, dict):
+        if not isinstance(node, dict) or node.get('visible') is False:  # Nobody can touch a hidden layer.
             return
         if node.get('type') == 'INSTANCE':
             instance = node
