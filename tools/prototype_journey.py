@@ -116,13 +116,19 @@ def _app_id(node: dict) -> str:
     return ''
 
 
-def _first_text(node: dict) -> str:
-    if node.get('visible') is False:
-        return ''
+def _text(node: dict) -> str:
     txt = node.get('characters') or node.get('text')
-    if isinstance(txt, str) and txt.strip():
-        return txt.strip()
-    return next(filter(None, (_first_text(child) for child in node.get('children') or () if isinstance(child, dict))), '')
+    return txt.strip() if isinstance(txt, str) else ''
+
+
+def _label(node: dict, *, linked: bool = False) -> dict | None:
+    """The first text layer that a button shows. Inside a card, a part with a link of its own leads to another place, so it counts only when ``linked``."""
+    if node.get('visible') is False:
+        return None
+    if _text(node):
+        return node
+    parts = (child for child in node.get('children') or () if isinstance(child, dict) and (linked or not child.get('reactions')))
+    return next(filter(None, (_label(child, linked=linked) for child in parts)), None)
 
 
 def _screen_summary(node: dict | None, screen_id: str) -> dict:
@@ -204,8 +210,8 @@ def _selector_for_node(node: dict) -> dict:
     if given := _app_id(node):
         return {'id': given}
     # The link is often on the frame of a button. The app shows the text in it, not the name of the layer.
-    if txt := _first_text(node):
-        return {'text': txt}
+    if label := _label(node) or _label(node, linked=True):
+        return {'text': _text(label)}
     for key in ('semanticKey', 'semantic_id'):
         val = node.get(key)
         if isinstance(val, str) and val.strip():

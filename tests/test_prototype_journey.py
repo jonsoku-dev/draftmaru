@@ -298,6 +298,13 @@ class PrototypeShapes(unittest.TestCase):
             screen['children'].insert(0, hidden)
             self.assertEqual([step.get('target') for step in self.steps(screen, _screen('b'))], [None, {'text': 'Buy'}])
 
+    def test_a_card_is_touched_beside_the_buttons_in_it(self):
+        save = {'id': 's', 'type': 'FRAME', 'name': 'Save', 'reactions': [_link('c')], 'children': [{'id': 'st', 'type': 'TEXT', 'characters': 'Save'}]}
+        title = {'id': 't', 'type': 'TEXT', 'characters': 'Shoes'}
+        for parts, text in (([save, title], 'Shoes'), ([save], 'Save')):
+            steps = self.steps(_screen('a', _link('b'), children=parts), _screen('b'), _screen('c'))
+            self.assertEqual({step['target_screen_id']: step['target'] for step in steps if 'target' in step}, {'b': {'text': text}, 'c': {'text': 'Save'}})
+
     def test_start_is_found_in_every_document_form(self):
         start = [{'nodeId': 'b', 'name': 'Second'}]
         a, b = _screen('a'), _screen('b')
