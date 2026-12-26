@@ -433,10 +433,14 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
   try{
     for(const job of jobs){nativeEditScope(figma,plan);job.checkBindingScope?.();if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Native edit target drifted before mutation');written.push(job);try{nativeEditWrite(job);}finally{job.written=nativeEditRaw(job);}const actual=job.variable?job.variable.valuesByMode[job.edit.mode_id]:nativeEditValue(job.node,job.edit.field);if(!nativeEditJobEqual(job,actual,job.edit.after))throw Error('Native setter getter differs from requested value');}
     const readback=await nativeEditDiscovery(figma,plan);
-    for(const job of written)if(!nativeEditJobEqual(job,nativeEditRaw(job),job.written))throw Error('Native target changed during actual discovery');
     const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
+    nativeEditScope(figma,plan);
+    for(const job of written){
+      if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);
+      if(!nativeEditJobEqual(job,nativeEditRaw(job),job.written))throw Error('Native target changed during actual discovery');
+    }
     return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field),...(nativeEditRemovedLinks(job).length?{removed_links:nativeEditRemovedLinks(job)}:{})}))}};
   }catch(error){
     const conflicts=[];

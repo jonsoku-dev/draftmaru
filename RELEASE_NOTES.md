@@ -4,7 +4,7 @@ If an exact edit cannot change a layer, Draftmaru now points to `tools/design_op
 
 ## Font validation
 
-The editor looks up the available fonts for each layer. It stops searching as soon as it finds the requested family and style, and avoids a second search for the same pair on that layer. A later layer still gets a fresh list. The plan format, approval rules, and rollback behavior stay the same.
+The editor looks up the available fonts for each layer. It stops searching as soon as it finds the requested family and style, and avoids a second search for the same pair on that layer. A later layer still gets a fresh list. The plan format, approval rules, and rollback steps stay the same.
 
 | Local measurement | First candidate | Revised candidate |
 | --- | ---: | ---: |
@@ -14,6 +14,10 @@ The editor looks up the available fonts for each layer. It stops searching as so
 | Apply range | 2.016 to 2.483 ms | 1.386 to 1.642 ms |
 
 The comparison used Node.js 26.7.0 on Apple silicon and a simulated Figma API with 2,048 fonts. After warmup, the benchmark ran 11 pairs of batches, alternating which candidate ran first. Each sample is the mean time per transaction over 64 transactions. The table shows the median and range of these means, rounded once to the nearest 0.001 ms. Each apply transaction changed 32 text sizes and returned the expected values. The median apply time fell by 31%. With 64 fonts the ranges overlapped. These measurements exclude desktop and network latency.
+
+## Changes made by someone else during an edit
+
+After its last read, the editor now checks again that each text is still in the main component that the plan names and still has the new value. Before, a text that moved to another main component on the same page in that moment was reported as applied. Now the edit reports a conflict, restores its other edits and leaves the moved text alone. It cannot see a move after this last check. This was tested with a simulated Figma API only.
 
 ## Before publishing
 

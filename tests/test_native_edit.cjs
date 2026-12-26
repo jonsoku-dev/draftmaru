@@ -78,6 +78,52 @@ test('a new font family names the links of the font style and weight that Figma 
 test('external drift during receipt discovery is preserved and reported as rollback conflict',async()=>{
  const h=world();h.state.onRead=()=>{h.main.paddingLeft=99;};await assert.rejects(()=>h.run(plan()),error=>{assert.equal(error.readback.status,'rollback-conflict');assert(error.rollback_conflicts.length);return true;});assert.equal(h.main.paddingLeft,99);
 });
+test('moving text out of the main while fonts load refuses the edit before detaching its binding',async()=>{
+ const h=world();let writes=0;
+ h.state.onLoad=()=>{h.text.parent=h.page;};
+ h.text.setRangeBoundVariable=()=>{writes++;};
+ await assert.rejects(()=>h.run(plan([{node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18}])),
+  /only a declared local main component/);
+ assert.equal(writes,0);
+ assert.equal(h.text.fontSize,14);
+});
+test('moving text to another main during discovery preserves it and rolls back only the in-scope edit',async()=>{
+ const h=world(),other={id:'2:2',type:'COMPONENT',parent:h.page},data=plan();
+ data.edits.push({node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18});
+ let written;
+ h.figma.variables.getLocalVariablesAsync=async()=>{
+  written=[h.main.paddingLeft,h.text.fontSize];
+  h.text.parent=other;
+  return [h.variable];
+ };
+ await assert.rejects(()=>h.run(data),error=>{
+  const receipt=error.readback;
+  assert.equal(receipt.status,'rollback-conflict');
+  assert.equal(receipt.native_edit.applied,false);
+  assert.deepEqual(Array.from(receipt.rollback_conflicts,row=>[row.node_id,row.field,row.before,row.after,row.observed]),
+   [[h.text.id,'fontSize',14,18,18]]);
+  return true;
+ });
+ assert.deepEqual(written,[24,18]);
+ assert.equal(h.main.paddingLeft,16);
+ assert.equal(h.text.parent,other);
+ assert.equal(h.text.fontSize,18);
+ assert.equal(h.text.bindings.fontSize,undefined);
+});
+test('a new frame inside the declared main and a selection change keep the text in scope',async()=>{
+ const h=world(),frame={id:'6:1',type:'FRAME',parent:h.main};
+ h.state.onRead=()=>{h.text.parent=frame;h.page.selection=[h.instance];};
+ const result=await h.run(plan([{node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18}]));
+ assert.equal(result.native_edit.applied,true);
+ assert.equal(h.text.parent,frame);
+ assert.equal(h.text.fontSize,18);
+});
+test('a value changed by someone else during the expert readback is kept and never reported as applied',async()=>{
+ const h=world({readNativeExpertReadback:async()=>{h.text.fontSize=22;return {};}});
+ const data={...plan([{node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18}]),include_expert_readback:true};
+ await assert.rejects(()=>h.run(data),error=>error.readback.status==='rollback-conflict'&&error.readback.native_edit.applied===false&&error.readback.rollback_conflicts[0].observed===22);
+ assert.equal(h.text.fontSize,22);
+});
 test('only an existing admitted page variable and exact mode can be changed',async()=>{
  const data={schema:'draftmaru-native-edit-plan-v1',file_key:'file',page_id:'1:1',variableedit:{variable_id:'variable',mode_id:'mode',before:14,after:18}};
  const h=world(),result=await h.run(data);assert.equal(h.variable.valuesByMode.mode,18);assert.equal(result.variables[0].valuesByMode.mode,18);
