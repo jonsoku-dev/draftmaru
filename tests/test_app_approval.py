@@ -28,10 +28,15 @@ def turn(path, text, role='user', phase='final_answer'):
                                              'content': [{'text': text}]}}) + '\n')
 
 
+def graph_in(locale):
+    return locale and {'version': 1, 'specification_locale': locale, 'nodes': [{'id': 'R', 'type': 'requirement', 'title': 'Read a note'}, {'id': 'S', 'type': 'screen', 'title': 'Reader'}],
+                       'edges': [{'from': 'R', 'to': 'S', 'type': 'appears on'}]}
+
+
 @contextmanager
-def reviewed():
+def reviewed(locale=None):
     # Isolate the decision from the native getter tests in test_native_flow_completeness.
-    with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f, \
+    with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp), graph_in(locale)) as f, \
          patch.object(figma_draft, 'require_complete_flow', create=True):
         manifest, _ = make_direct(f, REQUEST)
         data = json.loads(manifest.read_text())
@@ -96,6 +101,16 @@ class AppApprovalTests(unittest.TestCase):
                     directions.guard_production(out, **options)
             with patch.object(directions, '_native_review', return_value={'screens': [], 'file_key': 'sample'}), self.assertRaisesRegex(ValueError, 'No verified Figma entry screen'):
                 directions.review_draft(manifest, review)
+
+    def test_the_presentation_speaks_the_language_of_the_graph_and_its_own_answer_is_accepted(self):
+        for locale, answer in (('en', 'Approve design'), ('ja', 'デザイン確定')):
+            with self.subTest(locale), reviewed(locale) as (manifest, transcript, out, _):
+                shown = directions.review_draft(manifest, json.loads(manifest.read_text())['agent_review']['path'])
+                self.assertIn(answer, shown['presentation'])
+                self.assertNotRegex(shown['presentation'], '[가-힣]')
+                turn(transcript, shown['presentation'], 'assistant')
+                turn(transcript, answer)
+                self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['candidate_id'], 'A')
 
     def test_a_comparison_shows_both_frames_and_waits_for_one(self):
         with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f, patch.object(figma_draft, 'require_complete_flow'):

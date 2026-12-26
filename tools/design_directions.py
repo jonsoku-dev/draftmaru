@@ -554,6 +554,17 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
             'next_action': 'Agent must inspect actual images/notes/palette, record concrete judgement, then run review. No production.'}
 
 
+# The final message of an app review, in the language that the graph declares. Each text names an answer that admit-direct accepts.
+APPROVAL_TEXT = {
+    'ko': {'check': '디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요.', 'review': '검토본', 'page': '검토 페이지', 'image': '시안 비교',
+           'approve': '앱 구현을 시작하려면 “시안 확정”이라고 답해 주세요. 수정할 점이 있으면 알려 주세요.', 'choose': '앱으로 구현할 안을 하나 골라 주세요.'},
+    'en': {'check': 'Please check the design system, the plan and notes of each screen, and the way there and back.', 'review': 'Review', 'page': 'Review page', 'image': 'Comparison',
+           'approve': 'To start the app, answer “Approve design”. If something needs a change, say what.', 'choose': 'Choose one design to build as the app.'},
+    'ja': {'check': 'デザインシステム、画面ごとの仕様と注釈、画面の移動と戻り方を確認してください。', 'review': 'レビュー', 'page': 'レビューページ', 'image': '案の比較',
+           'approve': 'アプリの実装を始めるには「デザイン確定」と答えてください。直したい点があれば教えてください。', 'choose': 'アプリにする案を一つ選んでください。'},
+}
+
+
 def review_draft(manifest, judgement):
     manifest = Path(manifest).absolute()
     data = validate_draft(manifest, require_agent_review=False)['data']
@@ -597,13 +608,15 @@ def review_draft(manifest, judgement):
             links.append(f"[{candidate['title']} Figma]({link})")
         shown = ' · '.join(links) + '\n\n'
     if shown and app_review:
-        presentation = shown + '디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요. '
-        evidence = f"\n\n검토본 `{data['review_id']}` · `{actual['sha256']}`"
+        from direction_review_surface import review_locale
+        words = APPROVAL_TEXT[review_locale(data)]
+        presentation = shown + words['check'] + ' '
+        evidence = f"\n\n{words['review']} `{data['review_id']}` · `{actual['sha256']}`"
     if data.get('mode') == 'direct' and presentation:
         return {'manifest': str(manifest), 'draft_sha256': actual['sha256'],
                 'workflow_state': data['workflow_state'], 'workflow_symbol': data['workflow_symbol'],
                 'production_admitted': False, 'pending': 'Present the verified design and wait for explicit app approval.',
-                'presentation': presentation + '앱 구현을 시작하려면 “시안 확정”이라고 답해 주세요. 수정할 점이 있으면 알려 주세요.' + evidence}
+                'presentation': presentation + words['approve'] + evidence}
     if data.get('mode') == 'direct':
         return {'manifest': str(manifest), 'draft_sha256': actual['sha256'], 'packet_sha256': review_packet_sha256(data), 'workflow_state': data['workflow_state'],
                 'workflow_symbol': data['workflow_symbol'], 'review_page': str(surface), 'production_admitted': False,
@@ -621,8 +634,8 @@ def review_draft(manifest, judgement):
     question += '\nShow these actual candidate images and their review links together. Ask the human which exact candidate to carry forward, then wait. Reply with one candidate id; campaign type numbers or delegation are not style approval.\n'
     if presentation:
         choices = ' / '.join(c['id'] for c in data['candidates'])
-        question = presentation + f'앱으로 구현할 안을 하나 골라 주세요. ({choices})'
-        question += f"\n\n[검토 페이지]({data['review_surface']['path']}) · [시안 비교]({data['comparison_image']['path']})" + evidence
+        question = presentation + f"{words['choose']} ({choices})"
+        question += f"\n\n[{words['page']}]({data['review_surface']['path']}) · [{words['image']}]({data['comparison_image']['path']})" + evidence
         question += ''.join(f"\n\n{c['id']} · {c['title']} · `{c['sha256']}`" for c in data['candidates'])
     (manifest.parent / 'selection-prompt.txt').write_text(question)
     return {'manifest': str(manifest), 'draft_sha256': actual['sha256'], 'workflow_state': data['workflow_state'],

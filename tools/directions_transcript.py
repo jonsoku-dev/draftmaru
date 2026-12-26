@@ -390,7 +390,7 @@ def _app_human(draft, path, expected, *, request=None):
         presented = None
     if not decision:
         raise _facade().SelectionRequired('Present the current verified Figma review again, then wait for ' +
-                                ('시안 확정' if request else 'one exact candidate selection'))
+                                ('시안 확정, Approve design or デザイン確定' if request else 'one exact candidate selection'))
     answer = instruction or decision
     result = {'path': str(path), 'prefix_length': answer['prefix_length'], 'prefix_sha256': answer['prefix_sha256'],
               'text_sha256': hashlib.sha256(answer['text'].encode()).hexdigest(), 'candidate_id': choice['id']}
