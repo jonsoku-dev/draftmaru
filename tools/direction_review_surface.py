@@ -59,6 +59,13 @@ def _shrunk(card_id, preview, sizes, quality):
     return _SHRUNK[key]
 
 
+def review_locale(data):
+    """The one language that the graphs of the drafts declare, or Korean."""
+    declared = [decode_json(_read(candidate['product_graph'])).get('specification_locale') for candidate in data['candidates']]
+    locales = {value if isinstance(value, str) and value in ('ko', 'en', 'ja') else 'ko' for value in declared}
+    return next(iter(locales)) if len(locales) == 1 else 'ko'
+
+
 def _render(data, out):
     """Validate pinned inputs, then write the human-facing HTML and image together."""
     out = Path(out)
@@ -69,13 +76,7 @@ def _render(data, out):
     if type(version) is not int or version not in (1, REVIEW_SURFACE_VERSION):
         raise ValueError('Unknown review surface rendering version')
     catalog = decode_json(REVIEW_LOCALES.read_bytes())
-    languages = catalog['review.galleryV2.direct']
-    locale = 'ko'
-    if version == REVIEW_SURFACE_VERSION:
-        declared = [graph.get('specification_locale') for graph in graphs]
-        locales = {value if isinstance(value, str) and value in languages else 'ko' for value in declared}
-        if len(locales) == 1:
-            locale = next(iter(locales))
+    locale = review_locale(data) if version == REVIEW_SURFACE_VERSION else 'ko'
 
     def text(key):
         # Preserve the v1 Korean bytes for signed review replay.

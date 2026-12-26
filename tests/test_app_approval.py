@@ -28,10 +28,15 @@ def turn(path, text, role='user', phase='final_answer'):
                                              'content': [{'text': text}]}}) + '\n')
 
 
+def graph_in(locale):
+    return locale and {'version': 1, 'specification_locale': locale, 'nodes': [{'id': 'R', 'type': 'requirement', 'title': 'Read a note'}, {'id': 'S', 'type': 'screen', 'title': 'Reader'}],
+                       'edges': [{'from': 'R', 'to': 'S', 'type': 'appears on'}]}
+
+
 @contextmanager
-def reviewed():
+def reviewed(locale=None):
     # Isolate the decision from the native getter tests in test_native_flow_completeness.
-    with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f, \
+    with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp), graph_in(locale)) as f, \
          patch.object(figma_draft, 'require_complete_flow', create=True):
         manifest, _ = make_direct(f, REQUEST)
         data = json.loads(manifest.read_text())
@@ -97,6 +102,16 @@ class AppApprovalTests(unittest.TestCase):
             with patch.object(directions, '_native_review', return_value={'screens': [], 'file_key': 'sample'}), self.assertRaisesRegex(ValueError, 'No verified Figma entry screen'):
                 directions.review_draft(manifest, review)
 
+    def test_the_presentation_speaks_the_language_of_the_graph_and_its_own_answer_is_accepted(self):
+        for locale, answer in (('en', 'Approve design'), ('ja', 'デザイン確定')):
+            with self.subTest(locale), reviewed(locale) as (manifest, transcript, out, _):
+                shown = directions.review_draft(manifest, json.loads(manifest.read_text())['agent_review']['path'])
+                self.assertIn(answer, shown['presentation'])
+                self.assertNotRegex(shown['presentation'], '[가-힣]')
+                turn(transcript, shown['presentation'], 'assistant')
+                turn(transcript, answer)
+                self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['candidate_id'], 'A')
+
     def test_a_comparison_shows_both_frames_and_waits_for_one(self):
         with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f, patch.object(figma_draft, 'require_complete_flow'):
             data = json.loads(f.manifest.read_text())
@@ -129,6 +144,41 @@ class AppApprovalTests(unittest.TestCase):
                 write(f.selection_path, record)
                 with self.assertRaisesRegex(directions.SelectionRequired, 'App design decision or managed history changed'):
                     directions.require_selected(f.selection_path)
+
+    def test_the_written_prompt_of_a_figma_comparison_is_enough_to_choose(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            data = json.loads(f.manifest.read_text())
+            Path(data['brief']['path']).write_text('Figma native draft review. Compare two possible note-reading layouts.')
+            data.update(mode='compare', review_destination='figma', brief=directions.pin(data['brief']['path']), workflow_state='native-review-pending', workflow_symbol='NATIVE_REVIEW_PENDING')
+            evidence = write(f.manifest.parent / 'native.json', {'observed_at': '2026-12-11T03:00:00Z'})
+            write(f.manifest, data)
+            directions.review_draft(f.manifest, write(f.manifest.parent / 'critique.json', critique(data)))
+            report = {'passed': True, 'file_key': 'sample', 'page_id': '1:2', 'screens': [{'id': f'9:{index}', 'key': name + '.main'} for index, name in enumerate('AB', 2)]}
+            with patch.object(directions, '_native_review', return_value=report):
+                prompt = Path(directions.verify_native_review(f.manifest, evidence)['question']).read_text()
+                card = [{'type': 'function_call', 'name': 'request_user_input', 'call_id': 'card', 'arguments': json.dumps({'questions': [
+                            {'id': 'choice', 'question': prompt, 'options': [{'label': 'A'}, {'label': 'B'}]}]})},
+                        {'type': 'function_call_output', 'call_id': 'card', 'output': json.dumps({'answers': {'choice': {'answers': ['B']}}})}]
+                f.selection_path.unlink()
+                f.user_event.write_text(''.join(json.dumps({'timestamp': '2026-12-11T04:00:00Z', 'type': 'response_item', 'payload': row}) + '\n' for row in card))
+                self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
+                f.selection_path.unlink()
+                f.user_event.write_text('')
+                turn(f.user_event, prompt, 'assistant')
+                turn(f.user_event, 'B')
+                self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
+
+    def test_the_approval_of_the_guide_and_its_polite_forms_count(self):
+        for answer, approved in (('The design is final.', True), ('I approve the design', True), ('시안을 확정합니다.', True), ('デザインを確定してください', True),
+                                 ('Is the design final?', False), ('The design is not final.', False), ('시안 확정 전이에요', False)):
+            with self.subTest(answer), reviewed() as (manifest, transcript, out, shown):
+                turn(transcript, shown, 'assistant')
+                turn(transcript, answer)
+                if approved:
+                    self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['candidate_id'], 'A')
+                else:
+                    with self.assertRaises(directions.SelectionRequired):
+                        directions.record_direct_admission(manifest, transcript, out)
 
     def test_an_interrupted_or_foreign_history_does_not_approve(self):
         def call(transcript, name, arguments, answer=None):

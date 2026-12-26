@@ -8,8 +8,17 @@ from design_intent import MAY_EXCLUDE
 FIGMA = r'(?:figma|피그마|フィグマ)'
 # Excluding a transport, optional mode or host tool does not exclude the design file.
 CAPABILITY = r'(?:mcp|dev\s*mode|dev\s*모드|개발(?:자)?\s*모드|開発モード|computer\s*use|컴퓨터\s*사용|hooks?)'
-LOCAL = (r'\blocal[-\s]+html\b|\b(?:html|web)[-\s]+only\b|\bonly\s+(?:local\s+)?html\b|'
-         r'로컬\s*html|html로만|html\s*(?:화면|페이지|파일|시안)?\s*만(?!들)|웹\s*(?:페이지|사이트|화면|시안)?\s*만(?!들)|html\s*(?:だけ|のみ)')
+# A part of Figma, or a copy that somebody can see without it. Leaving that out leaves the design file in.
+FEATURE = (r'(?:ai|comments?|variables?|styles?|plug-?ins?|widgets?|annotations?|community|auto[-\s]?layout)(?![a-z])|'
+           r'댓글|코멘트|주석|변수|스타일|플러그인|위젯|커뮤니티|오토\s*레이아웃|コメント|注釈|変数|バリアブル|スタイル|プラグイン|ウィジェット|コミュニティ|オートレイアウト')
+SEEN_WITHOUT = (rf'\beven\s+without\s+{FIGMA}|\b(?:people|anyone|everyone|someone|those|colleagues|clients?)\s+without\s+{FIGMA}|'
+                rf'\b(?!you\b)\w+\s+can\s+(?:view|see|open|read|check|share)\b[^,;.!?\n]*?\bwithout\s+{FIGMA}|{FIGMA}\s*(?:이|가)?\s*없(?:이|어)도(?!\s*(?:돼|되|괜찮|좋|가능))')
+# "Also save a local HTML copy" adds a file. It leaves nothing out.
+EXTRA_LOCAL = (r'\b(?:also|additionally)\b[^.!?\n]*?\blocal[-\s]+html\b(?!\s+only)|\blocal[-\s]+html\b(?=\s+(?:\w+\s+)?(?:copy|backup|export|too|as\s+well)\b)|'
+               r'로컬\s*html\s*(?:파일|사본|버전)?(?:을|를|로)?\s*(?:도(?![가-힣])|같이|함께|추가)')
+WEB_ONLY = r'(?:\bweb[-\s]+only\b|웹\s*(?:페이지|사이트|화면|시안)?\s*만(?!들))'
+LOCAL = (r'\blocal[-\s]+html\b|\bhtml[-\s]+only\b|\bonly\s+(?:local\s+)?html\b|'
+         r'로컬\s*html|html로만|html\s*(?:화면|페이지|파일|시안)?\s*만(?!들)|html\s*(?:だけ|のみ)|' + WEB_ONLY + r'(?!\s*(?:먼저|우선|first\b))')
 NO_FIGMA = (rf'(?:\bwithout(?:\s+using)?|\bno(?:\s+need\s+for)?|\bexclude|\bskip|\binstead\s+of|'
             rf'do\s+not\s+(?:use|create(?:\s+an?)?)|don.t\s+(?:use|create(?:\s+an?)?))\s+{FIGMA}|'
             rf'{FIGMA}\s+(?:is\s+)?not\s+needed|'
@@ -27,15 +36,15 @@ MAY_BAN = (rf"\b(?:not|never|no|don['’]?t|without|skip|avoid|instead|rather|ou
            rf"\bleave\s+{FIGMA}|{FIGMA}\S{{0,3}}\s*(?:\S+\s*)?(?:지\s*(?:마|말)|안\s*(?:써|쓰|쓸|할|해)|말고|빼|됐고|나중|필요\s*없|ないで|[な無]し|抜き|やめ|後で|not\s+(?:needed|necessary)|later)")
 
 
-def _without_tools(text):
-    s = re.sub(r'figma[-\s]*flow|피그마\s*플로우', ' ', text or '', flags=re.I)
+def without_tools(text):
+    s = re.sub(r'figma[-\s]*flow|피그마\s*플로우|' + SEEN_WITHOUT + '|' + EXTRA_LOCAL, ' ', text or '', flags=re.I)
     # Keep other occurrences of Figma (including attached Korean particles) intact.
-    return re.sub(rf'{FIGMA}\s*(?:의\s*)?{CAPABILITY}', ' optional-tool ', s, flags=re.I)
+    return re.sub(rf"{FIGMA}\s*(?:의\s*)?{CAPABILITY}|{FIGMA}(?:['’]s|の)?[ \t]*(?:의[ \t]*)?(?:{FEATURE})", ' optional-tool ', s, flags=re.I)
 
 
 def read(text):
     """The destination that the text names, and whether the wording leaves no doubt."""
-    s = _without_tools(text)
+    s = without_tools(text)
     if not re.search(FIGMA, s, re.I):
         return ('local' if re.search(LOCAL, s, re.I) else None), True
     bans = [m for m in re.finditer(NO_FIGMA, s, re.I)
@@ -73,10 +82,16 @@ def unclear(text):
     return None if read(text)[1] else 'The request names Figma next to words that can exclude or postpone it. State figma or local'
 
 
+def bans_figma(text):
+    """A later message plainly leaves out Figma. "Web only" can also leave out the app, so bans_work asks about it."""
+    from design_intent import native_excluded
+    return native_excluded(re.sub(WEB_ONLY, ' ', text, flags=re.I))
+
+
 def bans_work(text):
     """A later message can forbid work in Figma. "The button is not visible in Figma" only reports something."""
-    named, sure = read(text)
-    return named == 'local' and not sure or named == 'figma' and bool(re.search(MAY_BAN, _without_tools(text), re.I))
+    named, _ = read(text)
+    return named == 'local' or named == 'figma' and bool(re.search(MAY_BAN, without_tools(text), re.I))
 
 
 def resolve(brief, *, explicit=None, graph_requires=False, context=None):

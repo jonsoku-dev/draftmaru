@@ -16,7 +16,7 @@ MAY_EXCLUDE = (r"\b(?:no|not|never|none|without|except|cannot|instead|rather|avo
 # Any word that can stop the author. It can also name a part of the product, so alone it is only a doubt.
 _NOT_ON = r"\b(?:do\s+not|don['’]?t|never)\s+(?:proceed|continue|start|go\s+(?:on|ahead))"
 _STOP_EN = r'(?:cancel|stop|pause|abort|halt|revoke|reselect|wait)'
-_STOP_KO = r'(?:취소|중단|중지|정지|스톱|보류|다시\s*선택)'
+_STOP_KO = r'(?:취소|중단|중지|정지|스톱|보류|다시\s*선택(?!(?:할\s*)?\s*필요\s*없|.{0,4}안\s*해도))'
 _STOP_JA = r'(?:キャンセル|中止|中断|停止|ストップ|保留|取り消し)'
 _MAY_STOP = re.compile(rf'\b{_STOP_EN}\b|\bhold\s+(?:off|on)\b|{_NOT_ON}|{_STOP_KO}|그만|멈춰|잠깐|잠시만|기다려|기다리|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|'
                        rf'{_STOP_JA}|待って|[止や]め(?:て|る|よう|ます)|(?:進め|続け|始め)ないで', re.I)
@@ -56,6 +56,18 @@ _ORDER = re.compile('|'.join((
     rf"(?:^\W*|、|まだ|これ以上|{_WORK_JA})\s*(?:進め|続け|始め)ないで")), re.I)
 
 
+# A plain ban of the whole work: "Do not create it." "Do not make the header bigger" only changes the design.
+_BANNED = re.compile('|'.join((
+    rf"\b(?:do\s+not|don['’]?t|never)\s+(?:create|build|design|make|draw|produce)\b(?!\s+(?:\w+\s+)?app\b)(?:{_THE_WORK}|\s+(?:anything|more))*(?:{_END}|\s*,)",
+    rf"^\W*(?:(?:{_NOW_KO}|{_WORK_KO}|이거|그거|이건|그건|아직|더|더\s*이상|아무것도|본제작(?:은|을)?)\s*)*(?:(?:만들|제작하|디자인하|그리)지\s*(?:마|말)|(?:제작|생성)\s*금지)",
+    rf"^\W*(?:(?:まだ|もう|これ以上|何も|それ[をは]?|これ[をは]?|{_WORK_JA})[、\s]*)*(?:作ら|作成し|制作し|描か|デザインし)ないで")), re.I)
+
+
+# "Do not stop" and "I'll wait" let the work go on.
+_NO_STOP = (r"\b(?:do\s+not|don['’]?t|never|no\s+need\s+to|without)\s+(?:stop|cancel|paus|wait|abort)\w*|\b(?:I|we)(?:['’]ll|\s+will|\s+can)\s+wait\b|\bcan(?:['’]?t|not)\s+wait\b|"
+            r'(?:취소|중단|중지|보류)(?:하)?지\s*(?:마|말)|멈추지\s*(?:마|말)|기다리(?:고\s*있|겠)|待って(?:い)?ます|(?:中止|中断|停止)しないで|止めないで')
+
+
 def _sentence(pattern, text, ignored):
     parts = re.split(r'[.!?。！？\n]+', re.sub(ignored, ' ', _without_urls(text), flags=re.I | re.M))
     return next((part.strip() for part in parts if pattern.search(part.strip())), None)
@@ -73,7 +85,11 @@ def authoring_held(text):
 
 def stop_unclear(text):
     """The sentence with a stop word that can also name a part of the product, or None. Only the user can tell."""
-    return None if stop_order(text) else _sentence(_MAY_STOP, text, _CONTROL)
+    return None if stop_order(text) else _sentence(_MAY_STOP, text, _CONTROL + '|' + _NO_STOP)
+
+
+def work_banned(text):
+    return _sentence(_BANNED, text, _CONTROL + '|' + _PRODUCT) is not None
 
 
 def goes_on(text):
@@ -83,16 +99,51 @@ def goes_on(text):
                 and not re.search(_NOT_ON + r"|\bnot\s+(?:go|continue|proceed)|지\s*(?:마|말|않)|ないで|안\s*(?:해|하)", text, re.I))
 
 
+_LOOK_ONLY = r'research[ -]?only|inspect[ -]?only|조사만|리서치만|분석만|검토만|열람만|調査のみ'
+
+
+def scope_unclear(text):
+    """The user can mean that the design work ends too. A ban on the app code alone does not say so."""
+    return bool(re.search(_LOOK_ONLY + r'|구현(?:하지\s*(?:마|말)|\s*금지)|(?:do\s+not|don.t|never)\s+(?:implement|(?:build|make|create)\s+(?:\w+\s+)?app)\b', text, re.I))
+
+
 def authoring_excluded(text):
     if re.search(r'^\s*(?:please\s+)?(?:how\s+(?:do|can|to|should)|explain)\b|'
                  r'(?:방법|절차)(?:만|을|를)?\s*(?:설명|알려)|설명만\s*해|'
                  r'(?:디자인|시안)(?:은|는|을|를)?\s*(?:제외|없이|금지|말고)|'
                  r'\b(?:no|without|skip|exclude)\s+(?:the\s+)?design\b(?!\s+system)', text, re.I):
         return True
-    return bool(re.search(r'research[ -]?only|inspect[ -]?only|references?\s+only|조사만|리서치만|분석만|참고만|참조만|검토만|열람만|調査のみ|(?:do not|don.t|never)\s+(?:create|build|design|make|implement)|(?:만들|제작하|디자인하|구현하)지\s*(?:마|말)|(?:제작|생성|구현)\s*금지', text, re.I))
+    return bool(re.search(_LOOK_ONLY + r'|references?\s+only|참고만|참조만|(?:do not|don.t|never)\s+(?:create|build|design|make|implement)|(?:만들|제작하|디자인하|구현하)지\s*(?:마|말)|(?:제작|생성|구현)\s*금지', text, re.I))
 
 
-def authoring_requested(text):
+def later_excluded(text):
+    """A question such as "How do I open the file?" during the work ends nothing."""
+    return authoring_excluded(re.sub(r'^\s*(?:please\s+)?(?:how\s+(?:do|can|to|should)|explain)\b[^.?!\n]*|(?:방법|절차)(?:을|를)?\s*(?:설명|알려)', ' ', text, flags=re.I))
+
+
+# A plain order for one draft, in the words that people use for it.
+_ONE_EN = r'(?:me\s+)?(?:just\s+|only\s+)?(?:one|1|a\s+single)\b'
+_ONE_KO = r'\s*(?:딱\s*)?(?:하나|한\s*(?:가지|개|장)|1\s*(?:개|장))(?:만)?'
+_WANT_EN = r"(?:I|we)(?:\s+(?:only|just))?(?:\s+(?:need|want)|(?:['’]d|\s+would)\s+like)"
+_MAKE_KO = r'(?:디자인|그려|그리|만들|제작|시안|보여\s*(?:줘|줄래|주세요)|부탁|필요|있으면)'
+_MAKE_JA = r'(?:デザイン|作|制作|描|見せて|お願い|必要|欲し|ほし)'
+_ASKS_FOR_ONE = (rf"\b(?:draw|sketch|mock\s+up|prepare|produce|show\s+me|give\s+me)\s+{_ONE_EN}|\b(?:draw|sketch)\s+(?:an?|the|this)\b|"
+                 rf"\b{_WANT_EN}\s+{_ONE_EN}|"
+                 r'디자인\s*(?:하나(?:만)?\s*)?(?:해\s*(?:줘|줄래|주세요|주십시오|라|봐)|부탁)|(?:그려|그리)\s*(?:줘|줄래|주세요|자|세요)|'
+                 r'(?:시안|디자인|화면|페이지)(?:은|는|이|을|를)?' + _ONE_KO + r'\s*(?:보여\s*(?:줘|줄래|주세요)|부탁|필요해|있으면|면\s*(?:돼|되|충분))|'
+                 r'(?:デザイン|作成|制作)を?(?:して(?:ください|下さい|くれ|ほしい|欲しい|\W*$)|お願い)|描いて|'
+                 r'(?:[1１一]案|(?:案|デザイン)[をは]?(?:[1１一]つ|ひとつ))(?:だけ)?(?:で|を|見せて|お願い)|(?:画面|ページ|案|デザイン)[がをは]?(?:[1１一]つ|ひとつ)(?:だけ)?(?:お願い|見せて|必要|欲し|ほし)')
+
+# Several designs. A gallery page also shows designs and an inbox drafts, so these words count only in an order or with a choice of the user.
+_SEVERAL = (r'(?:[23]|two|three)\s+(?:(?:different|distinct|possible|design|full)\s+)*(?:designs|drafts)\b|디자인(?:을|를)?\s*(?:두|세|2|3)\s*(?:가지|개)|(?:두|세|2|3)\s*(?:가지|개)(?:의)?\s*디자인|'
+            r'[23２３二三]\s*案(?![目件])|(?:案|デザイン)[をは]?\s*(?:[23２３二三]つ|ふたつ|みっつ)')
+_SEVERAL_ORDERED = (rf"\b(?:(?:show|give|send)\s+(?:me|us)|make|create|design|draw|sketch|prepare|produce|{_WANT_EN}(?:\s+to\s+see)?|(?:can|could)\s+I\s+(?:see|have))\s+(?:me\s+)?(?:{_SEVERAL})(?!\s+(?:in|on)\s+(?:the|each|every)\b)|"
+                    rf"(?:{_SEVERAL})(?:만|를|을|로|으로|を|ほど|で)?\s*(?:(?:보여|만들어|그려|뽑아|제안해|준비해|해)?\s*(?:줘(?!야)|줄래|주세요)|부탁|作(?:って|成)|見せて|出して|ください|お願い|描いて|提案して|欲し|ほし)")
+_PICKS = (r"\bI(?:['’]ll|\s+will|\s+can|\s+want\s+to|\s+would\s+like\s+to)?\s+(?:pick|choose|select|decide)\b|\blet\s+me\s+(?:pick|choose|select|decide)\b|"
+          r'고를게|고르(?:겠|고\s*싶)|골라\s*볼|선택할게|選び(?:ます|たい)|選ばせ')
+
+
+def authoring_requested(text, *, later=False):
     """A URL supplies context; only creation, reproduction or delegation grants action."""
     if authoring_held(text) or authoring_excluded(text) or re.search(
             r'(?:프롬프트|요청)(?:에서는|이라면|인\s*경우)|\b(?:if|whenever)\s+(?:the\s+)?(?:user|request|brief)\b', text, re.I):
@@ -100,12 +151,12 @@ def authoring_requested(text):
     if requires_figma_first(text):
         return True
     intent = _without_urls(text)
-    return bool(re.search(r'\b(?:create|build|redesign|implement|make|reproduce|recreate|pick|choose)\b|(?:^|[.!?\n]\s*)(?:please\s+)?design\s+|\b(?:can|could|would)\s+you\s+(?:please\s+)?design\s+|디자인해(?:줘|주세요|라|봐)|디자인하(?:자|세요)|\b(?:use|follow|match)\s+(?:(?:the|this|that|provided|attached|existing)\s+)*(?:design|screen|reference)|만들|제작|구현|유지|따라|그대로|골라|정해|알아서.{0,12}(?:해줘|진행)|作成|作って|使って', intent, re.I))
+    return bool(re.search(r'\b(?:create|build|redesign|implement|make|reproduce|recreate|pick|choose)\b|(?:^|[.!?\n]\s*)(?:please\s+)?design\s+|\b(?:can|could|would)\s+you\s+(?:please\s+)?design\s+|디자인해(?:줘|주세요|라|봐)|디자인하(?:자|세요)|\b(?:use|follow|match)\s+(?:(?:the|this|that|provided|attached|existing)\s+)*(?:design|screen|reference)|만들|제작|구현|유지|따라|그대로|골라|정해|알아서.{0,12}(?:해줘|진행)|作成|作って|使って' + ('' if later else '|' + _ASKS_FOR_ONE), intent, re.I))
 
 
 def native_excluded(text):
     """The text plainly leaves out Figma. A doubtful wording is a question for the host, not a ban."""
-    from review_destination import read
+    from review_destination import read, without_tools
     target = r'(?:figma|피그마|フィグマ)'
     prohibited = (target + r'(?:는|은|에|에서|을|를)?\s*'
                   r'(?:(?:작업|사용|접근|진입)(?:하)?(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)|\s*금지)|들어가(?:지\s*(?:마|말)|면\s*안\s*(?:돼|되)))|'
@@ -114,7 +165,7 @@ def native_excluded(text):
                  r'\b(?:proceed|work|respond)\s+(?:in\s+)?text\s+only\b|'
                  r'텍스트(?:로만|만으로)\s*(?:진행|작업|응답|설명|답변|해줘)|^\s*텍스트만[.!]?\s*$|'
                  r'텍스트\s*전용(?:으로)?\s*(?:진행|작업)|文字のみ')
-    return read(text) == ('local', True) or bool(re.search(prohibited + '|' + text_only, text, re.I))
+    return read(text) == ('local', True) or bool(re.search(prohibited + '|' + text_only, without_tools(text), re.I))
 
 
 UI = (r'\b(?:apps?|applications?|websites?|web|landing|dashboard|pages?|games?|campaign|screens?|ui|front[- ]?end)\b|'
@@ -192,13 +243,24 @@ def requires_figma_first(prompt, *, context=None):
     return _combined(prior + '\n' + text)
 
 
-def direction_mode(text):
+def direction_mode(text, *, later=False):
+    """How many designs the request asks for. A `later` message mostly talks about the design at hand, so there only the strict words count."""
     def hit(pattern):
         return re.search(pattern, text, re.I)
     if authoring_excluded(text) or authoring_held(re.sub(SELECTION_WAIT, '', text, flags=re.I)):
         return {'mode': 'inspect-context', 'basis': 'non_authoring_request', 'request_quote': None}
     no_compare = hit(r'no\s+compar(?:e|ison|isons)|without\s+compar|do not compare|don.t compare|비교\s*(?:없이|하지\s*(?:마|않|말)|안\s*(?:해|하))|比較(?:なし|しない)')
-    compare = hit(r'compare|comparison|alternatives|비교|여러\s*시안|比較|(?:[23]|two|three)\s*(?:directions|concepts|시안)|시안\s*(?:두|세|2|3)\s*(?:가지|개)|(?:두|세)\s*(?:가지|개)\s*(?:시안|방향)')
+    compare = hit(r'compare|comparison|alternatives|비교|여러\s*시안|比較|(?:[23]|two|three)\s*(?:(?:different|distinct|possible|design)\s+)?(?:directions|concepts|시안)|시안(?:을|를)?\s*(?:두|세|2|3)\s*(?:가지|개)|(?:두|세)\s*(?:가지|개)\s*(?:시안|방향)')
+    single = hit(r'(?:single|one)\s+(?:direction|concept|design)|(?:한\s*가지|한|하나의?|단일)\s*(?:시안|방향)|(?:시안|방향)\s*(?:하나|한\s*가지|1개)(?:만)?')
+    if not later:
+        one = _ONE_EN + r'\s+(?:[\w-]+\s+){0,3}(?:screen|page|draft|version|mockup|layout|design)\b'
+        single = single or hit(
+            r'(?:시안|방향|디자인)(?:은|는|이|을|를)?' + _ONE_KO + r'|(?:화면|페이지)(?:은|는|이|을|를)?' + _ONE_KO + r'(?:면\s*(?:돼|되|충분)|(?:를|로)?(?![가-힣])[^.!?\n]{0,15}?' + _MAKE_KO + r')|'
+            rf"\b(?:design|draw|sketch|create|make|build|mock\s+up|show|give|{_WANT_EN})\s+{one}|\b(?:just|only)\s+{one}|"
+            r'\b(?:one|1|a\s+single)\s+(?:draft|version|mockup|design)\s+(?:is|will\s+be|would\s+be)\s+(?:enough|fine|ok|okay|plenty)\b|'
+            r'(?<![第\d１-９])[1１一]案(?![目件])|(?:案|デザイン)[がをは]?(?:[1１一]つ|ひとつ)|'
+            r'(?:(?:画面|ページ)[がをは]?(?:[1１一]つ|ひとつ|[1１一]枚)|(?<![第\d１-９])[1１一]画面)(?:だけ|のみ)?[をが]?[^。！？\n]{0,15}?' + _MAKE_JA)
+        compare = compare or hit(_SEVERAL if hit(_PICKS) else _SEVERAL_ORDERED if not single else r'(?!)')
     wait = hit(SELECTION_WAIT)
     comparison_requested = compare and not no_compare
     if compare and no_compare:
@@ -212,9 +274,11 @@ def direction_mode(text):
         return {'mode': 'compare', 'basis': 'requested_comparison_or_selection', 'request_quote': (wait or compare).group()}
     if requires_figma_first(text):
         return {'mode': 'direct', 'basis': 'design_then_implementation', 'request_quote': text.strip()}
-    single = hit(r'(?:single|one)\s+(?:direction|concept|design)|(?:한\s*가지|한|하나의?|단일)\s*(?:시안|방향)|(?:시안|방향)\s*(?:하나|한\s*가지|1개)(?:만)?')
     reference = hit(r'(?:match|follow|use|reproduce)\s+(?:the\s+)?(?:provided|attached|existing)\s+(?:reference|design|design system)|(?:match|follow|use|reproduce)\s+(?:this|that)\s+(?:screen|design|reference)|(?:첨부(?:한|된)?|기존|이|그)\s*(?:레퍼런스|화면|디자인(?:\s*시스템)?).{0,20}(?:그대로|따라|유지)')
-    if reference is None and hit(r'https?://\S+') and authoring_requested(text):
+    if not later:
+        reference = reference or hit(r'(?:첨부(?:한|된)?|기존|이|그)\s*(?:레퍼런스|화면|디자인(?:\s*시스템)?).{0,20}(?:맞춰|맞게)|'
+                                     r'(?:既存|添付|提供|この|その)(?:の|した|された)?(?:デザイン(?:システム)?|画面|リファレンス|参考).{0,20}(?:合わせ|沿っ|従っ|通り|とおり|まま|使って|再現)')
+    if reference is None and hit(r'https?://\S+') and authoring_requested(text, later=later):
         reference = hit(r'https?://\S+')
     # A palette alone is insufficient; require separate type, layout and palette constraints.
     constraints = all(hit(p) for p in (r'font|typeface|서체|폰트', r'layout|grid|column|레이아웃|그리드|열', r'#[0-9a-f]{6}\b|palette|팔레트'))

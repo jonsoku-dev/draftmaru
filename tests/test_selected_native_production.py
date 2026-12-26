@@ -158,6 +158,22 @@ class SelectedProductionTests(unittest.TestCase):
             ('Only explicitly authorized addition of selected-component design_system', lambda case: case.graph.update(design_system={}), lambda case: case.request.update(categories=['contrast'])),
             ('Reference authority cannot replace campaign art', None, lambda case: case.request.update(reference_assets={'art': {}})))
 
+    def test_a_korean_or_japanese_request_authorizes_its_change(self):
+        for directive, refusal in (('요약 글자 대비를 높여 줘.', None), ('要約の文字のコントラストを上げてください。', None), ('대비를 높여줘', None), ('대비 고쳐', None),
+                                   (' ', 'literal production directive'), ('동기화 해줘', 'explicitly authorize'), ('この案で画面の制作を進めてください。', 'explicitly authorize')):
+            with self.subTest(directive):
+                self.user_file.write_text(json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': directive}}) + '\n')
+                message = list(directions._messages(self.user_file))[0]
+                self.request.update(categories=['contrast'], user={'path': str(self.user_file), 'prefix_length': message['prefix_length'],
+                                                                   'prefix_sha256': message['prefix_sha256'], 'directive': directive})
+                self.selected['human'] = copy.deepcopy(self.request['user'])
+                write(self.request_path, self.request)
+                if refusal:
+                    with self.assertRaisesRegex(ValueError, refusal):
+                        self.check()
+                else:
+                    self.check()
+
     def test_a_contrast_surface_stays_behind_its_text_inside_the_screen(self):
         def move_behind(case):
             case.screen['layers'].reverse()

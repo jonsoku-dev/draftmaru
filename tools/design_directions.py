@@ -18,7 +18,7 @@ import shutil
 import uuid
 
 import workflow
-from design_intent import implementation_excluded, requires_figma_first
+from design_intent import authoring_requested, direction_mode, implementation_excluded, requires_figma_first
 from workflow import State, Event, Guard, VerifiedFact
 import private_io
 import runtime_limits
@@ -38,7 +38,7 @@ from directions_transcript import (
     _direct_human,
     _direct_transition, _human, _messages,
     _persist_admission, _require_fresh_decision,
-    precheck_direct_authority, record_direct_admission,
+    precheck_direct_authority, record_direct_admission, NOT_A_DIRECT_REQUEST,
 )
 
 class SelectionRequired(ValueError):
@@ -500,6 +500,7 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     stated = review_destination or source.get('review_destination')
     destination = resolve(current(brief_pin).read_text(), explicit=stated, graph_requires=bool(graph_requires))
     doubt = None if stated else unclear(current(brief_pin).read_text())
+    open_points = [{'topic': 'destination', 'option': '--review-destination', 'reason': f'{doubt}. This draft uses {destination}.'}] if doubt else []
     data = {'schema': 'draftmaru-design-directions-v1', 'revision': 1, 'review_id': str(uuid.uuid4()),
             'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
             'project_root': str(project), 'brief': brief_pin, 'research': research_pin, 'content': content, 'candidates': candidates,
@@ -513,6 +514,9 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
         data['mode'] = mode
         if mode == 'direct':
             data['direct_instruction'] = source.get('direct_instruction')
+            request = (data['direct_instruction'] or {}).get('request_text')
+            if isinstance(request, str) and not (authoring_requested(request) and direction_mode(request)['mode'] == 'direct'):
+                open_points.append({'topic': 'mode', 'option': '--mode', 'reason': NOT_A_DIRECT_REQUEST})
     layout_record = source.get('native_layout') or (source.get('native_target') or {}).get('layout')
     if layout_record:
         layout_record = {'path': layout_record} if isinstance(layout_record, str) else layout_record
@@ -544,10 +548,21 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     if judgement:
         return review_draft(manifest, judgement)
     return {'manifest': str(manifest), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
-            **({'unclear': [{'topic': 'destination', 'option': '--review-destination', 'reason': f'{doubt}. This draft uses {destination}.'}]} if doubt else {}),
+            **({'unclear': open_points} if open_points else {}),
             'draft_content_sha256': digest(candidates), 'comparison_image': surface['comparison_image'],
             'executed': ['validate-existing-visible-candidates', 'write-exploratory-gallery'],
             'next_action': 'Agent must inspect actual images/notes/palette, record concrete judgement, then run review. No production.'}
+
+
+# The final message of an app review, in the language that the graph declares. Each text names an answer that admit-direct accepts.
+APPROVAL_TEXT = {
+    'ko': {'check': '디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요.', 'review': '검토본', 'page': '검토 페이지', 'image': '시안 비교',
+           'approve': '앱 구현을 시작하려면 “시안 확정”이라고 답해 주세요. 수정할 점이 있으면 알려 주세요.', 'choose': '앱으로 구현할 안을 하나 골라 주세요.'},
+    'en': {'check': 'Please check the design system, the plan and notes of each screen, and the way there and back.', 'review': 'Review', 'page': 'Review page', 'image': 'Comparison',
+           'approve': 'To start the app, answer “Approve design”. If something needs a change, say what.', 'choose': 'Choose one design to build as the app.'},
+    'ja': {'check': 'デザインシステム、画面ごとの仕様と注釈、画面の移動と戻り方を確認してください。', 'review': 'レビュー', 'page': 'レビューページ', 'image': '案の比較',
+           'approve': 'アプリの実装を始めるには「デザイン確定」と答えてください。直したい点があれば教えてください。', 'choose': 'アプリにする案を一つ選んでください。'},
+}
 
 
 def review_draft(manifest, judgement):
@@ -580,8 +595,9 @@ def review_draft(manifest, judgement):
     data['comparison_image'] = pin(written['comparison_image'])
     _write_record(manifest, data)
     actual = pin(manifest)
-    presentation = None
-    if data.get('native_review') and _app_review(data):
+    presentation, shown = None, ''
+    app_review = _app_review(data)
+    if data.get('native_review') and (app_review or data.get('mode') == 'compare'):
         report = _native_review(manifest, data)
         links = []
         for candidate in data['candidates']:
@@ -590,13 +606,17 @@ def review_draft(manifest, judgement):
                 raise ValueError('No verified Figma entry screen for ' + candidate['id'])
             link = f"https://www.figma.com/design/{report['file_key']}/?node-id={screen['id'].replace(':','-')}"
             links.append(f"[{candidate['title']} Figma]({link})")
-        presentation = ' · '.join(links) + '\n\n디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요. '
-        evidence = f"\n\n검토본 `{data['review_id']}` · `{actual['sha256']}`"
+        shown = ' · '.join(links) + '\n\n'
+    if shown and app_review:
+        from direction_review_surface import review_locale
+        words = APPROVAL_TEXT[review_locale(data)]
+        presentation = shown + words['check'] + ' '
+        evidence = f"\n\n{words['review']} `{data['review_id']}` · `{actual['sha256']}`"
     if data.get('mode') == 'direct' and presentation:
         return {'manifest': str(manifest), 'draft_sha256': actual['sha256'],
                 'workflow_state': data['workflow_state'], 'workflow_symbol': data['workflow_symbol'],
                 'production_admitted': False, 'pending': 'Present the verified design and wait for explicit app approval.',
-                'presentation': presentation + '앱 구현을 시작하려면 “시안 확정”이라고 답해 주세요. 수정할 점이 있으면 알려 주세요.' + evidence}
+                'presentation': presentation + words['approve'] + evidence}
     if data.get('mode') == 'direct':
         return {'manifest': str(manifest), 'draft_sha256': actual['sha256'], 'packet_sha256': review_packet_sha256(data), 'workflow_state': data['workflow_state'],
                 'workflow_symbol': data['workflow_symbol'], 'review_page': str(surface), 'production_admitted': False,
@@ -608,14 +628,14 @@ def review_draft(manifest, judgement):
                 'review_page': str(surface), 'comparison_image': written['comparison_image'],
                 'executed': ['validate-agent-review', 'write-exploratory-review-surface'],
                 'pending': 'Actual native draft import/readback with annotations, foundations and prototype+return is required before human selection.'}
-    question = f"Review {data['review_id']}\nManifest SHA256 {actual['sha256']}\n"
+    question = shown + f"Review {data['review_id']}\nManifest SHA256 {actual['sha256']}\n"
     question += f"Review surface {data['review_surface']['path']}\nComparison image {data['comparison_image']['path']}\n"
     question += '\n'.join(f"{c['id']}: {c['title']} · {c['sha256']}" for c in data['candidates'])
     question += '\nShow these actual candidate images and their review links together. Ask the human which exact candidate to carry forward, then wait. Reply with one candidate id; campaign type numbers or delegation are not style approval.\n'
     if presentation:
         choices = ' / '.join(c['id'] for c in data['candidates'])
-        question = presentation + f'앱으로 구현할 안을 하나 골라 주세요. ({choices})'
-        question += f"\n\n[검토 페이지]({data['review_surface']['path']}) · [시안 비교]({data['comparison_image']['path']})" + evidence
+        question = presentation + f"{words['choose']} ({choices})"
+        question += f"\n\n[{words['page']}]({data['review_surface']['path']}) · [{words['image']}]({data['comparison_image']['path']})" + evidence
         question += ''.join(f"\n\n{c['id']} · {c['title']} · `{c['sha256']}`" for c in data['candidates'])
     (manifest.parent / 'selection-prompt.txt').write_text(question)
     return {'manifest': str(manifest), 'draft_sha256': actual['sha256'], 'workflow_state': data['workflow_state'],
