@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -51,6 +52,7 @@ class WebDesignMediaTests(unittest.TestCase):
     def test_media_policy_rejects_unreviewed_private_hosts_and_allows_exact_local_origin(self):
         reviewed = {'http://127.0.0.1:8871'}
         _request_policy('http://127.0.0.1:8871/asset.png', 'http://127.0.0.1:8871', reviewed)
+        _request_policy('http://localhost:8871/asset.png', 'http://localhost:8871', {'http://localhost:8871'})
         with self.assertRaisesRegex(ValueError, 'reviewed local app origin'):
             _request_policy('http://127.0.0.1:9999/asset.png', 'http://127.0.0.1:8871', reviewed)
         with self.assertRaisesRegex(ValueError, 'Private'):
@@ -75,11 +77,14 @@ class WebDesignMediaTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         self.addCleanup(server.shutdown)
-        answers = iter(('93.184.216.34', '127.0.0.1'))
-        with patch('socket.getaddrinfo', lambda host, port, *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (next(answers), port))]):
-            result = _fetch(f'http://rebind.example:{server.server_port}/a.png', page_origin='https://example.com')
-        self.assertIn('private address', result['reason'])
-        self.assertEqual(requests, [])
+        for scheme in ('http', 'https'):
+            answers = iter(('93.184.216.34', '127.0.0.1'))
+            # The local server has no certificate, so HTTPS connects without one here.
+            with (self.subTest(scheme), patch('http.client.HTTPSConnection.connect', http.client.HTTPConnection.connect),
+                  patch('socket.getaddrinfo', lambda host, port, *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (next(answers), port))])):
+                result = _fetch(f'{scheme}://rebind.example:{server.server_port}/a.png', page_origin='https://example.com')
+                self.assertIn('private address', result['reason'])
+                self.assertEqual(requests, [])
 
     def test_svg_normalizes_metadata_comments_and_short_hex(self):
         raw = b'''<?xml version="1.0"?>\n<!--export note--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2" preserveAspectRatio="xMidYMid"><title>mark</title><g id="shape" fill="#0D0"><path d="M0 0h2v2z"/></g></svg>'''
@@ -181,6 +186,7 @@ class MediaRuleTest(unittest.TestCase):
         stop = '<stop offset="0"/>'
         for body, words in (
                 ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<use href="#gone"/>', 'unsupported content'), ('<g id="a"><use href="#a"/></g>', 'unsupported content'),
+                ('<path id="a"/><use href="#a" x="50%"/>', 'unsupported content'), ('<path stroke-linecap="wide"/>', 'plain numbers or keywords'),
                 ('<defs><clipPath/></defs>', 'clip paths need unique'), ((clip % '') * 2, 'clip paths need unique'), ((fade % ('', stop)) * 2, 'gradients need unique'),
                 (fade % (' gradientUnits="page"', stop), 'coordinate system'), (fade % (' xmlns:a="urn:a" a:gradientUnits="page"', stop), 'coordinate system'), (fade % (' x1="wide"', stop), 'outside bounded'),
                 (fade % (' x1="99999"', stop), 'outside bounded'), (fade % ('', ''), 'one to thirty two'), (fade % ('', '<stop offset="half"/>'), 'must be normalized'),
@@ -203,14 +209,15 @@ class MediaRuleTest(unittest.TestCase):
                 # A shape that is drawn more than once.
                 ('<defs>' + square + '</defs><use href="#a" x="3" fill="gold"/>', ['<path fill="#ffd700" transform="translate(3 0)" d="M0 0h9v9z"/>']),
                 ('<g id="b" opacity=".5">' + square + '</g><use xmlns:x="http://www.w3.org/1999/xlink" x:href="#b" opacity=".5"/>', ['<g opacity=".5"><g opacity=".5"><path d="M0 0h9v9z"/></g></g>']),
+                ('<g><defs><path id="a" transform="scale(2)" d="M0 0h9v9z"/></defs><use href="#a" transform="rotate(9)"/></g>', ['><g><path transform="rotate(9) scale(2)" d="M0 0h9v9z"/></g><']),
                 # A mask or a clip path that names its shape.
                 ('<defs>' + square + '</defs><mask id="m" fill="#fff"><use href="#a"/></mask><g mask="url(#m)"><path fill="red" d="M0 0h4v4z"/></g>',
                  ['<defs><clipPath id="m"><path d="M0 0h9v9z"/></clipPath></defs>', '<g clip-path="url(#m)"><path fill="#ff0000" d="M0 0h4v4z"/></g>']),
                 # A clip path and a gradient outside <defs>, and a cut on a single shape.
                 ('<g><clipPath id="c" clipPathUnits="userSpaceOnUse"><path d="M0 0h2v2z"/></clipPath></g><path clip-path="url(#c)" transform="scale(2)" d="M1 1h9z"/>',
                  ['<defs><clipPath id="c"><path d="M0 0h2v2z"/></clipPath></defs>', '<g transform="scale(2)" clip-path="url(#c)"><path d="M1 1h9z"/></g>']),
-                ('<linearGradient id="g"><stop stop-color="rgba(255,0,0,.5)"/><stop offset="1" stop-color="transparent"/></linearGradient><linearGradient id="h" x1="1" href="#g"/><path fill="url(\'#h\')" d="M0 0h9z"/>',
-                 ['<linearGradient id="h" x1="1"><stop stop-opacity="0.5" stop-color="#ff0000"/><stop offset="1" stop-opacity="0" stop-color="#000000"/></linearGradient>', 'fill="url(#h)"']),
+                ('<linearGradient id="g" x1="0" x2="0.5"><stop stop-color="rgba(255,0,0,.5)"/><stop offset="1" stop-color="transparent"/></linearGradient><linearGradient id="h" x1="1" href="#g"/><path fill="url(\'#h\')" d="M0 0h9z"/>',
+                 ['<linearGradient id="h" x1="1" x2="0.5"><stop stop-opacity="0.5" stop-color="#ff0000"/><stop offset="1" stop-opacity="0" stop-color="#000000"/></linearGradient>', 'fill="url(#h)"']),
                 # What draws nothing and what only joins shapes.
                 ('<a href="https://a.example/"><path style="display:none" d="M9 9z"/><path style="mix-blend-mode:multiply" d="M1 1h9z"/></a>', ['<g><path d="M1 1h9z"/></g>'])):
             with self.subTest(body):
@@ -289,6 +296,11 @@ class MediaRuleTest(unittest.TestCase):
         validate_svg(svg)
         for part in ('clip-rule="evenodd"', '<clipPath id="m-box"><rect x="0" y="0" width="1" height="2" /></clipPath>', '<g clip-path="url(#m)"><g clip-path="url(#m-box)"><g><path'):
             self.assertIn(part, svg)
+        # Bounds around the whole picture cut nothing. Bounds in percent of the shape have no form that Figma reads.
+        bounded = '<mask id="m" x="%s" y="0" width="100%%" height="100%%"><path fill="#fff" d="M0 0h2v2z"/></mask><g mask="url(#m)"><path d="M0 0h2v2z"/></g>'
+        self.assertNotIn('m-box', normalize_svg((SVG % (bounded % '0%')).encode()))
+        with self.assertRaisesRegex(ValueError, 'unsupported content'):
+            normalize_svg((SVG % (bounded % '50%')).encode())
         # Design tools write the rule once, on a group around the mask.
         group = '<g fill-rule="evenodd"><mask id="m"><path fill="#fff" d="M0 0h2v2H0zM1 1h1v1H1z"/></mask><g mask="url(#m)"><path d="M0 0h2v2z"/></g></g>'
         self.assertIn('clip-rule="evenodd"', normalize_svg((SVG % group).encode()))
@@ -330,6 +342,13 @@ class MediaRuleTest(unittest.TestCase):
         for view, shape, size in (('0 0 0 0', '', 10), ('0 0 10 10', '<rect width="50%" height="5"/>', 10), ('0 0 10 10', '', 1e6)):
             with self.subTest(view=view, shape=shape), self.assertRaises(ValueError):
                 media.turn_svg(svg % (view, shape), {**box, 'height': size}, turn)
+
+    def test_a_pattern_with_too_many_shapes_is_not_repeated(self):
+        tile = {'x': 0, 'y': 0, 'width': 10, 'height': 10}
+        repeat = {'area': {'x': 0, 'y': 0, 'width': 40, 'height': 10}, 'across': True, 'down': False}
+        svg, area = media.repeat_svg(SVG % ('<path d="M0 0h2v2z"/>' * 10), tile, repeat)
+        self.assertEqual((svg.count('<path'), area), (40, repeat['area']))
+        self.assertIsNone(media.repeat_svg(SVG % ('<path d="M0 0h2v2z"/>' * (media.WEB_LIMITS['maxSvgElements'] // 3)), tile, repeat))
 
     def test_an_icon_file_takes_its_measured_size_and_place(self):
         plain, sized, bare = ('<svg xmlns="http://www.w3.org/2000/svg" %s/>' % text for text in ('viewBox="0 0 24 24"', 'width="24" height="12"', ''))

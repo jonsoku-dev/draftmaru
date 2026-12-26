@@ -1,6 +1,7 @@
 """Exercise capture-to-graph admission with self-contained local input bytes."""
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -191,6 +192,8 @@ class BindTest(unittest.TestCase):
         rows = [('image/jpg', jpeg, 'image/jpeg'), ('image/jpeg', png(), 'image/png'), ('', png(), 'image/png'), ('image/gif', gif, None), ('image/png', gif, None), ('image/svg+xml', png(), None), ('image/svg+xml', SVG, 'vector')]
         screen, _seen = self.bind(self.capture(*({'requestTarget': f'data:{mime};base64,{base64.b64encode(data).decode()}'} for mime, data, _want in rows)))
         self.assertEqual([item['asset']['mimeType'] if item['kind'] == 'image' else None if item['kind'] == 'annotation' else item['kind'] for item in screen['elements']], [want for _mime, _data, want in rows])
+        refused = ('data:image/png', 'data:image/png;base64,***')
+        self.assertEqual(self.bind(self.capture(*({'requestTarget': url} for url in refused)))[1]['omitted_images'], {'unavailable media: unsupported data URL': 2})
 
     def test_a_turned_photo_keeps_its_turn(self):
         turned = {'requestTarget': '/a.png', 'turn': {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}}
@@ -198,10 +201,10 @@ class BindTest(unittest.TestCase):
         self.assertEqual([(item['kind'], item['turn']) for item in screen['elements']], [('image', [0, 1, -1, 0])])
         self.assertEqual(seen['limitations'], [])
 
-    def picture(self, kind, size, color=(1, 2, 3), noise=False):
+    def picture(self, kind, size, color=(1, 2, 3), noise=False, **options):
         image = Image.frombytes('RGB', size, random.Random(1).randbytes(size[0] * size[1] * 3)) if noise else Image.new('RGB', size, color)
         out = io.BytesIO()
-        image.save(out, kind)
+        image.save(out, kind, **options)
         return out.getvalue()
 
     def size(self, element):
@@ -210,13 +213,15 @@ class BindTest(unittest.TestCase):
 
     def test_a_picture_that_figma_does_not_take_is_drawn_anew(self):
         gif = self.picture('GIF', (6, 4))
-        rows = [('/a.avif', self.picture('AVIF', (60, 40)), 'image/avif', (60, 40)), ('/a.webp', self.picture('WEBP', (60, 40)), 'image/webp', (60, 40)), ('/b.gif', gif, 'image/gif', (6, 4)), ('/wide.png', self.picture('PNG', (5000, 10)), 'image/png', (4096, 8))]
+        rows = [('/a.avif', self.picture('AVIF', (60, 40)), 'image/avif', (60, 40)), ('/a.webp', self.picture('WEBP', (60, 40)), 'image/webp', (60, 40)), ('/b.gif', gif, 'image/gif', (6, 4)), ('/wide.png', self.picture('PNG', (5000, 10)), 'image/png', (4096, 8)),
+                # A browser ignores a broken color profile, and so does the import.
+                ('/profile.png', self.picture('PNG', (60, 40), icc_profile=b'broken'), 'image/png', (60, 40))]
         inline = 'data:image/gif;base64,' + base64.b64encode(gif).decode()
         screen, seen = self.bind(self.capture(*({'requestTarget': row[0], 'position': 0} for row in rows), {'requestTarget': inline}),
                                  index=[{'requestTarget': name, **self.file(name[1:], data, mime)} for name, data, mime, _ in rows])
         self.assertEqual(seen['omitted_images'], {})
         pictures = [(element['asset']['mimeType'], self.size(element)) for element in screen['elements']]
-        self.assertEqual(pictures, [('image/jpeg', (60, 40)), ('image/jpeg', (60, 40)), ('image/png', (6, 4)), ('image/jpeg', (4096, 8)), ('image/png', (6, 4))])
+        self.assertEqual(pictures, [('image/jpeg', (60, 40)), ('image/jpeg', (60, 40)), ('image/png', (6, 4)), ('image/jpeg', (4096, 8)), ('image/jpeg', (60, 40)), ('image/png', (6, 4))])
 
     def test_a_page_with_many_photos_fits_into_one_import(self):
         photos = {f'/{name}.png': self.picture('PNG', (1100 + index, 1100), noise=True) for index, name in enumerate('abc')}
@@ -232,11 +237,28 @@ class BindTest(unittest.TestCase):
 
     def test_pictures_that_cannot_get_smaller_leave_the_page_whole(self):
         photos = {f'/{name}.png': self.picture('PNG', (1100 + index, 1100), noise=True) for index, name in enumerate('abc')}
+        # In the first a part of the file has a wrong length. The second ends too early.
+        no_size = {name: data[:33] + struct.pack('>I', 9) + data[37:] for name, data in photos.items()}
+        no_pixels = {f'/{name}.jpg': self.picture('JPEG', (1700 + index, 1700), noise=True, quality=95)[:-1000] for index, name in enumerate('abc')}
+        for case, files, mime, pillow in (('no Pillow', photos, 'image/png', mock.patch.dict(sys.modules, {'PIL': None})), ('no size', no_size, 'image/png', contextlib.nullcontext()),
+                                          ('no pixels', no_pixels, 'image/jpeg', contextlib.nullcontext())):
+            with self.subTest(case), pillow:
+                screen, _seen = self.bind(self.capture(*({'requestTarget': name} for name in files)),
+                                          index=[{'requestTarget': name, **self.file(name[1:], data, mime)} for name, data in files.items()])
+                self.assertEqual([element['kind'] for element in screen['elements']], ['image', 'image', 'annotation'])
+                self.assertIn('too large for one import', screen['elements'][2]['label'])
+
+    def test_a_damaged_picture_costs_only_itself(self):
+        photo = self.picture('AVIF', (60, 40), noise=True)
+        files = {'/short.avif': photo[:-3], '/size.avif': photo.replace(b'av01', b'none'), '/whole.avif': photo}
+        screen, _seen = self.bind(self.capture(*({'requestTarget': name, 'position': 0} for name in files)),
+                                  index=[{'requestTarget': name, **self.file(name[1:], data, 'image/avif')} for name, data in files.items()])
+        self.assertEqual([element['kind'] for element in screen['elements']], ['annotation', 'annotation', 'image'])
+
+    def test_without_pillow_a_picture_that_figma_does_not_take_leaves_a_gap(self):
         with mock.patch.dict(sys.modules, {'PIL': None}):
-            screen, _seen = self.bind(self.capture(*({'requestTarget': name} for name in photos)),
-                                      index=[{'requestTarget': name, **self.file(name[1:], data)} for name, data in photos.items()])
-        self.assertEqual([element['kind'] for element in screen['elements']], ['image', 'image', 'annotation'])
-        self.assertIn('too large for one import', screen['elements'][2]['label'])
+            screen, _seen = self.bind(self.capture({'requestTarget': '/a.webp'}), index=[{'requestTarget': '/a.webp', **self.file('a.webp', b'RIFF0000WEBP', 'image/webp')}])
+        self.assertEqual([(element['kind'], element['label']) for element in screen['elements']], [('annotation', 'unsupported media type or signature')])
 
     def test_a_phone_photo_arrives_upright_and_in_its_colors(self):
         # A profile in which red and green have changed places, so that a wrong color is easy to see.
