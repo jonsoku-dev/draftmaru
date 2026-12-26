@@ -82,7 +82,7 @@
     {"rule": "inline-limit", "key": "60000", "source": "library/runtime-limits.json#/webDesign/autoplayMaxMs", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "200000", "source": "library/runtime-limits.json#/webDesign/maxSvgChars", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "20000", "source": "library/runtime-limits.json#/webDesign/maxFontRows", "paths": ["figma-bridge/web_design.js"]},
-    {"rule": "inline-limit", "key": "1500", "source": "library/runtime-limits.json#/webDesign/maxElements", "paths": ["figma-bridge/web_design.js"]},
+    {"rule": "inline-limit", "key": "5000", "source": "library/runtime-limits.json#/webDesign/maxElements", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "8000000", "source": "library/runtime-limits.json#/webDesign/maxPreviewBytes", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "600000", "source": "library/runtime-limits.json#/workspace/maxPreviewDataUrlChars", "paths": ["panel-ui/src/components.jsx"]},
     {"rule": "inline-limit", "key": "65535", "source": "library/runtime-limits.json#/network/maxTcpPort", "paths": ["figma-bridge/workspace_transport.js"]}

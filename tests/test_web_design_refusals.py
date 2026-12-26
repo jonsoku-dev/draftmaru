@@ -139,7 +139,10 @@ class GraphRefusalTest(GraphCase):
         self.table(graph(), 'nodes/0/elements/', [
             ('#photo/objectFit', 'fill', 'objectFit'), ('#mark/svg', '<svg', 'Malformed'), ('#photo/asset/path', '../a.png', 'hash-pinned local raster'), ('#photo/asset/path', '/a.png', 'hash-pinned local raster'),
             ('#photo/asset/mimeType', 'image/gif', 'hash-pinned local raster'), ('#photo/asset/sha256', 'abc', 'hash-pinned local raster'), ('#clip/asset/mimeType', 'video/quicktime', 'MP4/WebM'), ('#clip/fallbackAsset', GONE, 'raster fallback'),
+            ('#photo/objectFit', 'tile', 'tile with a scale'), ('#photo/tileScale', .5, 'tile with a scale'), ('#photo/turn', [1, 0, 0], 'turn'), ('#frame/turn', [0, 1, -1, 0], 'turn'),
         ])
+        tiled = change(change(graph(), 'nodes/0/elements/#photo/objectFit', 'tile'), 'nodes/0/elements/#photo/tileScale', .5)
+        web_design.validate_graph(change(tiled, 'nodes/0/elements/#photo/turn', [0, 1, -1, 0]))
         with self.assertRaisesRegex(ValueError, 'loaded from pinned local paths'):
             web_design.validate_graph(graph(), require_embedded=True)
 
@@ -154,13 +157,14 @@ class GraphRefusalTest(GraphCase):
             ('#frame/paint', {'cssFilter': dark}, 'filter chain required on media'), ('#photo/paint', {'cssFilter': []}, 'filter chain required on media'), ('#photo/paint', {'cssFilter': [{'name': 'blur', 'value': 1}]}, 'known operation'),
             ('#photo/paint', {'cssFilter': [{'name': 'hue-rotate', 'value': 'far'}]}, 'finite and bounded'), ('#photo/paint', {'cssFilter': [{'name': 'sepia', 'value': 2}]}, 'between zero and one'),
             ('#photo/paint', {'cssFilter': [{'name': 'contrast', 'value': -1}]}, 'cannot be negative'), ('#mark/paint', {'svgSilhouetteColor': '#000000'}, 'brightness-zero'), ('#photo/paint', {'cssFilter': dark, 'svgSilhouetteColor': '#000000'}, 'brightness-zero'),
-            ('#frame/paint', {'radialGradient': {'centerX': 2, 'centerY': 0, 'stops': STOPS}}, 'normalized center'), ('#frame/paint', {'effects': [shadow] * 9}, 'At most eight'), ('#frame/paint', {'effects': [{'type': 'GLOW'}]}, 'Unsupported native effect'),
+            ('#frame/paint', {'radialGradient': {'centerX': 2, 'centerY': 0, 'stops': STOPS}}, 'normalized center'), ('#frame/paint', {'radialGradient': {'centerX': 0, 'centerY': 0, 'radiusX': 0, 'radiusY': 1, 'stops': STOPS}}, 'radi'),
+            ('#frame/paint', {'blendMode': 'DISSOLVE'}, 'blend'), ('#frame/paint', {'effects': [shadow] * 9}, 'At most eight'), ('#frame/paint', {'effects': [{'type': 'GLOW'}]}, 'Unsupported native effect'),
             ('#frame/paint', {'effects': [{'type': 'LAYER_BLUR', 'radius': 101}]}, 'between 0 and 100'), ('#frame/paint', {'effects': [{**shadow, 'blur': -1}]}, 'Shadow needs'), ('#frame/paint', {'effects': [{**shadow, 'color': 'black'}]}, 'Shadow needs'),
             ('#frame/paint', {'alphaMask': {**fade, 'angle': 45}}, '90 or 180'), ('#frame/paint', {'alphaMaskComposite': 'intersect'}, 'requires mask layers'), ('#frame/paint', masks(), 'one to eight'), ('#frame/paint', masks({**layer, 'kind': 'conic'}), 'linear or radial'),
             ('#frame/paint', masks({**layer, 'angle': 90}), 'stops and geometry'), ('#frame/paint', masks({'kind': 'linear', 'angle': 45, 'stops': STOPS}), '90 or 180 degrees'), ('#frame/paint', masks({**layer, 'centerX': 2}), 'center must be normalized'),
         ])
         for where, paint in (('#mark', {'cssFilter': dark, 'svgSilhouetteColor': '#112233'}), ('#photo', {'cssFilter': [{'name': 'sepia', 'value': 1}]}), ('#frame', {'alphaMask': fade, 'effects': [shadow, {'type': 'BACKGROUND_BLUR', 'radius': 4}],
-                                                                                                                                                      'radialGradient': {'centerX': 0, 'centerY': 1, 'stops': STOPS}})):
+                                                                                                                                                      'blendMode': 'MULTIPLY', 'radialGradient': {'centerX': 0, 'centerY': 1, 'radiusX': 2, 'radiusY': .5, 'stops': STOPS}})):
             web_design.validate_graph(change(graph(), f'nodes/0/elements/{where}/paint', paint))
 
     def test_layout_hints(self):

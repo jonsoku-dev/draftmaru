@@ -180,14 +180,14 @@ class MediaRuleTest(unittest.TestCase):
         fade = '<defs><linearGradient id="g"%s>%s</linearGradient></defs>'
         stop = '<stop offset="0"/>'
         for body, words in (
-                ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<g><defs/></g>', 'direct root children'), ('<clipPath id="c"/>', 'clip paths need unique'),
+                ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<use href="#gone"/>', 'unsupported content'), ('<g id="a"><use href="#a"/></g>', 'unsupported content'),
                 ('<defs><clipPath/></defs>', 'clip paths need unique'), ((clip % '') * 2, 'clip paths need unique'), ((fade % ('', stop)) * 2, 'gradients need unique'),
                 (fade % (' gradientUnits="page"', stop), 'coordinate system'), (fade % (' xmlns:a="urn:a" a:gradientUnits="page"', stop), 'coordinate system'), (fade % (' x1="wide"', stop), 'outside bounded'),
                 (fade % (' x1="99999"', stop), 'outside bounded'), (fade % ('', ''), 'one to thirty two'), (fade % ('', '<stop offset="half"/>'), 'must be normalized'),
-                (fade % ('', '<stop offset="120%"/>'), 'must be normalized'), (fade % ('', '<stop stop-opacity="1.5"/>'), 'opacity must be'), (fade % ('', '<stop stop-color="red"/>'), 'color must be literal'),
-                (fade % ('', '<stop><stop/></stop>'), 'cannot have child'), ('<g clip-path="url(https://a.example/c)"/>', 'clip path references'), ('<path fill="red"/>', 'literal hex'),
+                (fade % ('', '<stop offset="120%"/>'), 'must be normalized'), (fade % ('', '<stop stop-opacity="1.5"/>'), 'opacity must be'), (fade % ('', '<stop stop-color="reddish"/>'), 'color must be literal'),
+                (fade % ('', '<stop><stop/></stop>'), 'cannot have child'), ('<g clip-path="url(https://a.example/c)"/>', 'clip path references'), ('<path fill="reddish"/>', 'literal hex'),
                 ('<path fill="#12345"/>', 'literal hex'), ('<path onclick="x"/>', 'unsupported or external attribute'), ('<path d="data:x"/>', 'unsupported or external attribute'),
-                ('<line fill="#000000"/>', 'line fill must be none'), ('<defs><path/></defs>', 'Unsupported SVG definition'), (clip % '<g/>', 'clip geometry')):
+                ('<line fill="#000000"/>', 'line fill must be none'), (clip % '<g/>', 'clip geometry')):
             with self.subTest(body), self.assertRaisesRegex(ValueError, words):
                 normalize_svg((SVG % body).encode())
         full = SVG % ('<path fill="#abc"/>' * 50 + '<path d="%s"/>')
@@ -196,6 +196,27 @@ class MediaRuleTest(unittest.TestCase):
                            (full.encode(), 'Normalized SVG exceeds')):
             with self.subTest(raw[:20]), self.assertRaisesRegex(ValueError, words):
                 normalize_svg(raw)
+
+    def test_an_svg_of_a_drawing_tool_keeps_its_shapes(self):
+        square = '<path id="a" d="M0 0h9v9z"/>'
+        for body, parts in (
+                # A shape that is drawn more than once.
+                ('<defs>' + square + '</defs><use href="#a" x="3" fill="gold"/>', ['<path fill="#ffd700" transform="translate(3 0)" d="M0 0h9v9z"/>']),
+                ('<g id="b" opacity=".5">' + square + '</g><use xmlns:x="http://www.w3.org/1999/xlink" x:href="#b" opacity=".5"/>', ['<g opacity=".5"><g opacity=".5"><path d="M0 0h9v9z"/></g></g>']),
+                # A mask or a clip path that names its shape.
+                ('<defs>' + square + '</defs><mask id="m" fill="#fff"><use href="#a"/></mask><g mask="url(#m)"><path fill="red" d="M0 0h4v4z"/></g>',
+                 ['<defs><clipPath id="m"><path d="M0 0h9v9z"/></clipPath></defs>', '<g clip-path="url(#m)"><path fill="#ff0000" d="M0 0h4v4z"/></g>']),
+                # A clip path and a gradient outside <defs>, and a cut on a single shape.
+                ('<g><clipPath id="c" clipPathUnits="userSpaceOnUse"><path d="M0 0h2v2z"/></clipPath></g><path clip-path="url(#c)" transform="scale(2)" d="M1 1h9z"/>',
+                 ['<defs><clipPath id="c"><path d="M0 0h2v2z"/></clipPath></defs>', '<g transform="scale(2)" clip-path="url(#c)"><path d="M1 1h9z"/></g>']),
+                ('<linearGradient id="g"><stop stop-color="rgba(255,0,0,.5)"/><stop offset="1" stop-color="transparent"/></linearGradient><linearGradient id="h" x1="1" href="#g"/><path fill="url(\'#h\')" d="M0 0h9z"/>',
+                 ['<linearGradient id="h" x1="1"><stop stop-opacity="0.5" stop-color="#ff0000"/><stop offset="1" stop-opacity="0" stop-color="#000000"/></linearGradient>', 'fill="url(#h)"']),
+                # What draws nothing and what only joins shapes.
+                ('<a href="https://a.example/"><path style="display:none" d="M9 9z"/><path style="mix-blend-mode:multiply" d="M1 1h9z"/></a>', ['<g><path d="M1 1h9z"/></g>'])):
+            with self.subTest(body):
+                svg = normalize_svg((SVG % body).encode())
+                for part in parts:
+                    self.assertIn(part, svg.replace(' />', '/>'))
 
     def test_a_normalized_svg_can_be_normalized_again(self):
         once = normalize_svg((SVG % '<path fill="#0008" stroke="#11223344" d="M0 0"/>').encode())
@@ -359,6 +380,7 @@ class CollectTest(unittest.TestCase):
     """The collector against a local web server. The rule about public addresses has its own tests above, so it is open here."""
 
     FILES = {
+        '/photo.avif': ('image/avif', b'\0\0\0\x20ftypavif'), '/moving.gif': ('image/gif', b'GIF89a'),
         '/a.png': ('image/jpeg', PNG), '/mark.svg': ('image/svg+xml', (SVG % '<path fill="#abc" d="M0 0"/>').encode()), '/clip.mp4': ('video/mp4', MP4), '/clip.webm': ('video/webm', WEBM),
         '/clip.mov': ('video/quicktime', b'\0\0\0\x14ftypqt  ' + bytes(8)), '/fake.mp4': ('video/mp4', b'<html>'), '/fake.png': ('image/png', b'<html>'), '/page': ('text/html', b'<html>'), '/bad.svg': ('image/svg+xml', b'<svg'), '/cut.png': ('image/png', PNG[:-9]),
     }
@@ -429,6 +451,8 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
     def test_a_type_that_differs_from_the_answer_is_named_by_its_bytes(self):
         result = self.fetch('/a.png')
         self.assertEqual((result['mimeType'], result['responseMimeType'], result['filename'], result['sourceBytes']), ('image/png', 'image/jpeg', hashlib.sha256(PNG).hexdigest() + '.png', None))
+        for path in ('/photo.avif', '/moving.gif'):
+            self.assertEqual(self.fetch(path)['filename'][-5:].partition('.')[2], path.partition('.')[2])
         for path, ending in (('/clip.mov', '.mov'), ('/clip.webm', '.webm'), ('/clip.mp4', '.mp4')):
             result = self.fetch(path, True)
             self.assertEqual((result['status'], Path(result['filename']).suffix), ('available', ending))

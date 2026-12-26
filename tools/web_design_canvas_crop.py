@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fill one canvas, or one SVG without a vector form, with its exact area of a supplied screenshot, in a new capture."""
+"""Fill one canvas, one SVG without a vector form or one picture that the import cannot use with its exact area of a supplied screenshot, in a new capture."""
 if __name__ == '__main__' and not __package__:
     import sys
     sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
@@ -49,6 +49,13 @@ def canvas_capture(source, screenshot, canvas_id, extent):
         raise ValueError('Screenshot aspect scale does not match the declared screenshot extent')
 
     matches = [item for item in capture.get('canvases', []) if item.get('id') == canvas_id]
+    pictures = [item for item in capture.get('images', []) if item.get('id') == canvas_id and 'turn' not in item]
+    if not matches and len(pictures) == 1:
+        # A picture that the import cannot use, such as an SVG file with text. The screenshot shows it with all its effects.
+        capture['images'].remove(pictures[0])
+        matches = [{**{key: pictures[0][key] for key in ('id', 'path', 'box', 'position', 'paintOrder') if key in pictures[0]}, 'paint': {}, 'sourceRole': 'picture',
+                    'canvas': {'width': pictures[0]['box']['width'], 'height': pictures[0]['box']['height'], 'status': 'unavailable', 'reason': 'picture replaced'}}]
+        capture.setdefault('canvases', []).extend(matches)
     if len(matches) != 1:
         raise ValueError('Choose exactly one canvas ID from the measured capture')
     item = matches[0]

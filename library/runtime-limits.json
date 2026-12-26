@@ -74,7 +74,7 @@
     "autoplayMinMs": 1000,
     "autoplayMaxMs": 60000,
     "maxFontRows": 20000,
-    "maxElements": 1500,
+    "maxElements": 5000,
     "maxPreviewBytes": 8000000,
     "maxGraphBytes": 12000000,
     "maxObservationBytes": 4000000,

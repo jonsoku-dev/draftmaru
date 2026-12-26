@@ -20,6 +20,11 @@ WL = runtime_limits.WEB_DESIGN
 CAROUSEL_TRIGGERS = {'next', 'previous', 'swipe_left', 'swipe_right', 'autoplay'}
 KINDS = {'frame', 'text', 'component', 'image', 'video', 'vector', 'annotation'}
 COLORS = color_values.HEX_COLOR_RE
+# The names of the CSS blend modes in Figma.
+BLEND_MODES = {
+    'MULTIPLY', 'SCREEN', 'OVERLAY', 'DARKEN', 'LIGHTEN', 'COLOR_DODGE', 'COLOR_BURN', 'HARD_LIGHT', 'SOFT_LIGHT', 'DIFFERENCE', 'EXCLUSION',
+    'HUE', 'SATURATION', 'COLOR', 'LUMINOSITY', 'LINEAR_DODGE',
+}
 SEMANTIC_FIELDS = frozenset((
     'summary', 'purpose', 'journey', 'first_action', 'behavior',
     'precondition', 'result', 'failure_limits', 'platform_scope', 'source',
@@ -231,8 +236,10 @@ def _validate_element_text(e):
 
 
 def _validate_element_media(e, require_embedded):
-    if e['kind'] in ('image', 'video') and e.get('objectFit', 'cover') not in ('cover', 'contain'):
-        raise ValueError('Image objectFit must be cover or contain')
+    scale = e.get('tileScale')
+    tiled = e['kind'] == 'image' and e.get('objectFit') == 'tile' and type(scale) in (int, float) and 0 < scale <= 100
+    if e['kind'] in ('image', 'video') and not tiled and (scale is not None or e.get('objectFit', 'cover') not in ('cover', 'contain')):
+        raise ValueError('Image objectFit must be cover or contain, or tile with a scale')
     if e['kind'] == 'vector':
         validate_svg(e.get('svg'))
     if e['kind'] == 'image':
@@ -264,6 +271,15 @@ def _validate_element_media(e, require_embedded):
             raise ValueError('Video needs hash-pinned MP4/WebM bytes and a supported raster fallback')
 
 
+def _radial_geometry(gradient):
+    """The center lies inside the box, or both radii say how far the colors reach."""
+    radii = [gradient[key] for key in ('radiusX', 'radiusY') if key in gradient]
+    low, high = (-100, 100) if radii else (0, 1)
+    values = [gradient.get('centerX'), gradient.get('centerY'), *radii]
+    return (len(radii) in (0, 2) and all(type(value) in (int, float) and math.isfinite(value) for value in values)
+            and all(low <= value <= high for value in values[:2]) and all(0 < value <= 100 for value in radii))
+
+
 def _validate_element_paint(e):
     paint = e.get('paint', {})
     if not isinstance(paint, dict) or set(paint) - {
@@ -284,8 +300,17 @@ def _validate_element_paint(e):
         'svgSilhouetteColor',
         'borderSides',
         'borderSideColors',
+        'blendMode',
     }:
         raise ValueError('Unsupported paint fields')
+    if 'blendMode' in paint and paint['blendMode'] not in BLEND_MODES:
+        raise ValueError('Unsupported blend mode')
+    turn = e.get('turn')
+    if 'turn' in e and (
+        e.get('kind') != 'image' or not isinstance(turn, list) or len(turn) != 4
+        or any(type(v) not in (int, float) or not math.isfinite(v) or abs(v) > 100 for v in turn)
+    ):
+        raise ValueError('A turned image needs four bounded numbers')
     # Present keys must hold values, matching the native bridge (null is not absent).
     sides = paint.get('borderSides')
     if 'borderSides' in paint and (
@@ -345,13 +370,8 @@ def _validate_element_paint(e):
     if gradient is not None:
         if (
             not isinstance(gradient, dict)
-            or set(gradient) != {'centerX', 'centerY', 'stops'}
-            or any(
-                type(gradient[key]) not in (int, float)
-                or not math.isfinite(gradient[key])
-                or not 0 <= gradient[key] <= 1
-                for key in ('centerX', 'centerY')
-            )
+            or set(gradient) - {'radiusX', 'radiusY'} != {'centerX', 'centerY', 'stops'}
+            or not _radial_geometry(gradient)
             or not isinstance(gradient['stops'], list)
             or not 2 <= len(gradient['stops']) <= 16
         ):
@@ -396,14 +416,11 @@ def _validate_element_paint(e):
             if not isinstance(layer, dict) or layer.get('kind') not in {'linear', 'radial'}:
                 raise ValueError('CSS alpha mask needs a supported linear or radial layer')
             keys = {'kind', 'stops', 'angle'} if layer['kind'] == 'linear' else {'kind', 'stops', 'centerX', 'centerY'}
-            if set(layer) != keys or not isinstance(layer['stops'], list) or not 2 <= len(layer['stops']) <= 16:
+            if set(layer) - ({'radiusX', 'radiusY'} if layer['kind'] == 'radial' else set()) != keys or not isinstance(layer['stops'], list) or not 2 <= len(layer['stops']) <= 16:
                 raise ValueError('CSS alpha mask needs bounded gradient stops and geometry')
             if layer['kind'] == 'linear' and layer['angle'] not in {90, 180}:
                 raise ValueError('Linear alpha mask angle must be 90 or 180 degrees')
-            if layer['kind'] == 'radial' and any(
-                type(layer[key]) not in (int, float) or not math.isfinite(layer[key]) or not 0 <= layer[key] <= 1
-                for key in ('centerX', 'centerY')
-            ):
+            if layer['kind'] == 'radial' and not _radial_geometry(layer):
                 raise ValueError('Radial alpha mask center must be normalized')
             _validate_gradient_stops(layer['stops'], 'CSS alpha mask')
     elif 'alphaMaskComposite' in paint:

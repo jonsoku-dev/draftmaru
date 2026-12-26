@@ -20,13 +20,13 @@ await require('node:fs/promises').writeFile('capture.json', JSON.stringify(captu
 - `screenId` identifies the screen when you capture it again. Use a different ID for each breakpoint and each sign-in state.
 - `extent: 'document'` is the default and measures the whole page. `extent: 'viewport'` measures only the first screen. For tab captures, use `web_tabs_capture.mjs --extent viewport`.
 
-Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. Content that is still loading, clipped, or inside an inner scroll area is recorded as a limit.
+Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. When the page itself hardly scrolls and a large area inside it does, the capture opens that area to its end. What lies below the area moves down with it, and what stands beside it keeps its place. When several areas scroll, the one that hides the most opens. Content that is still loading, clipped, or inside another scroll area is recorded as a limit.
 
-One screen can have at most 1,500 layers. Split a larger page into several captures.
+One screen can have at most 5,000 layers. A larger page arrives down to the line where the layers run out, and `coverage` says so.
 
 ## Create the Figma frames
 
-1. If the page has images, save the PNG, JPEG, or WebP originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`.
+1. If the page has images, save the originals next to the graph you will create. Write an asset list whose items have `origin` and `requestTarget` from the capture, plus `path`, `mimeType`, and `sha256`. If there are no images, omit `--assets`. PNG, JPEG and WebP go into Figma as they are. With Pillow installed, AVIF and GIF pictures and pictures with a side above 4,096 px are drawn anew as PNG or JPEG. An animated picture arrives as its first frame. A phone photo stays upright and keeps its color profile. One import holds at most 8 MB of pictures, so larger pages get smaller copies, and the capture lists that.
 2. Create the graph, the plan, and the task. Every `--out` file must be new.
 
    ```sh
@@ -49,19 +49,25 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | On the page | In Figma |
 | --- | --- |
 | Text | Editable text per line, with the measured font, size, line height, weight, color, italics, underline or strikethrough, and supported `text-transform`. Placeholders use their `::placeholder` style. |
+| Underline and strikethrough | In the color of the text. Another color, thickness, distance or style is listed. |
+| `box-shadow: inset` that covers its whole box | A color over the background, as in the striped rows of Bootstrap |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
-| Corners | One radius, or one for each corner |
-| SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. A PNG pattern inside a supported inline SVG stays an image layer. |
+| Corners | One radius, or one for each corner. The color and the line of an oval, or of a box with two different radii at a corner, become a vector shape. An oval also cuts its picture and its content. Any other such corner cuts them with a round corner of its smaller radius, and that is listed. |
+| SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. Words in a chart become text layers over the shapes. A PNG pattern inside a supported inline SVG stays an image layer. |
 | Icon fonts, also with a name of their own | Images at four times the size, because Figma does not have the font. A word that its font draws as one picture counts as an icon. A variable font keeps settings such as fill when the style sheet of the page gives the font file. Otherwise the icon arrives as an outline and is listed: take its pixels from your screenshot with `--canvas-id`. |
-| `::before` and `::after` | Shapes, text and icons at their computed place. A turned SVG icon stays turned. |
+| `::before` and `::after` | Shapes, text and icons at their computed place, with counters and quotation marks. This includes the tick or knob that a style sheet draws on a checkbox, radio button or switch. A turned SVG icon stays turned. |
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
-| Radial gradient with percentage centers and color stops | An editable fill |
-| One linear gradient behind a whole box | An editable fill above the background color. Repeated patterns and gradients over a picture are listed as left out. |
+| Linear and radial gradients | Editable fills. More gradients behind one box become frames below its content. Conic and repeating gradients are listed as left out. |
+| Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG with up to 50 copies becomes one vector with all of them. A larger pattern is drawn once and listed. |
+| Background of the whole page | A frame `page-background` behind everything. A background that stays in place while the page scrolls is drawn once inside its box and listed. |
+| `mix-blend-mode`, and `backdrop-filter: blur()` on a see-through fill | The blend mode and the background blur of the layer |
+| `clip-path: inset()` and `clip: rect()` | A frame that clips. A polygon on a plain box becomes a vector. |
+| Text cut with an ellipsis | The words that show, with "…" at the end |
 | Font | The font that the browser really drew, which is not always the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma can draw it. |
 | Font that Figma does not have, or lists but cannot draw | Inter in the nearest weight. Its letter spacing is set once for each font and size, so that lines keep the width that the browser measured. |
 | Button or input without a style of its own | The thin round border that Chrome draws. The label of an `<input type="submit">` comes from its `value` attribute. |
-| Same-origin images | Image layers from your local files |
+| Same-origin images | Image layers from your local files. A turned picture stays turned. |
 
 Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. Embedded pages and controls that the browser draws itself, such as sliders, are listed too. Each gap gets a [mark in Figma](#not-imported). An effect that cannot be applied has a reason. For example, the soft shadow of a box without a fill is left out, because Figma would draw it around the icons and text inside the box. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
 
@@ -89,7 +95,7 @@ Each line has the layer ID, the ID in the capture, the size, the screen and the 
 | --- | --- |
 | `embedded page (iframe)`, `embedded file, such as a PDF`, `audio player`, `canvas pixels unavailable`, `SVG has no vector form`, `form control drawn by the browser` | Take a screenshot and [cut out the place](#canvas-pixels) with the ID as `--canvas-id`. Then import again. |
 | `unbound local image`, `unbound external media`, `unavailable media` | Give the file in the [asset map](html-asset-map.md). Then import again. |
-| `unsupported SVG media`, `SVG refused`, `unsupported media type or signature` | Save the picture as PNG and give that file, or draw it in Figma. |
+| `unsupported SVG media`, `SVG refused`, `unsupported media type or signature` | [Cut out the place](#canvas-pixels) from a screenshot, or save the picture as PNG and give that file. |
 | `text of a form control is not read` | Type the text on the layer. The capture does not read what a person entered or chose. |
 
 If you draw the missing part yourself, delete the box. When you delete the main component, the other boxes stay.
@@ -122,7 +128,7 @@ The original vector stays, with a recorded limit, when the filter uses `opacity(
 
 The capture records the size, CSS box, device pixel ratio, and PNG of each `<canvas>`. The graph tool adds the PNG as an image layer with `sourceRole: "canvas"`. Those pixels do not include CSS masks, filters, opacity, or elements that cover the canvas.
 
-The same command fills the place of an SVG that has no vector form, of an embedded page or file, of an audio player, and of a control that the browser draws. The capture lists it in `coverage.omissions` with its ID. It also replaces an icon font image: its ID is in `canvases`, with the capture mode `icon-font-glyph`.
+The same command fills the place of an SVG that has no vector form, of an embedded page or file, of an audio player, and of a control that the browser draws. The capture lists it in `coverage.omissions` with its ID. It also replaces an icon font image: its ID is in `canvases`, with the capture mode `icon-font-glyph`. It can replace a picture in `images` whose file the import cannot use, such as an SVG badge with text, but not a turned one.
 
 If the browser refuses to read the canvas, for example because it contains cross-origin images, take a screenshot with the same route, viewport, and scroll position. This command cuts out the canvas area and writes a new capture:
 
