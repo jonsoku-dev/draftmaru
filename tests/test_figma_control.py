@@ -723,6 +723,22 @@ class ControlTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(control.main(self.run_args('--no-wait')), 2)
 
+    def test_a_running_operation_that_blocks_the_startup_check_is_named(self):
+        self.start_server()
+        workspace.refresh(self.root)
+        payload = {'session_id': 'plugin-session-1', 'file_key': 'fixturefile', 'page_id': '12:1', 'runtime': workspace.current(self.root)['runtime']}
+        control.poll(self.root, {**payload, 'relay': {'context': {
+            **{key: payload[key] for key in ('session_id', 'file_key', 'page_id')}, 'user_id': 'local-account-id', 'selection': [],
+            'profile': {'declared': {'plan': 'professional', 'seat': 'full'}, 'needsSetup': False, 'storage': 'local'}}}})
+        self.enqueue()
+        for state in ('pending', 'claimed'):
+            for version in ('99.0.0', control.LOADED_VERSION):
+                with self.subTest(state=state, version=version), self.newer_release(version=version):
+                    blocked = self.require()
+                    self.assertEqual((blocked['status'], blocked['next_action']), ('blocked', 'wait-for-native-operation'))
+                    self.assertIn('figma_control.py status', blocked['guidance'])
+            self.claim()
+
     def test_follow_checks_release_before_opening_its_change_feed(self):
         from types import SimpleNamespace
         import figma_follow

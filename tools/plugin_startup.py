@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -641,14 +642,18 @@ def run_command(args):
                        strict_source=args.strict_source)
     codex = result.get('codex', {})
     # An unfinished operation also holds back a new release. The setup state names it and how to settle it.
-    if (required and result['status'] == 'blocked' and
-            (codex.get('status') in ('current', 'source-unverified') or codex.get('reason') == 'active-or-uncertain-native-operation')
+    held = 'active-or-uncertain-native-operation' in (codex.get('reason'), result.get('native', {}).get('reason'))
+    if (required and result['status'] == 'blocked' and (held or codex.get('status') in ('current', 'source-unverified'))
             and args.figma_access == 'allowed' and args.workspace):
         from figma_control import setup_status
         setup = setup_status(args.workspace)
         if not setup['ready_for_work']:
             result['next_action'] = setup['next_action']
             result['guidance'] = setup['guidance']
+        elif held:
+            result['next_action'] = 'wait-for-native-operation'
+            result['guidance'] = ('An operation still waits or runs in Figma. Run figma_control.py status --workspace '
+                                  f'{shlex.quote(str(args.workspace))} until active_operations is empty, then run this check again.')
     if required and result['status'] == 'review-ready' and args.tool is not None:
         result.update(status='blocked', reason='review-use-scoped-workspace-only')
     if required and result['status'] in ('ready', 'ready-unverified-source') and args.tool is not None:
