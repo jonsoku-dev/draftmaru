@@ -198,9 +198,9 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
             or user.get('prefix_length') < human.get('prefix_length', float('inf'))):
         raise ValueError('Production revision must come from the selected user conversation')
 
-    if not message or message['role'] != 'user' or message['prefix_sha256'] != user.get('prefix_sha256') or not isinstance(directive, str) or len(directive.strip()) < 20 or directive not in message['text']:
+    if not message or message['role'] != 'user' or message['prefix_sha256'] != user.get('prefix_sha256') or not isinstance(directive, str) or len(directive.strip().encode()) < 20 or directive not in message['text']:  # A Korean or Japanese sentence has fewer characters.
         raise ValueError('Managed user prefix and literal production directive do not match')
-    if any(not re.search(r'contrast|대비|명암|가독' if category == 'contrast' else r'sync|동기화|양방향|연동', directive, re.I)
+    if any(not re.search(r'contrast|대비|명암|가독|コントラスト|見やす|読みやす' if category == 'contrast' else r'sync|동기화|양방향|연동|同期|連携', directive, re.I)
            for category in request['categories']):
         raise ValueError('Managed directive must explicitly authorize each production change category')
 
