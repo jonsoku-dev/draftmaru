@@ -475,6 +475,7 @@ python3 -B tools/figma_control.py run --workspace WORKSPACE --key font-size --op
 - Text needs `main_id`. Change the font of one text only once in a plan.
 - A plan holds 1 to 32 edits and at most 128,000 bytes. Split larger work, and make each next plan from a new read.
 - To change one mode of a local variable that the page uses, replace `edits` with `variableedit: {variable_id, mode_id, before, after}`. Everything linked to the variable changes too.
+- An edit of a layer replaces its link to a variable or text style with the typed value. `removed_links` in the answer lists the IDs of these links. To keep a link to a variable, use `variableedit`.
 
 The file, page, node, mode, revision and `before` value must match, or nothing is written. Check `native_edit.plan_sha256`, `applied` and the values in the readback. This changes Figma first. To update the graph as well, [import the edit](../examples/graph-ssot/README.md#designer-edits-to-graph).
 
