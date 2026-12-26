@@ -23,13 +23,31 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   let documentHeight = document.documentElement.scrollHeight;
   // Where the layers belong that are read now: how far they move down, and the box that gets taller beside them.
   let place = {moved: 0, beside: null, loose: true};
+  if (extent === 'document') for (const el of document.querySelectorAll?.('body,body *') || []) {
+    const {bottom} = el.getBoundingClientRect();
+    if (bottom + scrollY > documentHeight && pinned(el) && locksPage(el)) documentHeight = Math.ceil(bottom + scrollY);
+  }
   if (extent === 'document' && documentHeight <= innerHeight * 1.5) openScrollArea();
   const pagePlace = place;
+  function pinned(el) {
+    return [el, el === document.body && document.documentElement].some(one => one && getComputedStyle(one).position === 'fixed');
+  }
+  // An open pop-up often locks the page: a script fixes the box around the content, or makes it as tall as the window and cuts it off.
+  // Text below the window tells it from a page of one screen. A closed panel that waits down there is no such text.
+  function locksPage(el) {
+    const area = el.getBoundingClientRect(), below = one => one.getBoundingClientRect().top >= innerHeight - 1;
+    if (!pinned(el) && !['hidden', 'clip'].includes(getComputedStyle(el).overflowY) || area.left > 1 || area.top > innerHeight / 4 || area.right < width - 1 || area.bottom < innerHeight - 1) return false;
+    return [...el.querySelectorAll('*')].some(part => {
+      if (part.children.length || !part.textContent.trim() || !below(part) || part.checkVisibility?.({checkOpacity: true, checkVisibilityCSS: true}) === false) return false;
+      for (let up = part; up && up !== el; up = up.parentElement) if (outOfFlow(getComputedStyle(up)) && below(up)) return false;
+      return true;
+    });
+  }
   // How much of a scrolling box the browser hides, as drawn. 0 unless a large part of the box is on the screen.
-  function hiddenHeight(el) {
-    if (!(el.scrollHeight > el.clientHeight + 1) || !['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) return 0;
+  function hiddenHeight(el, locked = false) {
+    if (!(el.scrollHeight > el.clientHeight + 1) || !['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && !(locked && locksPage(el))) return 0;
     // The window scrolls such a body itself, so the document already has its height.
-    if (el === document.body && getComputedStyle(document.documentElement).overflowY === 'visible') return 0;
+    if (el === document.body && getComputedStyle(document.documentElement).overflowY === 'visible' && !pinned(el)) return 0;
     // The text of a field is never read, and a closed menu waits unseen.
     if (['TEXTAREA', 'SELECT'].includes(el.tagName) || el.checkVisibility?.({checkOpacity: true, checkVisibilityCSS: true}) === false) return 0;
     const area = el.getBoundingClientRect();
@@ -49,7 +67,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   function openScrollArea() {
     let area = null, more = 0;
     for (const el of document.querySelectorAll?.('body,body *') || []) {
-      const hides = hiddenHeight(el);
+      const hides = hiddenHeight(el, true);
       if (hides > more) { area = el; more = hides; }
     }
     if (!area) return;
@@ -87,7 +105,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   const dx = extent === 'document' ? scrollX : 0;
   const dy = extent === 'document' ? scrollY : 0;
   const elements = [], unboundImages = [], canvases = [], limitations = new Set();
-  const coverageReasons = new Set(), omissions = [];
+  // What the page holds but does not show now: the hidden part of scrolling boxes, and text that stays invisible.
+  const coverageReasons = new Set(), omissions = [], unshown = [];
   if (extent === 'viewport' && documentHeight > innerHeight + 1) coverageReasons.add('viewport extent requested');
   if (extent === 'document' && documentHeight > MAX_FRAME) coverageReasons.add('document exceeds the 32768 px Figma frame height');
   // Paint order relative to the Figma parent: [bucket, z-index, DOM sequence], one group for each stacking context or
@@ -462,14 +481,40 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     for(let s=style;s;s=el&&getComputedStyle(el),el=el?.parentElement||el?.getRootNode?.().host)if([s.backgroundClip,s.webkitBackgroundClip].includes('text'))return '#000000';
     return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||textShadow(style);
   }
+  // The element whose background shines through these letters: their own, or one around them.
+  function letterGround(style, el) {
+    if(color(style.webkitTextFillColor||style.color)?.length===7)return null;
+    const clips=s=>[s.backgroundClip,s.webkitBackgroundClip].includes('text');
+    if(clips(style))return {s:style,owner:el};
+    for(let up=el?.parentElement;up;up=up.parentElement){const s=getComputedStyle(up);if(clips(s))return {s:drawnStyle(s,scaleOf(up).scale),owner:up};}
+    return null;
+  }
+  // The gradient runs over the whole box of that element, and the words show only the part behind them.
+  function gradientBehind(css, {s,owner}, words) {
+    if(!owner?.getClientRects||!words)return linearGradient(css);
+    let ground=box(owner.getBoundingClientRect()), before=0;
+    // An inline element that wraps has its lines one after the other in one long box.
+    const lines=[...owner.getClientRects()].map(line=>box(line)), middle=words.y+words.height/2;
+    if(lines.length>1)for(const line of lines){
+      if(middle>=line.y&&middle<=line.y+line.height){ground={...line,x:line.x-before,width:lines.reduce((sum,{width:part})=>sum+part,0)};break;}
+      before+=line.width;
+    }
+    const sides=['Left','Top','Right','Bottom'], origin=splitCssList(s.backgroundOrigin||'')[0], [across='auto',down='auto']=/cover|contain/.test(s.backgroundSize)?[]:splitCssList(s.backgroundSize||'')[0].split(/\s+(?![^()]*\))/).filter(Boolean);
+    if(origin!=='border-box')ground=within(ground,...sides.map(side=>borderOf(s,side)+(origin==='content-box'?numeric(s['padding'+side]):0)));
+    const tile=placeCssImage({size:[across,down].map(size=>size==='auto'?'100%':size).join(' '),position:splitCssList(s.backgroundPosition||'')[0],repeat:'no-repeat'},'',ground)?.box||ground;
+    const whole=linearGradient(css,tile);if(!whole)return null;
+    const turn=whole.angle*Math.PI/180, x=Math.sin(turn), y=-Math.cos(turn), reach=area=>Math.abs(area.width*x)+Math.abs(area.height*y), from=reach(tile), to=reach(words);
+    const shift=(words.x+words.width/2-tile.x-tile.width/2)*x+(words.y+words.height/2-tile.y-tile.height/2)*y;
+    const stops=to>0?insideStops(whole.stops.map(stop=>({...stop,position:Math.round((.5+((stop.position-.5)*from-shift)/to)*1e4)/1e4}))):null;
+    return stops&&{angle:Math.round(whole.angle*100)/100,stops:fadeStops(stops)};
+  }
   const vertical=style=>/^(?:vertical|sideways)-/.test(style.writingMode||'');
-  function typography(style, characters, el, holder=el) {
+  function typography(style, characters, el, holder=el, words=null) {
     if(vertical(style))limitations.add('vertical text drawn horizontally');
     characters = textTransform(style, characters);
     // A solid fill hides the gradient behind the letters.
-    const clipped=(style.backgroundClip==='text'||style.webkitBackgroundClip==='text')&&color(style.webkitTextFillColor||style.color)?.length!==7;
-    const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
-    const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
+    const clipped=letterGround(style,el), cssGradient=clipped?firstTextGradient(clipped.s.backgroundImage||''):null;
+    const gradient=cssGradient?.startsWith('linear-gradient(')?gradientBehind(cssGradient,clipped,words):null;
     // The block around an inline element places its text. With "plaintext" the first letter decides the direction.
     let block=holder, up;
     while(block&&['inline','contents','ruby'].includes(getComputedStyle(block).display)&&(up=block.assignedSlot||block.parentElement||block.getRootNode?.().host))block=up;
@@ -1648,7 +1693,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
       if(!segment)return;
       const value=preserved?segment.characters.replace(/[\r\n]+/g,'').replace(/\u00a0/g,' '):segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
-        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement);
+        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement,segment.box);
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){
@@ -1873,6 +1918,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
         ||![undefined,'','auto','from-font'].includes(s.textDecorationThickness)||lines.includes('underline')&&![undefined,'','auto','0px'].includes(s.textUnderlineOffset)))limitations.add('CSS underline style');
     }
   }
+  // Many pages fade their text in while the visitor scrolls. A slide that waits behind another one, or a closed menu, is not meant here.
+  function noteInvisible(el, s) {
+    const b=box(el.getBoundingClientRect()), meets=other=>{const {x,y,width,height}=box(other.getBoundingClientRect());return x<b.x+b.width-1&&x+width>b.x+1&&y<b.y+b.height-1&&y+height>b.y+1;};
+    if(extent!=='document'||outOfFlow(s)||b.y<innerHeight/2||b.height<10||!intersects(b)||!el.innerText?.trim()||el.checkVisibility?.({checkVisibilityCSS:true})===false)return;
+    if([...(el.parentElement?.children||[])].some(other=>other!==el&&Number(getComputedStyle(other).opacity)>0&&meets(other)))return;
+    unshown.push({kind:'invisible',box:b});
+  }
   let serial=0;
   // The background of the root element, or else of the body, fills the whole page.
   const drawsImage=style=>!['none','',undefined].includes(style?.backgroundImage);
@@ -1890,7 +1942,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     const {scale,uneven}=scaleOf(el), drawn=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
     let s=el===pageBackground?withLook(drawn,{backgroundImage:'none'}):drawn;
     if (tag === 'body') bodyStyle = s;
-    if(s.display==='none'||Number(s.opacity)===0)return;
+    if(s.display==='none')return;
+    if(Number(s.opacity)===0){noteInvisible(el,s);return;}
     const away=!inTopLayer(el)&&facesAway(s,el,el.assignedSlot||el.parentElement||el.getRootNode?.().host);
     if(away&&!sharesDepth(s)){
       // A dialog or popover that was opened from this side stays visible.
@@ -1912,7 +1965,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     if(behind)return visit(el,behind.item.path,behind.context,parentStyle,exits);
     placeInside(el,s,measured,joins);
     s=shadowAsFill(s,b);
-    const id='el-'+(++serial);
+    const id='el-'+(++serial), grown=b.height-measured.height;
     onElement?.(id,el,b);
     let cut=null;
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
@@ -1928,8 +1981,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     currentStack=stack;
     // The window takes over the overflow of the body, unless the root has one of its own or something contains the body.
     const windowClips=tag==='body'&&['visible',undefined,''].includes(rootStyle?.overflowY)&&[s,rootStyle].every(one=>['none','',undefined].includes(one?.contain));
-    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)&&!windowClips&&!Number.isFinite(opened.get(el)?.scrolled))
-      coverageReasons.add('internal scroll container content is clipped');
+    if(!hidden&&intersects(b)&&!windowClips&&!['textarea','select'].includes(tag)){
+      const more=(axis,kind)=>['auto','scroll'].includes(s['overflow'+axis])?(el['scroll'+kind]-el['client'+kind])*(measured[kind.toLowerCase()]/(el['offset'+kind]||measured[kind.toLowerCase()])):0;
+      // A box beside the opened area gets as tall as that area, and may then hold everything.
+      const down=Number.isFinite(opened.get(el)?.scrolled)?0:more('Y','Height')-grown, across=more('X','Width');
+      if(down>1){coverageReasons.add('internal scroll container content is clipped');unshown.push({kind:'down',missing:Math.round(down),box:{...b}});}
+      if(across>1)unshown.push({kind:'across',missing:Math.round(across),box:{...b}});
+    }
     // Text for screen readers only: one clipped pixel that shows nothing.
     if(b.width<=1&&b.height<=1&&(s.overflowX==='hidden'&&['absolute','fixed'].includes(s.position)||/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||'')))return;
     if(['absolute','fixed'].includes(s.position)&&/^rect\(0px, 0px, 0px, 0px\)$/.test(s.clip||'')||/^inset\((?:50|100)%\)$/.test(s.clipPath||''))return;
@@ -2115,7 +2173,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
         // Reuse visually equivalent controls only. Identity also contains geometry
         // when its height and visual treatment match a prior control.
         pushOval(id,path,b,p);pushShadows(id,path,b,p);
-        const text=typography(s,label,el);const roleToken=tag==='a'?'link':'button';
+        const text=typography(s,label,el,el,{...labelBox,x:b.x+labelBox.x,y:b.y+labelBox.y});const roleToken=tag==='a'?'link':'button';
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
@@ -2289,7 +2347,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title.trim()||location.pathname||screenId,status:'observed',
       layout:{width,height,background:color(rootStyle?.backgroundColor)||color(resolvedBodyStyle?.backgroundColor)||color(pageColor('Canvas'))||'#ffffff'},elements:paintOrdered},
-    images:unboundImages,canvases,limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
+    images:unboundImages,canvases,...(unshown.length?{unshown}:{}),limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
     extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString(),
     ...(Object.keys(webTokens).length ? {web_tokens: webTokens} : {})};
 }

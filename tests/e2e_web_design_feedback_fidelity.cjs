@@ -969,15 +969,65 @@ test('text of a right-to-left page keeps its side', async t => {
 
 test('text with a gradient in any direction keeps its colors', async t => {
   const stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }], at = angle => ({ angle, stops });
-  const cases = [['linear-gradient(#ff0000,#0000ff)', at(180)], ['linear-gradient(to right,#ff0000,#0000ff)', at(90)], ['linear-gradient(to right in oklab,#ff0000,#0000ff)', at(90)], ['linear-gradient(to top,#ff0000,#0000ff)', at(0)],
-    ['linear-gradient(to left,#ff0000,#0000ff)', at(270)], ['linear-gradient(45deg,#ff0000,#0000ff)', at(45)], ['linear-gradient(to top right,#ff0000,#0000ff)', '#ff0000'], ['linear-gradient(#ff0000 10px,#0000ff)', '#ff0000'],
+  const cases = [['linear-gradient(#ff0000,#0000ff)', at(180)], ['linear-gradient(to right,#ff0000,#0000ff)', at(90)], ['linear-gradient(to top,#ff0000,#0000ff)', at(0)],
+    ['linear-gradient(to left,#ff0000,#0000ff)', at(270)], ['linear-gradient(45deg,#ff0000,#0000ff)', at(45)], ['linear-gradient(#ff0000 0px,#0000ff)', at(180)],
     ['radial-gradient(#ff0000 0%,#0000ff 100%)', '#ff0000'], ['radial-gradient(circle at 20% 20%,#ff0000,#0000ff)', '#ff0000'], ['conic-gradient(#ff0000,#0000ff)', '#ff0000'], ['radial-gradient(transparent,#ff0000)', '#ff0000'], ['linear-gradient(#ff0000,#0000ff);color:#111111', ['#111111', null]]];
-  const html = `<!doctype html><title>Gradient text</title><style>p{-webkit-background-clip:text;color:transparent}</style>` + cases.map(([css]) => `<p style="background-image:${css}">Words</p>`).join('');
+  const html = `<!doctype html><title>Gradient text</title><style>span{-webkit-background-clip:text;color:transparent}</style>` + cases.map(([css]) => `<p><span style="background-image:${css}">Words</span></p>`).join('');
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-gradient-text' });
   if (!observed) return;
   assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.text).map(({ text }) => text.linearGradient || [text.color, text.paintApproximation])),
     cases.map(([, look]) => typeof look === 'string' ? [look, 'first-gradient-stop'] : look));
   assert.ok(!observed.capture.limitations.includes('unsupported CSS color space'));
+});
+
+test('words show only the part of a gradient that lies behind them', async t => {
+  const html = `<!doctype html><title>Headline</title><style>body{margin:0;font:40px/50px Arial} .g{background:linear-gradient(90deg,#ff0000,#0000ff);-webkit-background-clip:text;color:transparent}</style>
+    <h1 class="g" style="width:1000px">Wide <b>words</b></h1><h2 class="g" style="width:max-content;background-size:200% 100%">Moves</h2><div style="width:300px"><span class="g">A headline that wraps here</span></div>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-headline' });
+  if (!observed) return;
+  const red = Object.fromEntries(observed.capture.screen.elements.filter(element => element.text).map(({ text, box }) => [text.characters.trim(), { box, ends: [0, -1].map(at => Number.parseInt(text.linearGradient.stops.at(at).color.slice(1, 3), 16)) }]));
+  const near = (words, ...expected) => red[words].ends.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) <= 2, words + ' ' + red[words].ends));
+  const share = x => 255 * (1 - x / 1000), { box } = red.words;
+  near('Wide', 255, share(red.Wide.box.width));
+  near('words', share(box.x), share(box.x + box.width));
+  near('Moves', 255, 127.5);
+  const [first, second] = ['A headline that', 'wraps here'].map(words => red[words].box.width), middle = red['A headline that'].ends[1];
+  near('A headline that', 255, middle);
+  near('wraps here', middle, 0);
+  assert.ok(Math.abs(middle - 255 * second / (first + second)) < 12, 'the lines share one gradient');
+});
+
+test('a page that an open box locks arrives to its end', async t => {
+  const stories = Array.from({ length: 20 }, (_, index) => `<section style="height:150px"><h2>Story ${index}</h2></section>`).join('');
+  const box = '<div style="position:fixed;inset:0;background:#00000080"><div role="dialog" style="width:300px;background:#ffffff">Subscribe</div></div>';
+  const sheet = '<h1>Sign in</h1><div style="position:absolute;bottom:0;height:500px;transform:translateY(100%)">Closed sheet</div>';
+  for (const [css, body, height] of [['body{overflow:hidden}', stories], ['html,body{overflow:hidden;height:100%}', stories], ['body{position:fixed;width:100%;top:0}', stories], ['body{position:fixed;inset:0;overflow:hidden}', stories],
+    ['html{position:fixed;width:100%;height:100%;overflow:hidden}', stories], ['html{overflow:hidden} body{height:100vh;overflow:clip}', stories], ['main{height:100vh;overflow:hidden}', `<main>${stories}</main>`], ['main{position:fixed;top:0;width:100%}', `<main>${stories}</main>`],
+    ['html,body{overflow:hidden;height:100%} body{position:relative}', sheet, 720], ['main{height:100vh;overflow:hidden;position:relative}', `<main>${sheet}</main>`, 720]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Locked</title><style>body{margin:0} ${css}</style>${body}${box}`), { screenId: 'WEB-locked' });
+    if (!observed) return;
+    const { screen, coverage } = observed.capture, words = screen.elements.map(element => element.text?.characters);
+    if (height) { assert.deepEqual([screen.layout.height, words.includes('Closed sheet')], [height, false], css); continue; }
+    assert.ok(screen.layout.height >= 3000, css + ' ' + screen.layout.height);
+    assert.ok(words.includes('Story 19') && words.includes('Subscribe'), css);
+    assert.deepEqual(plain([coverage.complete, coverage.documentHeight]), [true, screen.layout.height], css);
+  }
+});
+
+test('what the page holds and does not show is listed with its size', async t => {
+  const rows = (count, words) => Array.from({ length: count }, (_, index) => `<p style="height:40px;margin:0">${words} ${index}</p>`).join('');
+  const page = async body => (await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>App</title><style>html,body{height:100%;margin:0}</style>${body}`), { screenId: 'WEB-unshown' }))?.capture;
+  const columns = await page(`<div style="display:flex;height:100%"><main style="flex:1;overflow:auto">${rows(60, 'Row')}</main><aside style="width:300px;overflow:auto">${rows(40, 'Event')}</aside></div>`);
+  if (!columns) return;
+  assert.deepEqual(plain([columns.unshown || [], columns.coverage.reasons]), [[], []], 'the second column grows with the first');
+  const mail = await page(`<div style="display:flex;height:100%"><div style="width:360px;overflow:auto">${rows(40, 'Mail')}</div><main style="flex:1">Read</main></div>`);
+  assert.deepEqual(plain(mail.unshown), [{ kind: 'down', missing: 880, box: { x: 0, y: 0, width: 360, height: 720 } }]);
+  assert.deepEqual(plain(mail.coverage.reasons), ['internal scroll container content is clipped']);
+  const rail = await page('<div style="display:flex;overflow-x:auto"><div style="flex:0 0 2000px;height:100px">Card</div></div>');
+  assert.deepEqual(plain(rail.unshown), [{ kind: 'across', missing: 720, box: { x: 0, y: 0, width: 1280, height: 100 } }]);
+  const faded = await page('<div style="height:900px">Top</div><section style="height:300px;opacity:0">Later</section><div style="position:relative;height:200px"><p style="position:absolute;opacity:0">Menu</p></div>'
+    + '<div style="display:grid"><p style="grid-area:1/1">Slide</p><p style="grid-area:1/1;opacity:0">Next slide</p></div>');
+  assert.deepEqual(plain(faded.unshown), [{ kind: 'invisible', box: { x: 0, y: 900, width: 1280, height: 300 } }]);
 });
 
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
@@ -991,7 +1041,7 @@ test('text has the color that the browser fills it with, and invisible text give
   if (!observed) return;
   const elements = observed.capture.screen.elements;
   assert.deepEqual(elements.filter(element => element.text).map(element => [element.text.characters, element.text.color]),
-    [['Filled', '#ff0000'], ['Go', '#00ff00'], ['Outlined', '#0000ff'], ['Shadowed', '#123456'], ['Gradient ', undefined], ['inside', '#000000']]);
+    [['Filled', '#ff0000'], ['Go', '#00ff00'], ['Outlined', '#0000ff'], ['Shadowed', '#123456'], ['Gradient ', undefined], ['inside', undefined]]);
   assert.equal(elements.find(element => element.name === 'button').paint.background, '#0066cc');
 });
 

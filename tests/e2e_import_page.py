@@ -27,6 +27,7 @@ import import_page
 from test_import_page import FigmaCase, run_page
 
 GIF = base64.b64decode('R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==')
+JPEG_XL = base64.b64decode('/woIAAAMABKIAgC4AF3lEgAAFSqjjBu8nOv58kOHxbSN6wxttW1hSaLIODZJJ3BIEkkaoCUzGM6qJAE=')
 PAGES = {
     '/shop': '<title>Shop</title><h1>Summer sale</h1><img src="/first.gif" width=200 height=100><div style="height:3000px"></div>'
              '<img src="/lazy.png?1" loading=lazy width=300 height=300><p>Last line</p>'
@@ -49,6 +50,17 @@ PAGES = {
     '/join': '<title>Create your account</title><form><input name=user><input type=password></form><iframe src="/captcha-widget"></iframe>',
     '/captcha-only': '<title>shop.example</title><iframe src="/captcha-widget" width=900 height=700></iframe>',
     '/dialog': '<title>Dialog</title><script>alert("hi"); document.title = String([confirm("sure?"), prompt("name?")])</script><h1>After the dialog</h1>',
+    '/locked': '<title>Locked</title><style>html,body{margin:0;height:100%;overflow:hidden}section{height:400px;opacity:0}.in{opacity:1}</style>' + ''.join(f'<section>Story {index}</section>' for index in range(10))
+               + '<img data-src="/lazy.png?2" width=300 height=300><iframe title="Consent Message" src="/green" style="position:fixed;bottom:0;left:0;width:100%;height:200px;border:0"></iframe>'
+               '<script>new IntersectionObserver(([row]) => { if (row.isIntersecting) row.target.src = row.target.dataset.src; }).observe(document.querySelector("img"));'
+               'const watch = new IntersectionObserver(rows => rows.forEach(row => row.target.classList.toggle("in", row.isIntersecting))); document.querySelectorAll("section").forEach(row => watch.observe(row))</script>',
+    '/reveal': '<!doctype html><title>Reveal</title><style>body{margin:0}section{height:400px}@keyframes show{from{opacity:0;transform:translateY(90px)}to{opacity:1}}@keyframes pass{0%,100%{opacity:0}50%{opacity:1}}section{animation:show linear both;animation-timeline:view()}'
+               'section:nth-of-type(5){animation-name:pass}button{position:fixed;bottom:0;opacity:0}.in{opacity:1}</style>' + ''.join(f'<section>Part {index}</section>' for index in range(9))
+               + '<button>Back to top</button><script>addEventListener("scroll", () => document.querySelector("button").classList.toggle("in", scrollY > 300))</script>',
+    '/hangs': '<title>Hangs</title><h1>Shop</h1><img src="/never" width=300 height=200><p>Text under it</p>',
+    '/sheet': '<title>Sheet</title><style>i{display:block;width:20px;height:30px;background:url("/icons.svg") -40px -40px/300px 300px no-repeat}</style><i></i><iframe src="/green" width=200 height=100 style="border:0"></iframe><img src="/jpeg-xl" width=60 height=60 style="object-fit:cover">',
+    '/captcha-heading': '<title>shop.example</title><h1>One more step</h1><iframe src="/captcha-widget" width=400 height=300></iframe>',
+    '/badge': '<title>Shop</title><h1>Shop</h1><div class="grecaptcha-badge"><iframe src="/recaptcha/api2/anchor" width=256 height=60></iframe></div>',
     '/article': '<title>Bot checks explained</title><p>' + 'A site asks: verify you are human. ' * 80 + '</p>',
 }
 
@@ -68,7 +80,7 @@ def noise(side):
 
 
 class Site(http.server.BaseHTTPRequestHandler):
-    seen, files = Counter(), {'/first.gif': GIF, '/lazy.png': noise(64), '/photo.png': noise(1700), '/photo.webp': webp()}
+    seen, stop, files = Counter(), threading.Event(), {'/icons.svg': b'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#ff0000"/><text x="40" y="50">A</text></svg>', '/first.gif': GIF, '/lazy.png': noise(64), '/photo.png': noise(1700), '/photo.webp': webp()}
 
     def do_GET(self):
         path = self.path.split('?')[0]
@@ -78,11 +90,21 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_header('Location', '/signin' if path == '/account' else '/auth/welcome')
             self.end_headers()
             return
+        if path == '/basic':
+            self.send_response(401)
+            self.send_header('WWW-Authenticate', 'Basic realm="x"')
+            self.end_headers()
+            return
+        if path == '/never':
+            self.stop.wait(200)
+            return
         if path == '/slow':
             time.sleep(8)
-        body = self.files.get(path) or PAGES.get(path, 'broken').encode()
-        self.send_response(200 if path in self.files or path in PAGES else 503)
-        self.send_header('Content-Type', 'image/png' if path in self.files else 'text/html; charset=utf-8')
+        if path == '/jpeg-xl':  # As sites that offer JPEG XL to an <img> in Chrome, and PNG to any other request.
+            path = '/lazy.png' if self.headers.get('Sec-Fetch-Dest') != 'image' else path
+        body = JPEG_XL if path == '/jpeg-xl' else self.files.get(path) or PAGES.get(path, 'broken').encode()
+        self.send_response(200 if path == '/jpeg-xl' or path in self.files or path in PAGES else 503)
+        self.send_header('Content-Type', 'image/svg+xml' if path.endswith('.svg') else 'image/png' if path in self.files else 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(body)
@@ -96,6 +118,8 @@ def serve(case):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     case.addCleanup(server.server_close)
     case.addCleanup(server.shutdown)
+    Site.stop.clear()
+    case.addCleanup(Site.stop.set)
     Site.seen.clear()
     return f'http://127.0.0.1:{server.server_port}'
 
@@ -155,16 +179,59 @@ class PageTests(unittest.TestCase):
             self.assertEqual((picture.size, picture.convert('RGB').getpixel((700, 2995))), ((1440, 3000), (255, 0, 0)))
 
     def test_a_page_that_is_not_the_content_is_named_and_never_answered(self):
-        for path, words in (('/account', r'asks for a sign-in \(.*/signin\)'), ('/check', 'bot check'), ('/captcha-only', 'bot check'), ('/gone', 'the error 503'),
+        for path, words in (('/account', r'asks for a sign-in \(.*/signin\)'), ('/basic', 'asks for a sign-in'), ('/check', 'bot check'), ('/captcha-heading', 'bot check'), ('/captcha-only', 'bot check'), ('/gone', 'the error 503'),
                             ('/first.gif', 'not a web page'), ('http://127.0.0.1:9', 'could not be opened')):
             with self.subTest(path):
                 code, result = self.read(path)
                 self.assertEqual(code, 1, result)
                 self.assertRegex(result['message'], words)
         for path, why in (('/article', 'an article about bot checks'), ('/signin', 'a sign-in page that was asked for'), ('/checklist', 'a title that begins like a check'),
-                          ('/contact', 'a form with a captcha'), ('/join', 'a sign-up form with a captcha'), ('/start', 'a public page below /auth/')):
+                          ('/contact', 'a form with a captcha'), ('/badge', 'the badge of a captcha service'), ('/join', 'a sign-up form with a captcha'), ('/start', 'a public page below /auth/')):
             with self.subTest(path):
                 self.assertEqual(self.read(path)[0], 0, why + ' is content')
+
+    def texts(self):
+        return [row['text']['characters'] for row in self.elements('text')]
+
+    def colors(self, result, *places):
+        with Image.open(result['browser_png']) as picture:
+            return [picture.convert('L').crop((0, top, 300, top + 60)).getextrema()[0] for top in places]
+
+    def test_a_page_behind_an_open_box_loads_and_shows_all_of_itself(self):
+        code, result = self.read('/locked')
+        self.assertEqual((code, result['not_imported']), (0, []), result)
+        self.assertEqual(self.texts(), [f'Story {index}' for index in range(10)])
+        self.assertEqual(len(self.elements('image')), 2, 'the picture that waits for the reader, and the question')
+        self.assertEqual(self.graph['nodes'][0]['layout']['height'], 4300)
+        self.assertIn('cookie banner', ' '.join(result['notes']))
+        self.assertLess(max(self.colors(result, 3600)), 100, 'the browser picture shows the last story as well')
+
+    def test_sections_that_show_only_on_the_screen_are_all_there(self):
+        code, result = self.read('/reveal')
+        self.assertEqual((code, result['not_imported']), (0, []), result)
+        self.assertEqual(sorted(self.texts()), [f'Part {index}' for index in range(9)], 'without the button that the first screen hides')
+        self.assertEqual(sorted(round(row['box']['y'] / 400) for row in self.elements('text')), list(range(9)))
+        self.assertFalse([row for row in self.graph['nodes'][0]['elements'] if row.get('paint', {}).get('opacity', 1) < 1 and row['box']['y'] > 400], 'nothing is half faded')
+        self.assertLess(max(self.colors(result, 1600, 3200)), 100, 'the browser picture shows them as well')
+
+    def test_a_picture_that_never_comes_costs_one_gap(self):
+        start = time.monotonic()
+        code, result = self.read('/hangs')
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.texts(), ['Shop', 'Text under it'])
+        self.assertRegex(result['not_imported'][0], r'^1 place left empty: the browser did not load it \(300 x 200 px')
+        self.assertIn('did not come in time', result['notes'][0])
+        self.assertLess(time.monotonic() - start, 90)
+
+    def test_an_icon_from_a_sheet_counts_with_its_own_size(self):
+        code, result = self.read('/sheet')
+        self.assertEqual((code, result['not_imported']), (0, []), result)
+        self.assertRegex(result['shown_as_pictures'][0], 'embedded page')
+        self.assertEqual((len(result['shown_as_pictures']), len(self.elements('image'))), (2, 3), 'JPEG XL comes in another type')
+        self.assertRegex(result['shown_as_pictures'][1], r'\(20 x 30 px, ')
+        icon = min(self.elements('image'), key=lambda row: row['box']['width'])
+        with Image.open(self.out / 'page' / icon['asset']['path']) as picture:
+            self.assertEqual((picture.size, icon['box']['width'], icon['box']['height']), ((40, 60), 20, 30))
 
     def test_a_page_that_opens_dialogs_is_read_as_if_they_were_dismissed(self):
         code, result = self.read('/dialog')

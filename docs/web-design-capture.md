@@ -22,7 +22,7 @@ await require('node:fs/promises').writeFile('capture.json', JSON.stringify(captu
 - `screenId` identifies the screen when you capture it again. Use a different ID for each breakpoint and each sign-in state.
 - `extent: 'document'` is the default and measures the whole page. `extent: 'viewport'` measures only the first screen. For tab captures, use `web_tabs_capture.mjs --extent viewport`.
 
-Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. When the page itself hardly scrolls and a large area inside it does, the capture opens that area to its end. What lies below the area moves down with it, and what stands beside it keeps its place. When several areas scroll, the one that hides the most opens. Content that is still loading, clipped, or inside another scroll area is recorded as a limit.
+Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. When the page itself hardly scrolls and a large area inside it does, the capture opens that area to its end. The same goes for a page that an open box has locked. What lies below the area moves down with it, and what stands beside it keeps its place. When several areas scroll, the one that hides the most opens. Content that is still loading, clipped, or inside another scroll area is recorded as a limit. `unshown` in the capture lists the hidden part of other scrolling areas, and text that the page keeps invisible.
 
 One screen can have at most 5,000 layers. A larger page arrives down to the line where the layers run out, and `coverage` says so.
 
@@ -62,6 +62,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | `::before` and `::after` | Shapes, text and icons at their computed place, with counters and quotation marks. This includes the tick or knob that a style sheet draws on a checkbox, radio button or switch. A turned SVG icon stays turned. |
 | List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Linear and radial gradients | Editable fills. More gradients behind one box become frames below its content. Conic and repeating gradients are listed as left out. |
+| Gradient behind letters (`background-clip: text`) | A linear gradient on the text, with the colors that the page shows behind these words. Radial and conic gradients become one color and are listed. |
 | Background picture that repeats | A tiled fill for PNG, JPEG and WebP. An SVG with up to 50 copies becomes one vector with all of them. A larger pattern is drawn once and listed. |
 | Background of the whole page | A frame `page-background` behind everything. A background that stays in place while the page scrolls is drawn once inside its box and listed. |
 | Order of the layers (`z-index`) | The order in which the browser paints. A layer in front of something that covers the rest of its row leaves the frame of that row. |

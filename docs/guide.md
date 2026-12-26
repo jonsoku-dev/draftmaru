@@ -914,7 +914,7 @@ Or ask in the chat: `$draftmaru Put https://example.com into the open file`. The
 
 The result names the frame and two pictures to compare, `png` from Figma and `browser_png`. It also lists:
 
-- `not_imported`: what is missing or looks different, with the largest area first.
+- `not_imported`: what is missing or looks different, with the largest area first. This includes the hidden part of a scrolling list or row, and text that the page keeps invisible.
 - `shown_as_pictures`: places that have no editable form, such as an embedded page, a protected canvas or a chart that is too complex. They show a picture of the browser.
 
 Options:
@@ -927,7 +927,9 @@ Options:
 Good to know:
 
 - One import holds 5,000 layers and 8 MB of pictures, and a frame is at most 32,768 px high. A longer page arrives from the top down to that limit, and larger pictures are scaled down. The result says both.
-- The command opens the page in its own browser. It does not sign in, does not accept a cookie banner, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, the command stops and says so. A cookie banner becomes part of the frame.
+- The command opens the page in its own browser. It does not sign in, does not accept a cookie banner, and does not get around a bot check. If the site shows a check or a sign-in instead of the page, the command stops and says so. A cookie banner or another open box becomes part of the frame, and the page behind it arrives to its end.
+- The command scrolls through the page once. Sections that fade in while you scroll arrive as they look on the screen.
+- A picture or style sheet that does not come does not stop the import. The result says so.
 - A second import of the same page makes a new frame. The old one stays.
 - In a sandbox, which Codex uses by default, the browser and the local server do not work. The chat asks you to allow the command outside of it.
 
