@@ -14,6 +14,7 @@ Small Codex models now find Draftmaru by themselves when a request names Figma. 
   - Tests of generated apps on Linux: with a Codex from npm, no test ran. Its launcher did not find Node, and its sandbox made Node drop the output of the tests, which Draftmaru reported as "Node v26.7.0 is too old". A test file that ends before its tests is not reported as an old Node any more either.
   - Recording a carousel on Linux: a swipe to the right went back in the history of the browser, and the recording stopped with "Drag did not settle".
   - Web page import on Linux: a stopped import left files of the browser in the temp folder.
+  - `tools/check.py`: three tests failed on a computer whose own Python has no Pillow, although the check installs it.
 - If you patched your copy: None
 
 ## 4.4.1 · 2026-12-26

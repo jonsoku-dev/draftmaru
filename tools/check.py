@@ -116,8 +116,10 @@ def check_copy(root, base):
     passed += [run(*step) for step in writers]
     with tempfile.TemporaryDirectory(prefix='draftmaru-release-') as folder:
         passed.append(run(*tool('release ZIP', 'tools/release_archive.py', '--ref', 'HEAD', '--archive', Path(folder) / 'release.zip')))
-    compilers = {'FIGMA_API_TYPESCRIPT': str(compiler), 'FIGMA_SDK_TEST_TYPESCRIPT': str(compiler)}
-    passed.append(run(*tool('tests and coverage', 'tools/coverage_check.py'), compilers, show=True))
+    # Some tools start the python3 on PATH, which has the packages only if the user installed them.
+    settings = {'FIGMA_API_TYPESCRIPT': str(compiler), 'FIGMA_SDK_TEST_TYPESCRIPT': str(compiler),
+                'PATH': os.pathsep.join([str(Path(python).parent), os.environ['PATH']])}
+    passed.append(run(*tool('tests and coverage', 'tools/coverage_check.py'), settings, show=True))
     return all(passed)
 
 
