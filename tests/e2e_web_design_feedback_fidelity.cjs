@@ -33,12 +33,12 @@ async function chromium() {
   catch (_) { return null; }
 }
 
-async function capturePage(t, url, options) {
+async function capturePage(t, url, options, [width, height] = [1280, 720]) {
   const browser = await chromium();
   if (!browser) { t.skip('Chromium executable unavailable'); return null; }
   return browser.withChromiumPage(browser.binary, async ({ command, evaluate }) => {
     await command('Page.enable');
-    await command('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await command('Page.navigate', { url });
     await browser.until(() => evaluate('document.readyState === "complete"'), Date.now() + 10000, 'page did not load');
     await evaluate('document.fonts.ready.then(() => true)');
@@ -1187,6 +1187,37 @@ test('an app whose content scrolls in an inner area arrives whole', async t => {
     // What lies below the area moves down with its end, and what stands beside it stays.
     if (text('Foot')) assert.ok(text('Foot').y >= text('Last row').y + 20);
     if (text('Menu')) assert.ok(text('Menu').y < 30 && screen.elements.find(element => element.paint?.background === '#111111').box.height >= 1520);
+  }
+});
+
+test('the area that holds the hidden content opens, and nothing beside it is torn apart', async t => {
+  const page = (outer, css = '') => `<!doctype html><title>App</title><style>*{box-sizing:border-box} body{margin:0} ${css}</style>${outer}`;
+  const rows = '<div style="height:1500px">Top</div><div style="height:20px">Last row</div>', links = '<p style="height:60px;margin:0">Link</p>'.repeat(20);
+  const app = `<div style="display:flex;flex-direction:column;height:100vh"><header style="height:60px">Bar</header><main style="flex:1;overflow-y:auto">${rows}</main></div>`;
+  const menu = css => `<div style="position:fixed;inset:0;overflow-y:auto;background:#ffffff;${css}">${links}</div>`, phone = [390, 844];
+  const contact = '<header style="height:56px">Head</header><section style="height:900px">Words</section><footer style="height:120px">Foot</footer>';
+  // The page, the window, the height of the frame, the last text and where it lies.
+  for (const [html, size, height, words, y] of [
+    [page(`<div style="padding-top:8px">${app}</div>`, 'html,body{height:100%;overflow-x:hidden}'), undefined, 1588, 'Last row', 1568],
+    [page(app + menu('transform:translateX(-100%);visibility:hidden')), phone, 1580, 'Last row', 1560], [page(app + menu('transform:translateX(-100%)')), undefined, 1580, 'Last row', 1560],
+    [page(contact + menu('opacity:0;visibility:hidden')), phone, 1076, 'Foot', 956], [page(contact + `<div style="height:0;overflow:hidden"><div style="height:800px;overflow:auto">${links}</div></div>`), phone, 1076, 'Foot', 956],
+    [page(`<textarea style="display:block;width:900px;height:500px">${'line\n'.repeat(200)}</textarea><div>Save</div>`), undefined, 720, 'Save', 500],
+    // A layer over the page leaves the page below it alone, and boxes laid out by hand move like any other.
+    [page(contact.replace('900px', '600px') + menu('')), undefined, 1200, 'Foot', 656],
+    [page(`<div style="position:relative;height:100vh;overflow:hidden"><div style="position:absolute;inset:0 0 40px;overflow:auto">${rows}</div><div style="position:absolute;bottom:0;height:40px">Foot</div></div>`), undefined, 1560, 'Foot', 1520]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-area' }, size);
+    if (!observed) return;
+    const { screen, coverage } = observed.capture, last = screen.elements.findLast(element => element.text?.characters === words);
+    assert.deepEqual([screen.layout.height, Math.round(last.box.y)], [height, y], html);
+    if (words !== 'Save') assert.deepEqual(plain(coverage.reasons), [], html);
+  }
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(page(`<div style="display:flex;height:100vh"><aside style="display:flex;flex-direction:column;background:#112233"><div>Logo</div><div style="margin-top:auto;height:60px;background:#556677">User</div></aside>
+    <div style="flex:1;display:flex;flex-direction:column"><header style="height:50px">Bar</header><main style="flex:1;overflow:auto">${rows}</main><footer style="height:40px;background:#ccffcc">Status <b>good</b></footer></div></div>`)), { screenId: 'WEB-sides' });
+  if (!observed) return;
+  const { elements } = observed.capture.screen, text = words => elements.find(element => element.text?.characters.trim() === words).box, fill = color => elements.find(element => element.paint?.background === color).box;
+  for (const [words, color, y, height] of [['Logo', '#112233', 0, 1610], ['User', '#556677', 660, 60], ['Status', '#ccffcc', 1570, 40], ['good', '#ccffcc', 1570, 40]]) {
+    assert.deepEqual([fill(color).y, fill(color).height], [y, height], words);
+    assert.ok(text(words).y >= y && text(words).y + text(words).height <= y + height, words);
   }
 });
 

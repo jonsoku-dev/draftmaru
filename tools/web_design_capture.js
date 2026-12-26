@@ -15,20 +15,73 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
   // One value above these limits of web_design_validation.py would refuse the whole page.
   const MAX_BORDER = 128, MAX_SHADOW = 1000;
   const width = document.documentElement.clientWidth;
-  // An app shell keeps the window still and scrolls one large area. That area counts at its full height.
-  let shell = null, shellRect = null, inShell = false;
-  if (extent === 'document' && document.documentElement.scrollHeight <= innerHeight * 1.5) {
-    for (const el of document.querySelectorAll?.('body,body *') || []) {
-      if (!(el.scrollHeight > el.clientHeight + 1) || !['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < innerWidth / 2 || r.height < innerHeight / 2 || r.width * r.height <= (shellRect ? shellRect.width * shellRect.height : 0)) continue;
-      // The window scrolls such a body itself, so the document already has its height.
-      if (el === document.body && getComputedStyle(document.documentElement).overflowY === 'visible') continue;
-      shell = el; shellRect = r;
+  // An app shell keeps the window still and scrolls one large area. That area counts at its full height, and so does a scrolling box
+  // around it. `opened` names the area and all boxes around it: how much taller each one gets, how far it is scrolled when it
+  // is such a scrolling box, and which of them it holds.
+  const opened = new Map(), outOfFlow = s => ['absolute', 'fixed'].includes(s.position);
+  let documentHeight = document.documentElement.scrollHeight;
+  // Where the layers belong that are read now: how far they move down, and the box that gets taller beside them.
+  let place = {moved: 0, beside: null, loose: true};
+  if (extent === 'document' && documentHeight <= innerHeight * 1.5) openScrollArea();
+  const pagePlace = place;
+  // How much of a scrolling box the browser hides, as drawn. 0 unless a large part of the box is on the screen.
+  function hiddenHeight(el) {
+    if (!(el.scrollHeight > el.clientHeight + 1) || !['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) return 0;
+    // The window scrolls such a body itself, so the document already has its height.
+    if (el === document.body && getComputedStyle(document.documentElement).overflowY === 'visible') return 0;
+    // The text of a field is never read, and a closed menu waits unseen.
+    if (['TEXTAREA', 'SELECT'].includes(el.tagName) || el.checkVisibility?.({checkOpacity: true, checkVisibilityCSS: true}) === false) return 0;
+    const area = el.getBoundingClientRect();
+    let {left, top, right, bottom} = area, position = 'static';
+    for (let up = el; up; up = up.assignedSlot || up.parentElement || up.getRootNode?.().host) {
+      const s = getComputedStyle(up);
+      if (s.clipPath && s.clipPath !== 'none') return 0;
+      if (position === 'fixed' || position === 'absolute' && s.position === 'static') continue;
+      position = s.position;
+      if (s.overflowY === 'visible' || up === document.body) continue;
+      const cut = up.getBoundingClientRect();
+      left = Math.max(left, cut.left); top = Math.max(top, cut.top); right = Math.min(right, cut.right); bottom = Math.min(bottom, cut.bottom);
     }
+    if (Math.min(right, innerWidth) - Math.max(left, 0) < innerWidth / 2 || Math.min(bottom, innerHeight) - Math.max(top, 0) < innerHeight / 2) return 0;
+    return (el.scrollHeight - el.clientHeight) * area.height / (el.offsetHeight || area.height);
   }
-  const shellMore = shell ? shell.scrollHeight - shell.clientHeight : 0;
-  const documentHeight = document.documentElement.scrollHeight + shellMore;
+  function openScrollArea() {
+    let area = null, more = 0;
+    for (const el of document.querySelectorAll?.('body,body *') || []) {
+      const hides = hiddenHeight(el);
+      if (hides > more) { area = el; more = hides; }
+    }
+    if (!area) return;
+    const scrolled = el => el.scrollTop * el.getBoundingClientRect().height / (el.offsetHeight || 1);
+    opened.set(area, {more, scrolled: scrolled(area), holds: null});
+    // `holder` is the last box that got taller. A layer that lies over the page makes no box around it taller.
+    for (let child = area, holder = area, up = area; (up = up.assignedSlot || up.parentElement || up.getRootNode?.().host);) {
+      const s = getComputedStyle(up), own = getComputedStyle(holder).position;
+      if (s.display === 'contents') continue;
+      const over = own === 'fixed' || own === 'absolute' && s.position === 'static', hides = over ? 0 : hiddenHeight(up);
+      if (!over) {
+        const inner = holder.getBoundingClientRect();
+        more = hides || up.getBoundingClientRect().bottom >= inner.top + inner.height / 2 ? more + hides : 0;
+        holder = up;
+      }
+      opened.set(up, {more: over ? 0 : more, scrolled: hides ? scrolled(up) : null, holds: child});
+      child = up;
+    }
+    for (const [el, {more: taller}] of opened) documentHeight = Math.max(documentHeight, Math.ceil(el.getBoundingClientRect().bottom + scrollY + taller));
+    documentHeight = Math.max(documentHeight, Math.ceil(document.documentElement.scrollHeight + (opened.get(document.documentElement)?.more || 0)));
+    place = {moved: 0, beside: besideOf(document.body), loose: true};
+  }
+  function besideOf(el) {
+    const {top, bottom} = el.getBoundingClientRect();
+    return {top, bottom, more: opened.get(el).more, over: outOfFlow(getComputedStyle(el))};
+  }
+  // The place of what an element holds. All of it moves with the element: only what lies below the opened box moves down.
+  function placeInside(el, s, r, joins) {
+    if (!opened.size || s.display === 'contents') return;
+    const {beside, loose} = place, own = opened.get(el), below = loose && joins && beside && r.y >= beside.bottom - 1, moved = place.moved + (below ? beside.more : 0);
+    if (own) place = {moved: moved + (own.scrolled || 0), beside: own.holds && besideOf(own.holds), loose: true};
+    else if (loose) place = {moved, beside: below || !joins ? null : beside, loose: false};
+  }
   let height = extent === 'document' ? Math.min(documentHeight, MAX_FRAME) : innerHeight;
   const dx = extent === 'document' ? scrollX : 0;
   const dy = extent === 'document' ? scrollY : 0;
@@ -231,12 +284,14 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     const hex = v => Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0');
     return '#'+[r,g,b].map(hex).join('')+(alpha<1 ? hex(alpha) : '');
   }
-  function box(r) {
-    let {y,height:tall}=r;
-    if(inShell)y+=shell.scrollTop;
-    // What lies below the scrolled area moves down, and what lies around or beside it grows with it.
-    else if(shell&&y>=shellRect.bottom-1)y+=shellMore;
-    else if(shell&&y<=shellRect.top+1&&y+tall>=shellRect.bottom-1)tall+=shellMore;
+  function box(r, joins = !place.beside?.over) {
+    const {moved, beside, loose} = place;
+    let y=r.y+moved, tall=r.height;
+    if(beside&&joins){
+      if(loose&&r.y>=beside.bottom-1)y+=beside.more;
+      // A side bar or a backdrop as tall as the opened box grows with it.
+      else if(r.y<=beside.top+1&&r.y+tall>=beside.bottom-1)tall+=beside.more;
+    }
     return {x:round(r.x+dx), y:round(y+dy), width:round(r.width), height:round(tall)};
   }
   function intersects(b) {
@@ -1799,11 +1854,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     // The closed part of <details> still has a measured place, although the browser does not draw it.
     if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
     const top=inTopLayer(el);
-    if(top){path=[];context=FLOW;exits={};}
-    const b=box(el.getBoundingClientRect()), exit=leave(exits,s.position,b);
+    if(top){path=[];context=FLOW;exits={};if(!opened.has(el))place=pagePlace;}
+    // What only lies over the page has no part in the flow of the boxes below it.
+    const joins=!place.beside?.over||outOfFlow(s), measured=el.getBoundingClientRect(), b=box(measured,joins), shadeBox=top&&box({x:0,y:0,width,height:innerHeight},true), exit=leave(exits,s.position,b);
     if(exit){({path,context}=exit);exits=exits.fixed?.path===path?{}:{fixed:exits.fixed};}
     const behind=hostBehind(s,parentStyle,context);
     if(behind)return visit(el,behind.item.path,behind.context,parentStyle,exits);
+    placeInside(el,s,measured,joins);
     const id='el-'+(++serial);
     let cut=null;
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
@@ -1819,7 +1876,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     currentStack=stack;
     // The window takes over the overflow of the body, unless the root has one of its own or something contains the body.
     const windowClips=tag==='body'&&['visible',undefined,''].includes(rootStyle?.overflowY)&&[s,rootStyle].every(one=>['none','',undefined].includes(one?.contain));
-    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)&&!windowClips&&el!==shell)
+    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)&&!windowClips&&!Number.isFinite(opened.get(el)?.scrolled))
       coverageReasons.add('internal scroll container content is clipped');
     // Text for screen readers only: one clipped pixel that shows nothing.
     if(b.width<=1&&b.height<=1&&(s.overflowX==='hidden'&&['absolute','fixed'].includes(s.position)||/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||'')))return;
@@ -1842,7 +1899,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     let childrenPath=path, host=null;
     const backdrop=top&&!hidden&&getComputedStyle(el,'::backdrop');
     if(backdrop&&backdrop.display!=='none'&&!unseen(backdrop)&&Number(backdrop.opacity)!==0){
-      const area=box({x:0,y:0,width,height:innerHeight}), shade=paint(backdrop,false,area);
+      const area=shadeBox, shade=paint(backdrop,false,area);
       currentStack=[...stack.slice(0,-2),-1];
       if(Object.keys(shade).length)push({id:id+'-backdrop',path,kind:'frame',name:'backdrop',clipsContent:false,box:area,paint:shade});
       currentStack=stack;
@@ -2114,17 +2171,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000} = {}
     const assigned=tag==='slot'?el.assignedNodes?.({flatten:true}):null;
     // A box without a size of its own can still show ::before and ::after.
     const shows=inside||!b.width||!b.height;
-    const around=inShell;
-    if(el===shell)inShell=true;
+    const held=place;
     if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner,inwardExits);
     if(visible&&s.display==='list-item'){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
     for(const child of el.shadowRoot?.childNodes||(assigned?.length?assigned:el.childNodes)){
-      if(child.nodeType===1)visit(child,childrenPath,inner,s,inwardExits);
+      if(child.nodeType===1){visit(child,childrenPath,inner,s,inwardExits);place=held;}
       if(child.nodeType===3&&!hidden&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
       index++;
     }
     if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner,inwardExits);
-    inShell=around;
   }
   try{pushPageBackground();visit(document.body,[]);}
   finally{for(const face of variedFonts.values())if(face)document.fonts.delete(face);for(const [root,sheet] of probeSheets)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(item=>item!==sheet);}

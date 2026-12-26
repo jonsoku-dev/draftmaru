@@ -20,7 +20,7 @@ await require('node:fs/promises').writeFile('capture.json', JSON.stringify(captu
 - `screenId` identifies the screen when you capture it again. Use a different ID for each breakpoint and each sign-in state.
 - `extent: 'document'` is the default and measures the whole page. `extent: 'viewport'` measures only the first screen. For tab captures, use `web_tabs_capture.mjs --extent viewport`.
 
-Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. When the page itself does not scroll and one inner area holds its content, the capture opens that area to its end. Content that is still loading, clipped, or inside another scroll area is recorded as a limit.
+Before you capture, scroll through the page and return to the top. Wait until fonts, lazy images, and entry animations have settled. A virtual list contains only the rows that are on screen, so open and capture each state you need. When the page itself hardly scrolls and a large area inside it does, the capture opens that area to its end. What lies below the area moves down with it, and what stands beside it keeps its place. When several areas scroll, the one that hides the most opens. Content that is still loading, clipped, or inside another scroll area is recorded as a limit.
 
 One screen can have at most 5,000 layers. A larger page arrives down to the line where the layers run out, and `coverage` says so.
 
