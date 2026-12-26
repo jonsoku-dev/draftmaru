@@ -400,7 +400,9 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   };
   const consumers = [], groups = [], sources = new Map();
   const repairs = new Map();
-  for (const repair of plan.repair_bindings || []) {
+  // A read after the own apply finds the bindings repaired already.
+  const repaired = operation === 'inspect' && marker?.graph_sha256 === plan.graph_sha256;
+  for (const repair of !repaired && plan.repair_bindings || []) {
     const slot = `${repair.node_id}:${repair.field}`;
     if (repairs.has(slot) || !tokens.has(repair.token) || !fields.has(repair.field) || !(repair.before_variable_id === null || typeof repair.before_variable_id === 'string') || !Object.prototype.hasOwnProperty.call(repair, 'before_value')) fail('invalid repair binding');
     repairs.set(slot, repair);

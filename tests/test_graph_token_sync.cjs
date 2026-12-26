@@ -374,6 +374,9 @@ test('accepted direct main padding can repair its pinned binding and update the 
   const read = await graphTokenSync(w.figma, w.plan, 'apply');
   assert.equal(w.main.paddingLeft, 21); assert.equal(w.main.boundVariables.paddingLeft.id, 'spacing');
   assert.equal(read.components[0].consumers.find(item => item.field === 'paddingLeft').classification, 'canonical');
+  // The guide reads the page with the same task after the apply.
+  const again = await graphTokenSync(w.figma, w.plan, 'inspect');
+  assert.deepEqual({...again, operation: 'apply'}, read);
 });
 
 test('a detached edit cannot be applied without accepted repair and stale repair cannot overwrite it', async () => {
