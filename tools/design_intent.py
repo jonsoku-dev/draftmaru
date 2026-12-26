@@ -92,6 +92,16 @@ def authoring_excluded(text):
     return bool(re.search(r'research[ -]?only|inspect[ -]?only|references?\s+only|조사만|리서치만|분석만|참고만|참조만|검토만|열람만|調査のみ|(?:do not|don.t|never)\s+(?:create|build|design|make|implement)|(?:만들|제작하|디자인하|구현하)지\s*(?:마|말)|(?:제작|생성|구현)\s*금지', text, re.I))
 
 
+# A plain order for one draft, in the words that people use for it.
+_ONE_EN = r'(?:me\s+)?(?:just\s+|only\s+)?(?:one|a\s+single)\b'
+_ASKS_FOR_ONE = (rf"\b(?:draw|sketch|mock\s+up|prepare|produce|show\s+me|give\s+me)\s+{_ONE_EN}|\b(?:draw|sketch)\s+(?:an?|the|this)\b|"
+                 rf"\b(?:I|we)(?:\s+(?:need|want)|(?:['’]d|\s+would)\s+like)\s+{_ONE_EN}|"
+                 r'디자인\s*(?:하나(?:만)?\s*)?해\s*(?:줘|줄래|주세요|라|봐)|(?:그려|그리)\s*(?:줘|줄래|주세요|자|세요)|'
+                 r'(?:시안|디자인)(?:은|는|을|를)?\s*(?:하나|한\s*(?:가지|개)|1개)(?:만)?\s*(?:보여\s*(?:줘|줄래|주세요)|부탁|면\s*(?:돼|되|충분))|'
+                 r'(?:デザイン|作成|制作)を?(?:して(?:ください|下さい|くれ|ほしい|欲しい|\W*$)|お願い)|描いて|'
+                 r'(?:[1１一]案|(?:案|デザイン)[をは]?(?:[1１一]つ|ひとつ))(?:だけ)?(?:で|を|見せて|お願い)')
+
+
 def authoring_requested(text):
     """A URL supplies context; only creation, reproduction or delegation grants action."""
     if authoring_held(text) or authoring_excluded(text) or re.search(
@@ -100,7 +110,7 @@ def authoring_requested(text):
     if requires_figma_first(text):
         return True
     intent = _without_urls(text)
-    return bool(re.search(r'\b(?:create|build|redesign|implement|make|reproduce|recreate|pick|choose)\b|(?:^|[.!?\n]\s*)(?:please\s+)?design\s+|\b(?:can|could|would)\s+you\s+(?:please\s+)?design\s+|디자인해(?:줘|주세요|라|봐)|디자인하(?:자|세요)|\b(?:use|follow|match)\s+(?:(?:the|this|that|provided|attached|existing)\s+)*(?:design|screen|reference)|만들|제작|구현|유지|따라|그대로|골라|정해|알아서.{0,12}(?:해줘|진행)|作成|作って|使って', intent, re.I))
+    return bool(re.search(r'\b(?:create|build|redesign|implement|make|reproduce|recreate|pick|choose)\b|(?:^|[.!?\n]\s*)(?:please\s+)?design\s+|\b(?:can|could|would)\s+you\s+(?:please\s+)?design\s+|디자인해(?:줘|주세요|라|봐)|디자인하(?:자|세요)|\b(?:use|follow|match)\s+(?:(?:the|this|that|provided|attached|existing)\s+)*(?:design|screen|reference)|만들|제작|구현|유지|따라|그대로|골라|정해|알아서.{0,12}(?:해줘|진행)|作成|作って|使って|' + _ASKS_FOR_ONE, intent, re.I))
 
 
 def native_excluded(text):
@@ -198,7 +208,8 @@ def direction_mode(text):
     if authoring_excluded(text) or authoring_held(re.sub(SELECTION_WAIT, '', text, flags=re.I)):
         return {'mode': 'inspect-context', 'basis': 'non_authoring_request', 'request_quote': None}
     no_compare = hit(r'no\s+compar(?:e|ison|isons)|without\s+compar|do not compare|don.t compare|비교\s*(?:없이|하지\s*(?:마|않|말)|안\s*(?:해|하))|比較(?:なし|しない)')
-    compare = hit(r'compare|comparison|alternatives|비교|여러\s*시안|比較|(?:[23]|two|three)\s*(?:directions|concepts|시안)|시안\s*(?:두|세|2|3)\s*(?:가지|개)|(?:두|세)\s*(?:가지|개)\s*(?:시안|방향)')
+    compare = hit(r'compare|comparison|alternatives|비교|여러\s*시안|比較|(?:[23]|two|three)\s*(?:(?:different|distinct|possible|design)\s+)?(?:directions|concepts|designs|drafts|시안)|(?:시안|디자인)(?:을|를)?\s*(?:두|세|2|3)\s*(?:가지|개)|(?:두|세)\s*(?:가지|개)\s*(?:시안|방향|디자인)|'
+                  r'[23２３二三]\s*案(?![目件])|(?:案|デザイン)[をは]?\s*(?:[23２３二三]つ|ふたつ|みっつ)')
     wait = hit(SELECTION_WAIT)
     comparison_requested = compare and not no_compare
     if compare and no_compare:
@@ -212,8 +223,11 @@ def direction_mode(text):
         return {'mode': 'compare', 'basis': 'requested_comparison_or_selection', 'request_quote': (wait or compare).group()}
     if requires_figma_first(text):
         return {'mode': 'direct', 'basis': 'design_then_implementation', 'request_quote': text.strip()}
-    single = hit(r'(?:single|one)\s+(?:direction|concept|design)|(?:한\s*가지|한|하나의?|단일)\s*(?:시안|방향)|(?:시안|방향)\s*(?:하나|한\s*가지|1개)(?:만)?')
-    reference = hit(r'(?:match|follow|use|reproduce)\s+(?:the\s+)?(?:provided|attached|existing)\s+(?:reference|design|design system)|(?:match|follow|use|reproduce)\s+(?:this|that)\s+(?:screen|design|reference)|(?:첨부(?:한|된)?|기존|이|그)\s*(?:레퍼런스|화면|디자인(?:\s*시스템)?).{0,20}(?:그대로|따라|유지)')
+    single = hit(r'(?:single|one)\s+(?:direction|concept|design)|(?:한\s*가지|한|하나의?|단일)\s*(?:시안|방향)|(?:시안|방향|디자인)(?:은|는|을|를)?\s*(?:하나|한\s*(?:가지|개)|1개)(?:만)?|'
+                 r'\b(?:design|draw|sketch|create|make|build|mock\s+up)\s+' + _ONE_EN + r'\s+(?:[\w-]+\s+){0,3}(?:screen|page|draft|version|mockup|layout)\b|'
+                 r'(?<![第\d１-９])[1１一]案(?![目件])|(?:案|デザイン)[をは]?(?:[1１一]つ|ひとつ)')
+    reference = hit(r'(?:match|follow|use|reproduce)\s+(?:the\s+)?(?:provided|attached|existing)\s+(?:reference|design|design system)|(?:match|follow|use|reproduce)\s+(?:this|that)\s+(?:screen|design|reference)|(?:첨부(?:한|된)?|기존|이|그)\s*(?:레퍼런스|화면|디자인(?:\s*시스템)?).{0,20}(?:그대로|따라|유지|맞춰|맞게)|'
+                    r'(?:既存|添付|提供|この|その)(?:の|した|された)?(?:デザイン(?:システム)?|画面|リファレンス|参考).{0,20}(?:合わせ|沿っ|従っ|通り|とおり|まま|使って|再現)')
     if reference is None and hit(r'https?://\S+') and authoring_requested(text):
         reference = hit(r'https?://\S+')
     # A palette alone is insufficient; require separate type, layout and palette constraints.

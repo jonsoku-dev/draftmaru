@@ -196,6 +196,20 @@ class DirectDesignTests(unittest.TestCase):
         self.assertFalse(design_intent.authoring_requested('The one design concept is documented here.'))
         self.assertFalse(design_intent.authoring_requested('시안 하나만 디자인하지 마'))
 
+    def test_a_plain_request_for_one_design_is_direct_in_every_language(self):
+        for request in ('I need one design for a login screen.', "I'd like one design for a booking page.", 'Draw one design of a booking page.',
+                        'Sketch one concept for a pricing page.', 'Design one login screen for a bakery app.',
+                        '로그인 화면 시안 하나만 그려 줘', '로그인 화면 시안 하나만 보여 줘', '로그인 화면이 필요해. 시안은 하나면 돼.',
+                        '로그인 화면 한 가지 시안으로 디자인해 줘', '로그인 화면 비교 없이 디자인해 주세요', '로그인 화면 시안 하나 부탁해',
+                        'ログイン画面のデザインを1案だけ作ってください', 'ログイン画面のデザインを一つ作成してください', '比較なしでログイン画面をデザインしてください',
+                        '既存のデザインシステムに合わせてログイン画面を作ってください', 'https://example.com/ を参考にログイン画面をデザインしてください'):
+            with self.subTest(request):
+                self.assertEqual((design_intent.direction_mode(request)['mode'], design_intent.authoring_requested(request)), ('direct', True))
+        for request, mode in (('案を3つ作ってください。1案を選びます', 'compare'), ('Show me two different directions and I pick one design', 'compare'),
+                              ('디자인 두 개 보여 줘. 하나 고를게', 'compare'), ('1案目で進めて', 'inspect-context'), ('ログイン画面を作ってください', 'inspect-context')):
+            with self.subTest(request):
+                self.assertEqual(design_intent.direction_mode(request)['mode'], mode)
+
     def test_optional_reference_pin_remains_current_after_admission(self):
         with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
             request = '첨부한 디자인 그대로 만들어줘'

@@ -112,6 +112,10 @@ _CHOICE_QUESTION_RE = re.compile(
     r'どの(?:案|方向|デザイン)(?:で|に)(?:進めますか|しますか)\s*[?？]?', re.I)
 
 
+NOT_A_DIRECT_REQUEST = ('Actual specific design request required; generic continuation is not authority. A direct request asks for one design or names '
+                        'a reference, for example "Make one design of the login screen". Ask the user for such a message and keep it in the brief, or use --mode compare')
+
+
 def _records(path, strict):
     """Each record in Codex form, with the length and the hash of the file up to its end."""
     hasher, offset = hashlib.sha256(), 0
@@ -583,12 +587,12 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
         else:
             request = request_text
         if not isinstance(request, str) or not request.strip():
-            raise ValueError('Actual specific design request required; generic continuation is not authority')
+            raise ValueError(NOT_A_DIRECT_REQUEST)
         mode = direction_mode(request)['mode']
         if mode != 'compare' and (stop := stop_order(request)):
             raise ValueError(f'This sentence of the request reads as an order to stop: "{stop[:200]}". Ask the user. To go on, the user sends the request in other words')
         if not authoring_requested(request) or mode != 'direct':
-            raise ValueError('Actual specific design request required; generic continuation is not authority')
+            raise ValueError(NOT_A_DIRECT_REQUEST)
         if _DIRECT_POLICY_RE.search(request):
             raise ValueError('A conditional workflow policy is not a product design instruction')
         if stated is None and (doubt := unclear(request)):
@@ -626,7 +630,7 @@ def _direct_human(draft, source, *, expected=None):
     instruction = data.get('direct_instruction') or {}
     request = instruction.get('request_text')
     if not isinstance(request, str) or not request.strip() or not authoring_requested(request) or direction_mode(request)['mode'] != 'direct':
-        raise ValueError('Actual specific design request required; generic continuation is not authority')
+        raise ValueError(NOT_A_DIRECT_REQUEST)
     if _DIRECT_POLICY_RE.search(request):
         raise ValueError('A conditional workflow policy is not a product design instruction')
     if _facade()._figma_scope(data) and native_excluded(request):

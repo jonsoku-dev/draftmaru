@@ -363,6 +363,13 @@ class DraftDestinationTests(unittest.TestCase):
             self.assertNotIn('unclear', draft('stated', review_destination='figma'))
             brief.write_text(request)
             self.assertNotIn('unclear', draft('sure'))
+            brief.write_text('Build a nice landing page\n' + request)
+            spec['direct_instruction']['request_text'] = 'Build a nice landing page'
+            point, = draft('open', review_destination='figma')['unclear']
+            self.assertEqual(point['option'], '--mode')
+            self.assertIn('or use --mode compare', point['reason'])
+            spec['direct_instruction']['request_text'] = request
+            brief.write_text(request)
             with self.assertRaisesRegex(ValueError, 'does not ask for local-only work'):
                 draft('refused', review_destination='local')
             brief.write_text(request + '\nBuild it in our repo.')

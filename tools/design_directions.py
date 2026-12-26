@@ -18,7 +18,7 @@ import shutil
 import uuid
 
 import workflow
-from design_intent import implementation_excluded, requires_figma_first
+from design_intent import authoring_requested, direction_mode, implementation_excluded, requires_figma_first
 from workflow import State, Event, Guard, VerifiedFact
 import private_io
 import runtime_limits
@@ -38,7 +38,7 @@ from directions_transcript import (
     _direct_human,
     _direct_transition, _human, _messages,
     _persist_admission, _require_fresh_decision,
-    precheck_direct_authority, record_direct_admission,
+    precheck_direct_authority, record_direct_admission, NOT_A_DIRECT_REQUEST,
 )
 
 class SelectionRequired(ValueError):
@@ -500,6 +500,7 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     stated = review_destination or source.get('review_destination')
     destination = resolve(current(brief_pin).read_text(), explicit=stated, graph_requires=bool(graph_requires))
     doubt = None if stated else unclear(current(brief_pin).read_text())
+    open_points = [{'topic': 'destination', 'option': '--review-destination', 'reason': f'{doubt}. This draft uses {destination}.'}] if doubt else []
     data = {'schema': 'draftmaru-design-directions-v1', 'revision': 1, 'review_id': str(uuid.uuid4()),
             'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
             'project_root': str(project), 'brief': brief_pin, 'research': research_pin, 'content': content, 'candidates': candidates,
@@ -513,6 +514,9 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
         data['mode'] = mode
         if mode == 'direct':
             data['direct_instruction'] = source.get('direct_instruction')
+            request = (data['direct_instruction'] or {}).get('request_text')
+            if isinstance(request, str) and not (authoring_requested(request) and direction_mode(request)['mode'] == 'direct'):
+                open_points.append({'topic': 'mode', 'option': '--mode', 'reason': NOT_A_DIRECT_REQUEST})
     layout_record = source.get('native_layout') or (source.get('native_target') or {}).get('layout')
     if layout_record:
         layout_record = {'path': layout_record} if isinstance(layout_record, str) else layout_record
@@ -544,7 +548,7 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     if judgement:
         return review_draft(manifest, judgement)
     return {'manifest': str(manifest), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
-            **({'unclear': [{'topic': 'destination', 'option': '--review-destination', 'reason': f'{doubt}. This draft uses {destination}.'}]} if doubt else {}),
+            **({'unclear': open_points} if open_points else {}),
             'draft_content_sha256': digest(candidates), 'comparison_image': surface['comparison_image'],
             'executed': ['validate-existing-visible-candidates', 'write-exploratory-gallery'],
             'next_action': 'Agent must inspect actual images/notes/palette, record concrete judgement, then run review. No production.'}
