@@ -177,7 +177,8 @@ def fill_gaps(browser, late, new, graph):
             continue
         place['paint'] = {}  # The picture shows the element with its border, its corners and its opacity.
         web_design_canvas_crop.fill_place(capture, place, content, struct.unpack('>II', content[16:24]), 'browser-screenshot')
-        shown.append({'reason': reason_of(gaps[gap]), 'box': gaps[gap]['box']})
+        reason = reason_of(gaps[gap])
+        shown.append({'reason': 'a picture whose file could not be read' if reason == 'the browser did not load it' else reason, 'box': gaps[gap]['box']})
     if shown:
         private_io.atomic_write_json(new / 'capture.json', capture)
     return shown
