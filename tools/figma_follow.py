@@ -247,6 +247,8 @@ def touched_roots(pairing, report, events):
     declarations = {part['id']:part['properties'] for part in pairing['plan']['components']}
     names = {'backgroundColor': {'fills'}, 'color': {'fills'}, 'textColor': {'fills'},
              'borderColor': {'strokes'}, 'borderWidth': {'strokeWeight'},
+             'borderRadius': {'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'},
+             'fontFamily': {'fontName'},
              'gap': {'itemSpacing'}, 'gridRowGap': {'gridRowGap', 'gridAutoTracks'},
              'gridColumnGap': {'gridColumnGap', 'gridAutoTracks'}, 'counterAxisSpacing': {'counterAxisSpacing'},
              'gridStyleId': {'gridStyleId', 'layoutGrids'}, 'layoutGrids': {'layoutGrids', 'gridStyleId'},
