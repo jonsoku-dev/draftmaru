@@ -6,13 +6,15 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## 4.4.3 · 2026-12-27
 
-A model that chose the exact edit for a layer that it cannot change now learns which command can. The benchmark shows 4.4.2.
+Draftmaru points to the right command when an exact edit cannot change a layer. Font checks now do less work on each text layer.
 
 - Areas: panel · skills · tools · docs · tests
 - Changes:
-  - A `native-edit` plan with `edits` changes only the font size, font family, color, side padding and corner radius of local main components. The skill and the guide did not say so where they recommend it. In the benchmark, `claude-haiku-5-5` used it for a normal frame, got "Declared local main/component ancestry required" and gave up. The skill and the guide now name the limit, and the errors for another layer or another field name `tools/design_ops.py run`, which changes them.
-  - [Model benchmark](docs/model-benchmark.md): 48 new runs with 4.4.2.
-  - The entry for 4.4.2 below has corrected numbers for how often `gpt-6-luna` finds Draftmaru.
+  - **Added** guidance for text edits without a local main component ID and tests for invalid targets, competing output folders, and changing font availability.
+  - **Changed** the [model benchmark](docs/model-benchmark.md) to show 48 runs on 4.4.2 and corrected the skill discovery counts for `gpt-6-luna` below.
+  - **Fixed** a dead end that `claude-haiku-5-5` reached on a plain frame. A `native-edit` plan with `edits` supports font size, font family, color, side padding, and corner radius on local main components and their scoped text. Use `tools/design_ops.py run` for other layers and for changing the words of a text.
+  - **Removed** repeated searches for the same font and the full catalog copy on each layer.
+  - **Metrics delta** for 32 text edits with a simulated 2,048-font catalog was 2.056 ms to 1.417 ms median including readback. See [measurement scope](RELEASE_NOTES.md#font-validation).
 - If you patched your copy: None
 
 ## 4.4.2 · 2026-12-26

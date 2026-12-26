@@ -1,0 +1,28 @@
+# Draftmaru 4.4.3 handoff
+
+Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
+
+## Local candidate
+
+The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `git log --reverse --oneline v4.4.2..HEAD` to check the sequence.
+
+| Task | Depends on | What to check |
+| --- | --- | --- |
+| A | 4.4.2 | `4a57bd62` adds the [benchmark](docs/model-benchmark.md) and corrects the skill discovery figures. The benchmark ran on 4.4.2. |
+| B | A | `e2b217f5` and `55bdac98` document [exact edits](docs/guide.md#prepared-native-edit), explain refusals, and prepare the manifests and built-in documentation. |
+| C | B | `e1110461` directs standalone text to canvas operations. Confirm that refusal leaves the workspace unchanged and that a scoped text edit prepares. |
+| D | C | `8552b10d` checks each font once per text layer. A font that disappears before the next layer must stop the batch before any write. |
+| E | D | Check the final commit, then review [the release notes](RELEASE_NOTES.md). Publication and installation require a separate decision. |
+
+## Baseline and verification
+
+| Check at `55bdac98` | Observation |
+| --- | --- |
+| Interrupted check | The last recorded step built a ZIP. No suite result was recorded. |
+| First complete attempt | 431 of 432 unit test files and 24 of 24 end-to-end files passed. A test clone could not locate the Git upload helper. Five coverage data files were unreadable. |
+| System Git launcher | All 456 files passed. The coverage gate still failed. `tools/native_edit.py` had 14 untested lines against a limit of 10 plus 3 lines of tolerance. |
+| Additional architecture audit | The pre-existing device runner exceeds the 1,200-line limit. Its extraction is outside this patch. |
+
+On an equipped development machine, run `python3 -B tools/check.py` from the candidate checkout. It prepares dependencies and removes its temporary checkout. See [the individual checks](CONTRIBUTING.md#every-check-before-a-push) when the environment restricts either operation.
+
+For a live check, use a disposable Design file. With each host, change the font size of text inside a local main component, compare the readback, and confirm that a standalone text layer gets the alternative command. Verify the panel and both hosts separately from the automated [host checks](specs/design-specialization/spec.md#equal-hosts).

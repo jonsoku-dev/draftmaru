@@ -1,0 +1,20 @@
+# Draftmaru 4.4.3 release candidate
+
+If an exact edit cannot change a layer, Draftmaru now points to `tools/design_ops.py run`. For text inside a local main component, the error explains how to supply the component ID. See the [changelog](CHANGELOG.md) for the supported fields and the corrected 4.4.2 benchmark.
+
+## Font validation
+
+The editor looks up the available fonts for each layer. It stops searching as soon as it finds the requested family and style, and avoids a second search for the same pair on that layer. A later layer still gets a fresh list. The plan format, approval rules, and rollback behavior stay the same.
+
+| Local measurement | First candidate | Revised candidate |
+| --- | ---: | ---: |
+| Font entries read for 32 text edits | 65,536 | 39,328 |
+| Median preflight time | 1.158 ms | 0.529 ms |
+| Median apply time including readback | 2.056 ms | 1.417 ms |
+| Apply range | 2.016 to 2.484 ms | 1.386 to 1.642 ms |
+
+The comparison used Node.js 26.7.0 on Apple silicon and a simulated Figma API with 2,048 fonts. Each side ran 11 alternating samples of 64 transactions. Every transaction changed 32 text sizes and returned the expected values. The median apply time fell by 31%. With 64 fonts the ranges overlapped. These measurements exclude desktop and network latency.
+
+## Before publishing
+
+Verify the [candidate commit and release assets](CONTRIBUTING.md#versions-and-github-releases). The browser tests use sample data. A real Figma session and the behavior of an installed 4.4.3 plugin require separate checks.
