@@ -757,7 +757,7 @@ def redraw_picture(raw, width=None, height=None):
                                                       ImageCms.createProfile('sRGB'), outputMode=mode)
                 except (ImageCms.PyCMSError, OSError):
                     pass  # A browser ignores a broken profile too.
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except (OSError, ValueError, RuntimeError, SyntaxError, Image.DecompressionBombError):
         return None
     share = min(1, *(limit / side for limit, side in zip((width or image.width, height or image.height), image.size)), MAX_PICTURE_SIDE / max(image.size))
     if share < 1:
@@ -781,7 +781,7 @@ def picture_size(raw):
     try:
         with Image.open(io.BytesIO(raw)) as image:
             return image.size[::-1] if image.getexif().get(0x0112, 1) in (5, 6, 7, 8) else image.size
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None
 
 
@@ -796,7 +796,7 @@ def figma_shows(raw):
         with Image.open(io.BytesIO(raw)) as image:
             return (max(image.size) <= MAX_PICTURE_SIDE and image.mode != 'CMYK' and image.getexif().get(0x0112, 1) == 1
                     and _is_srgb(image.info.get('icc_profile') or b'sRGB'))
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return True
 
 
