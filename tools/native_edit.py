@@ -222,7 +222,10 @@ def validate_plan(plan):
         seen.add(key)
         text = row['field'] in ('fontSize', 'fontFamily', 'color')
         if text != ('main_id' in row) or text and (not isinstance(row['main_id'], str) or not ID.fullmatch(row['main_id'])):
-            raise ValueError('Text edits require their exact local main_id; component fields do not')
+            raise ValueError(
+                "For text inside a local main component, set main_id to the component's exact ID. "
+                "Omit main_id for component fields. For other text, use tools/design_ops.py run"
+            )
         if row['field'].startswith('font'):
             if row['node_id'] in fonts:
                 raise ValueError('Only one font mutation per text node per transaction')
