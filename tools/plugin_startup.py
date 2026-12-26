@@ -457,8 +457,8 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                                            'Rerun with --strict-source where its Git source and release tags are reachable to verify it.')}
                 elif (str(error) not in _CALLER_ERRORS and not str(error).startswith('snapshot-') and
                       # A clone of the original with its own name or version has no release there to compare with.
-                      (distributor or not strict_source and known and inventory.get('source_type') == 'local'
-                       and adapter.local_changes(inventory, {}))):
+                      (distributor or not strict_source and inventory.get('source_type') == 'local' and
+                       str(error) in ('release-marketplace-mismatch', 'installed-newer-than-release') and adapter.local_changes(inventory, {}))):
                     adapter.verify_own_copy(inventory)
                     result['codex'] = distributor_notice(inventory, str(error) if known else 'release-unreadable', **diagnostic)
                 else:
