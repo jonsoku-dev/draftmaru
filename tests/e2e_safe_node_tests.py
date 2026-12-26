@@ -73,6 +73,11 @@ class SafeNodeTests(unittest.TestCase):
             self.execute("require('node:test')('x', () => {}); process.exit(3)")
         self.assertNotIn('too old', ''.join(path.read_text() for path in self.receipts.glob('*.log')))
 
+    def test_a_node_without_the_permission_flag_is_reported_as_too_old(self):
+        with patch.object(safe_node_tests, 'RUNNER', safe_node_tests.RUNNER.replace('--permission', '--no-such-flag')), \
+                self.assertRaisesRegex(safe_node_tests.TestRunError, 'is too old'):
+            self.execute("require('node:test')('x', () => {})")
+
     def test_a_codex_that_is_a_node_script_finds_node(self):
         script = self.root / 'codex'
         script.write_text('#!/usr/bin/env node\nconsole.log("started")')

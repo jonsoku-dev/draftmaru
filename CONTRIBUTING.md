@@ -86,7 +86,7 @@ Draftmaru supports Codex and Claude Code. The table names what was checked on ea
 | Host | Install | Checked |
 |---|---|---|
 | Claude Code 2.1.348 | `claude plugin marketplace add OWNER/REPO`, then `claude plugin install PLUGIN@MARKETPLACE` | `claude plugin validate --profile directory --strict` passes; installs from a Git repository and a local folder; 8 skills load; the startup check runs without `codex`; a missing file blocks and a reinstall fixes it; one app was generated from a draft without `codex`, and its tests ran confined; the status pane passes its tests |
-| Antigravity CLI 1.6.1 | `agy plugin install FOLDER` | `agy plugin validate` passes; 8 skills install; the startup check runs without `codex`; a missing startup module is reported |
+| Antigravity CLI 1.6.1 | `agy plugin install FOLDER` | `agy plugin validate` passes; 9 skills install; the startup check runs without `codex`; a missing startup module is reported |
 | GitHub Copilot CLI, Cursor | Not tested | Their documentation says that both read the root `plugin.json`. The `.cursor-plugin/` files that the Cursor marketplace needs are not included. |
 
 - These installs report `ready-unverified-source` and are not updated automatically. `--strict-source` blocks them.

@@ -106,7 +106,7 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
       if (++count > 10000) throw Error('Test result count exceeded 10000');
       const ok = type === 'test:pass';
       // The result of a file that ended before its tests has the file as its name, and no entryFile in any version.
-      if (!('entryFile' in data) && data.name !== file) throw Error('Node ' + process.version + ' is too old: it does not say which file a test ran in. Use Node 24.20 or later in 24.x, or 26.6 or later');
+      if (!('entryFile' in data) && (data.name !== file || !process.allowedNodeEnvironmentFlags.has('--permission'))) throw Error('Node ' + process.version + ' is too old: it does not say which file a test ran in. Use Node 24.20 or later in 24.x, or 26.6 or later');
       if (ok && data.entryFile === file && data.details.type === 'test' && !data.skip && !data.todo) real++;
       const name = JSON.stringify(String(data.name).slice(0, 512));
       console.log((ok ? 'ok ' : 'not ok ') + count + ' - ' + name);
@@ -131,6 +131,7 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
 
 # On Linux, the Codex sandbox refuses the calls that tell Node what a socket is. Node gives a test file sockets for its output, and then
 # drops all of it without an error. This starts Node with pipes in their place, and passes on both outputs and the exit code.
+# shortcut: Node starts this file itself, so a temp folder that is mounted noexec blocks the run. Start it through /bin/sh when Node offers a way.
 LAUNCHER = r"""#!/bin/sh
 exec 5>&1 6>&2
 status=$({ { { "$NODE" "$@" 3>&- 4>&- 5>&- 6>&-; echo $? >&3; } 2>&4 | cat >&5; } 4>&1 | cat >&6; } 3>&1)
