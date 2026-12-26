@@ -75,15 +75,15 @@
     {
       "id": "design-type-review",
       "source": "design-type-review.ts",
-      "sourceSha256": "0a0df06139b95d27788bcc4ab8bb17b5c734fddbe7bfaaedfae551997fe74d60",
+      "sourceSha256": "b699ac343b1aa05a1b7d17bf7a79791b3375f01af654171f32f49c0ea16355b4",
       "graphTemplate": "design-type-review.graph.json",
       "graphTemplateSha256": "5e750637ac98ab2e15534852ade15e97ee85e57979f3b2dc5ac9463f8ab12719",
-      "graphProjectionSha256": "635effcfa8e984ab9801c033bec176955ef32679954111acc250eba8b8b9a6d5",
-      "graphSha256": "bf4144e1e0c6acee9fe6645a502dd98758453bb275987263f09c85d7fd80627d",
+      "graphProjectionSha256": "679d9ecd8d9d791fdedfa80c27c521423c163ea8e9f36b89eb9b049aa6943172",
+      "graphSha256": "3f30abef89d2777e8d709903cb6ef385abcf44b79b7ec3e187895850eb65ea6f",
       "visualProjectionSha256": "1534d2495f644be5905801008188f05dd71198833d3b8c4fffd729df00491fa0",
-      "selectionSha256": "77e1eedd5122dc104b4373a276eeba8cefc100b530c02a7f97a9938ceda67b0e",
-      "priorityInventorySha256": "99a8ee88e61cac05695f042d4c1fc1f1991afdd38091cf280d62e7e47fb119a1",
-      "compiledSha256": "67e2335b0cbd9fb44f3e654ec5f4446eec597ae3cf131456cc63ea004cb4bf95"
+      "selectionSha256": "6c91cf934cc7a25db512fd736da91b1043e9eccbf057422e5a013925c165b1da",
+      "priorityInventorySha256": "cea0d0c6db163368837ef24833544205d83208b119b474980d02d2da4a7c47ee",
+      "compiledSha256": "235cb7502e98503fc7c42268a8ea9d54d251220d2e0dab1b9c78245cb3118036"
     }
   ]
 }

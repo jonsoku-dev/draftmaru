@@ -6,12 +6,34 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## Unreleased
 
-The full check now also passes when the push hook runs it.
+A new user now starts with their own work: one command puts a web page into Figma, and Draftmaru suggests a first task from the present project. The example apps are gone. The known defects that lost work, stopped it or reported something false are fixed.
 
-- Areas: tools · tests
+- Areas: plugin core · panel · startup check · skills · tools · library · docs · tests
 - Changes:
-  - `tools/check.py`: a push of a commit that was not checked before failed in `tests/test_publish_guard.py`, because the hook adds the command folder of Git to `PATH`. The check now removes it.
-- If you patched your copy: None
+  - First task (`tools/first_task.py`): ask "Look at what I am working on and suggest a first task". Draftmaru looks at recently changed screen files, the start script, the web servers that run in the project and what you wrote in the last chats about it, and offers up to three tasks. It reads only the chats of the app that you use, on your computer, and starts nothing before you choose. [What it reads](PRIVACY.md)
+@@IMPORT@@
+  - Removed: the example apps Little Hands, Idea Notes, Atlas, Morrow and Paper, with `tools/starter_cta.py` and `tools/run_local.py`, which only served them. `tools/check.py` needs no Docker any more.
+  - Refactor command (`tools/figma_refactor.py`), what becomes a component: only blocks whose properties and variables agree in the reading, including the place of inner layers, icon shapes, rotation, blend mode, one-sided borders and mixed text styles. Only the place of the block, and the text and visibility of the layers directly in it, can differ. Other blocks stay as they are, and so do blocks that a link on the page opens. A text gets a new text style only when the style changes nothing else in it.
+  - Refactor command, during the run: it stops before it changes anything when a layer changed after the plan, and names the layer. Each new instance is compared with its block, by values and, when Figma gives the pictures in time, by picture. If they differ, the block stays as it was and the result names it. Fixed layers of a scrolling screen stay fixed.
+  - Refactor command, check: `verify` fails when an instance shows another value than its block did. It gives `partial` with exit code 3 for fields that the reading does not have. It accepts the fast reading that the guide asks for. A plan for a page with more than about 300 layers can now be prepared. A page reading from an earlier version gives no components and no text styles: read the page again.
+  - Your decisions: Codex and Claude Code pass to the planner whether you want a new screen, what to leave out, Figma or local, and which campaign forms. So "skip the icons", "아이콘은 빼고" or "アイコン抜きで" leaves the icons out, and "2번이요" plans one form. If a decision is not stated, the plan names what is open and the option that states it, for example always when a request names a logo, icons, images, fonts or motion.
+  - Holds and stops: a brief that mentions a cancel, stop or pause function, such as "Buttons at the bottom: Cancel and Pay", no longer puts the work on hold. A plain stop ends the request, now also in Japanese. When a later message can mean a stop, the check asks once and quotes it.
+  - Choosing a direction: a comparison in Figma shows the links of every draft, and your answer is accepted as a message and on a question card. If you stop the work or exclude Figma afterwards, the choice is no longer valid until you choose again. "The design is final" approves a design for app work. More ordinary ways to ask for one design are accepted in English, Korean and Japanese.
+  - Brief audit (`tools/audit_brief.py`): it lists every heading, file and line that it skipped because the name looks old, such as "Order history". With `--current` and that name, it checks the rules there.
+  - Device runs, app checks and design comparisons have three results: passed (exit code 0) only when every check that was asked for ran, failed (1) when a check found something, and unverified (3) when something could not be checked. The result names what was missing. A web page that answers with an HTTP error fails. A step fails when the app stopped or the home screen is there. A tap that changes nothing within 2 seconds makes the run unverified, and a tap outside the screen is refused. After a run with an agent, theme, text size and language return to their earlier values.
+  - Release sign-off: approved only when every target passed. `verify-signoff` judges the targets again, so a receipt of an earlier version with an unobserved target is now unverified. The review page saves each receipt in the `signoffs` folder of the workspace.
+  - Test steps made from prototype links find a button by its element ID or by the text in it, also when it is on the screen more than once in the same order as in the design.
+  - Token and graph sync: after a token pairing or a repair is applied, the same task can read the page, so the pairing can be finished. `figma_follow.py --apply-clean` takes over a new value of a variable that sets a corner radius, a font family or an instance swap. The result of a native edit names the variable and style links that the edit removed.
+  - Asset exchange: an SVG with short colors such as `#fff` can be placed, and an export from a page that the connected plugin watches is accepted.
+  - Screens (`design_patterns.py`, `design_craft.py`): a screen that you build again with a part left out no longer mixes its layers, and the run names what stays on the canvas. `design_craft.py theme` and `ops` accept `--single-mode`.
+  - Building an app from a draft: when the last check refuses the app, the message names what is missing, and `promote_idea.py --finish` can run again.
+  - Setup and startup: with two Figma files open after an update, reopening the plugin in one of them is enough. The setup no longer stops again and again when the installed code differs from the release with the same version number. Updates also finish when they start in the folder of the installed plugin, and no longer leave you without the plugin. When an unfinished write holds back an update, the message says how to settle it. A local copy with its own name or version runs with a notice.
+  - Claude Code: the installation guide gives the commands that really update Draftmaru.
+  - For maintainers: `main` moves only together with the tag of a release, and the push hook checks it. Codex installs from `main`, so a later commit reached users as other code with the same version. `tools/check.py` also passes when the push hook runs it for a new commit.
+  - When you update from 4.3.0, if the plugin is gone afterwards, run the setup command of the [installation guide](docs/installation.md#quick-setup) again. The startup check of 4.3.0 can lose the plugin when it finds the update while it runs inside the folder of the plugin. Your workspace stays.
+  - When you update from 4.3.0, if you built a screen with an empty list or with `sections` in 4.3.0 or earlier, delete that screen in Figma before you build it again. Otherwise its old layers are mixed into other sections.
+  - When you update from 4.3.0: scripts that read the exit code of a device run, a design comparison, `figma_refactor.py verify` or `verify-signoff` need to handle 3 for unverified.
+- If you patched your copy: a starter button plan that an earlier version saved is refused. Component family plans still work. `library/`, `figma-bridge/` and most planners changed, so compare your changes with the `.diff` of the Release.
 
 ## 4.3.0 · 2026-12-26
 

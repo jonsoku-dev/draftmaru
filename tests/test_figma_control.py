@@ -686,10 +686,12 @@ class ControlTests(unittest.TestCase):
         installed = {'installedPath': str(startup.ROOT), 'version': control.LOADED_VERSION, 'marketplace': 'local', 'enabled': True,
                      'authority': source, 'package_source': {'source': 'local', 'path': './'}, 'shared': False, 'source_type': 'git', 'pin': None,
                      **inventory}
-        candidate = {'version': version, 'bytes': startup.source_bytes(startup.ROOT), 'authority': source}
+        # Not the files of this checkout: the node_modules of a developer hold links, which an installed plugin never has.
+        files = {'plugin': 'the same in both'}
+        candidate = {'version': version, 'bytes': files, 'authority': source}
         adapter = startup.HostAdapter
         self.release_check.side_effect = REQUIRE_CURRENT
-        with patch.object(adapter, 'inventory', return_value=installed), patch.object(adapter, 'candidate', return_value=candidate), \
+        with patch.object(startup, 'source_bytes', return_value=files), patch.object(adapter, 'inventory', return_value=installed), patch.object(adapter, 'candidate', return_value=candidate), \
                 patch.object(adapter, 'verify_installed_path'), patch.object(adapter, 'verify_registered_target'), \
                 patch.object(adapter, 'verify_upstream', return_value={'status': 'aligned'}), \
                 patch.object(adapter, 'upgrade', return_value={'status': 'updated', 'version': '99.0.0'}) as upgrade:

@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 459,
+    "no-static-reference": 455,
     "qualified-static-reference": 97,
-    "unresolved-receiver-name-reference": 836
+    "unresolved-receiver-name-reference": 840
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -4403,7 +4403,7 @@
       "id": "DevStatusMixin.devStatus#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "SceneNodeMixin.visible#0",
@@ -5435,7 +5435,7 @@
       "id": "FramePrototypingMixin.numberOfFixedChildren#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "FramePrototypingMixin.overlayPositionType#2",
@@ -5459,7 +5459,7 @@
       "id": "VectorLikeMixin.vectorNetwork#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VectorLikeMixin.setVectorNetworkAsync#1",
@@ -6647,7 +6647,7 @@
       "id": "TextPathNode.vectorNetwork#8",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextPathNode.handleMirroring#9",
@@ -8405,7 +8405,7 @@
     },
     {
       "path": "figma-bridge/design_ops_library.js",
-      "sha256": "3f8d53876eeb00ffd0a2f26bd65a29aa415553744c03e289238f54eb6fbc28e9"
+      "sha256": "8149d347d16cdad056fd97f94e4738ca1adb9384452751dc553515650b5efe60"
     },
     {
       "path": "figma-bridge/design_ops_look.js",
@@ -8437,7 +8437,7 @@
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
-      "sha256": "2b981a6cd87af28fcfa48019635b3b0ef20fa0c7c01ee312140b783df73bfbde"
+      "sha256": "ff51b159cd71b168a631afc314a658ce6eed8234275d2aad388a06b741e3681c"
     },
     {
       "path": "figma-bridge/native_annotations.js",
@@ -8453,19 +8453,23 @@
     },
     {
       "path": "figma-bridge/native_edit.js",
-      "sha256": "a38715dcf213873ee1485b8de7aaa773e2375e79f137fd73da1bad07fba3bea5"
+      "sha256": "0a679dcec0b626836844e86586a4d2042638788a8afbe8d2668fc1a1175c5884"
     },
     {
       "path": "figma-bridge/native_fast_read.js",
-      "sha256": "95184118b8a0f8cb9022c16d23dcd27c5d0b6f06585bb0067039ce0e953e0e79"
+      "sha256": "e042bf4f12c667053bd03508e9106383bdb3891ef55bf40b6034bc7c8c782a02"
     },
     {
       "path": "figma-bridge/native_graph_review.js",
       "sha256": "37344f7e6c6c1bc56410cd20110189a86e39cbfd7fc55d92cdada3209309a8c1"
     },
     {
+      "path": "figma-bridge/native_layer_look.js",
+      "sha256": "59004a101959a23afe0118d22f24035748fb9f02f883246cadbb42607c8728f2"
+    },
+    {
       "path": "figma-bridge/native_provision.js",
-      "sha256": "641a609d8c664268adfd9422d7aa98633ca091629f12fc589614d7ef1571c90d"
+      "sha256": "c6fd5e17c6b5ed8d7383f831bda171524d6f948797d52fb294ecba014b0c4c8a"
     },
     {
       "path": "figma-bridge/native_read_measurement.js",
@@ -8473,7 +8477,7 @@
     },
     {
       "path": "figma-bridge/native_refactor.js",
-      "sha256": "30c237695431e9ec0a7eb468756d70ffe3e11e2c4558104d348767eea12e931d"
+      "sha256": "28856eba8a25688514c66a42945134b61bd6483f75e07a081ff17df19fac9f1a"
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
@@ -8521,7 +8525,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "16978e069dd2d9c0209ec7e903ee4ba72b63a78466e10cdf78655b89bc8666ef"
+      "sha256": "2a37b1fcd7d9d3a09c15dcfd6205f9832bacbcb7f7543e57451d29d937630d40"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
