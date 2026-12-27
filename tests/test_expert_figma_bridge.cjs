@@ -688,7 +688,7 @@ test('direction_review separates EffectStyle from draftTextStyles and webApply a
     nativeEditScope() {},
     nativeEditDiscovery: async () => ({ schema: 'draftmaru-graph-native-discovery-v1', fileKey: 'file-web', pageId: wPage.id, nodes: [], variables: [] }),
   });
-  vm.runInContext(helperSrc + '\n' + webSrc, wCtx);
+  vm.runInContext(helperSrc + '\n' + fs.readFileSync(path.join(ROOT, 'figma-bridge/native_last_read.js'), 'utf8') + '\n' + webSrc, wCtx);
   const plan = {
     file_key: 'file-web',
     page_id: wPage.id,

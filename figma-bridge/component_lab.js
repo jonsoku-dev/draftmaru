@@ -1,4 +1,4 @@
-async function componentLab(figma, plan, operation) {
+async function componentLab(figma, plan, operation, finish) {
   const {mapping, modes} = plan.component_lab;
   const page = figma.currentPage, marker = 'flowComponentReview';
   const key = mapping.revision;
@@ -51,8 +51,8 @@ async function componentLab(figma, plan, operation) {
       tokens_resolved:true, variables_created:0, consumers_bound:variants.filter(row => row.fill).length,
       live_bindings:'pending-adoption-readback', present:'unverified'};
   };
-  if (baseline || roots.length) return inspect();
-  if (operation === 'read') return {revision:key,status:'missing'};
+  if (baseline || roots.length) return finish(await inspect());
+  if (operation === 'read') return finish({revision:key,status:'missing'});
   const font = {family:'Noto Sans KR', style:'Regular'};
   await figma.loadFontAsync(font);
   const check = () => {
@@ -83,7 +83,7 @@ async function componentLab(figma, plan, operation) {
     instance.x=x; instance.y=y;
     return instance;
   };
-  let exposed = false;
+  let exposed = false, result, changed;
   const navigate = async (node,target,navigation='NAVIGATE') => {
     const action = target ? {type:'NODE',navigation,destinationId:target.id,transition:null} : {type:'CLOSE'};
     exposed = true;
@@ -211,9 +211,9 @@ async function componentLab(figma, plan, operation) {
     designStarts(page,[mobile[0],desktop[0]].map(n=>({nodeId:n.id,name:n.name})));
     const owner = {revision:key,page:page.id,roots:created.map(n=>n.id),mains:[...masters.values()].map(n=>n.id),screens};
     page.setPluginData(marker,JSON.stringify(owner));
-    const result=await inspect();
+    changed=nativeLateChanges([...created.flatMap(nativeLateTree),...[mobile[0],desktop[0]].map(n=>designStartRow(page,n.id))]);
+    result=await inspect();
     page.setPluginData(marker,JSON.stringify({...owner,uses:result.instances}));
-    return result;
   } catch (error) {
     if (exposed) {
       error.rollback_conflicts=created.map(n=>({node_id:n.id,reason:'Inspect partial workbench after async write'}));
@@ -225,4 +225,5 @@ async function componentLab(figma, plan, operation) {
     page.setPluginData(marker,baseline);
     throw error;
   }
+  return finish(result, changed);
 }

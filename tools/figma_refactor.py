@@ -681,7 +681,9 @@ def verify(plan_doc, post_readback, apply_result=None):
     # Two collections can hold the same token name. The one of this plan comes last and wins.
     variables.sort(key=lambda v: collection_names.get(v.get('variableCollectionId')) == ref.get('collection_name'))
     vars_by_name = {v['name']: v for v in variables}
-    errors = []
+    # An apply that met a conflict stays in the file, and its rows name what a person changed.
+    errors = [f"apply-conflict: {row.get('node_id') or row.get('variable_id')}.{row.get('field')}" if isinstance(row, dict) else f'apply-conflict: {row}'
+              for row in (apply_result or {}).get('rollback_conflicts') or []]
     checks = []
     unobserved = []  # What the plan changed and the readback does not say.
 

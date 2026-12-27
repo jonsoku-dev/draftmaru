@@ -143,6 +143,7 @@
       "id": "draftmaru-native-edit-receipt-v1",
       "mirrors": [
         "figma-bridge/native_edit.js",
+        "figma-bridge/native_last_read.js",
         "figma-bridge/native_provision.js"
       ]
     },

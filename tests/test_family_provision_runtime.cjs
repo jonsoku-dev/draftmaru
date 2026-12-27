@@ -641,3 +641,33 @@ test('skips duplicate wrapper compensation on apply failure and conservatively c
   assert.equal(repeatCoreFail.removeCalls, 0);
   assert.equal(repeatCoreFail.page.children.length, 2);
 });
+
+test('an edit of someone else during the last read is kept and reported, and a moved workbench is not', async () => {
+  const label = h => h.page.findAll(n => n.type === 'INSTANCE')[0].children[0];
+  for (const edit of [h => { label(h).characters = 'Mine'; }, h => { label(h).remove(); }]) {
+    const h = createHarness();
+    h.onBeforeDiscovery(() => edit(h));
+    await assert.rejects(() => h.run(), error => {
+      assert.match(error.message, /changed while Draftmaru read the page after its last write.*nothing was undone/);
+      assert.deepEqual([error.readback.status, error.readback.native_edit.applied, error.readback.native_edit.internal_rollback_incomplete], ['partial', null, false]);
+      assert.ok(error.rollback_conflicts.some(row => row.node_id && row.field === 'layer'));
+      return true;
+    });
+    assert.equal(h.page.children.length, 2);
+  }
+  const moved = createHarness();
+  moved.onBeforeDiscovery(() => { moved.page.children[1].x += 400; });
+  assert.equal((await moved.run()).native_edit.applied, true);
+});
+
+test('an update watches only the layers of the workbench that it wrote', async () => {
+  for (const at of [0, 1]) {
+    const h = createHarness();
+    await h.run();
+    const labels = h.page.findAll(n => n.type === 'INSTANCE').map(n => n.children[0]);
+    h.onEnsure(() => { labels[0].characters = 'Updated'; return {status: 'updated', changed: 1, workbenchFrameId: h.page.children[1].id, componentSets: [], instances: []}; });
+    h.onBeforeDiscovery(() => { labels[at].characters = 'Mine'; });
+    if (at) assert.equal((await h.run()).native_edit.applied, true);
+    else await assert.rejects(() => h.run(), /changed while Draftmaru read the page/);
+  }
+});

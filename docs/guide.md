@@ -291,7 +291,7 @@ python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key KEY --ti
 python3 -B tools/figma_refactor.py verify --plan PLAN.json --readback AFTER.json --apply-result APPLY.json
 ```
 
-`READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply takes back its own changes.
+`READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply takes back its own changes. There is one exception: when someone changes a value that the run wrote while it reads the page at the end, the run reports a conflict, names the layer or the variable, and leaves everything as it is. Read the page again before you go on.
 
 The first block of a kind becomes the component, and an instance takes the place of each other block that looks the same. Two blocks look the same when all their properties and variables agree. Only the place of the block, and the text and the visibility of the layers directly in it, can differ. A block that a link or a pattern on the page uses stays as it is. When an instance shows a value or a picture that differs from the block, or a prototype flow starts at the block, the run leaves the block as it was and names it under `refactor.kept_cards` in the result. The run hides each replaced block and puts it below the other layers of its parent.
 

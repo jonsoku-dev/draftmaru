@@ -2935,6 +2935,16 @@ async function webRead(figma, plan) {
     ...webInteractionReceipt(figma, plan) };
 }
 
+function webLateChanges(figma, plan, receipts) {
+  const frame = id => figma.currentPage.children.find(node => node.id === id);
+  const links = () => webInteractionRead(figma, plan), noted = links();
+  return nativeLateChanges([
+    ...receipts.map(({ frame_id }) => frame(frame_id)).map(node => ({ node, field: 'screen', read: () => webSceneMatches(node) })),
+    ...(noted ? [...noted.states.map(({ frame_id }, at) => ({ node: frame(frame_id), field: 'prototype', read: () => links().states[at] })),
+      { node: frame(noted.flow_start_node_id), field: 'flowStartingPoints', read: () => links().flow_start }] : []),
+  ]);
+}
+
 function webInteractionReceipt(figma, plan) {
   const interaction = webInteraction(plan.web_design);
   return interaction ? {[interaction.kind]: webInteractionRead(figma, plan)} : {};
@@ -3100,6 +3110,7 @@ async function webApply(figma, plan) {
       graph_sha256:plan.web_design.graph_sha256,screens:receipts};
     stage = "linking prototype states";
     interactionReadback = await webInteractionApply(figma, plan, new Set(receipts.filter(s => !s.reused).map(s => s.frame_id)));
+    const changed = webLateChanges(figma, plan, receipts);
     stage = "reading native nodes";
     const readback = await webBounded(nativeEditDiscovery(figma, plan), 30_000, 'Timed out during actual native discovery');
     nativeEditScope(figma, plan);
@@ -3147,7 +3158,7 @@ async function webApply(figma, plan) {
     const resourcesAfter = await webSnapshotFileResources(figma, page, plan.web_design);
     const resource_audit = webDiffResourceAudit(resourcesBefore, resourcesAfter);
     const section_node_id = sectionNode?.id || null;
-    return { receipt: {...receipt, resource_audit, section_node_id, ...(interactionReadback ? webInteractionReceipt(figma, plan) : {})}, readback };
+    return { receipt: {...receipt, resource_audit, section_node_id, ...(interactionReadback ? webInteractionReceipt(figma, plan) : {})}, readback, changed };
   } catch (error) {
     if (webInteraction(plan.web_design)) error = Error(stage + ": " + String(error.message || error));
     error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure);

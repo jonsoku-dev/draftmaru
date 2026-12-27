@@ -348,7 +348,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     const run = {adoption:designBindings, theme:designTheme, prototype_flow:designPrototype,
       platform_review:typeof platformReview === 'function' && platformReview,
       component_lab:typeof componentLab === 'function' && componentLab}[kind];
-    const finish = async result => {
+    const finish = async (result, changed = () => []) => {
       const readback = await nativeEditDiscovery(figma, plan);
       const outcome = {...readback, [kind]:result, native_edit:{plan_sha256:NATIVE_EDIT_SHA256, operation,
         applied:operation === 'apply' && result.status !== 'conflict'}};
@@ -357,10 +357,12 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
         error.readback = outcome;
         throw error;
       }
+      const late = operation === 'apply' ? changed() : [];
+      // The prototype flow undoes its own clicks.
+      if (late.length) throw nativeLateError(figma, late, kind !== 'prototype_flow');
       return outcome;
     };
-    if (kind === 'prototype_flow') return run(figma, plan, operation, finish);
-    return finish(await run(figma, plan, operation));
+    return run(figma, plan, operation, finish);
   }
   if (plan.asset_exchange) {
     const mode = plan.asset_exchange.mode;
@@ -390,6 +392,8 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
+    const late = result.changed();
+    if (late.length) throw nativeLateError(figma, late);
     return {
       ...result.readback,
       ...(expertReadback ? { expert_readback: expertReadback } : {}),
@@ -407,12 +411,16 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
       const review=graphReviewRead(figma,plan),readback=await nativeEditDiscovery(figma,plan);
       return {...readback,graph_review:review,native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:false,operation:'read'}};
     }
+    let review=null;
     if(operation==='apply')try{
-      const review=await graphReviewApply(figma,plan),readback=await nativeEditDiscovery(figma,plan);
+      review=await graphReviewApply(figma,plan);
+      const changed=nativeLateChanges(review.unchanged?[]:nativeLateTree(figma.currentPage.children.find(node=>node.id===review.board_id))),readback=await nativeEditDiscovery(figma,plan),late=changed();
+      if(late.length)throw nativeLateError(figma,late);
       return {...readback,graph_review:review,native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',changed:!review.unchanged}};
     }catch(error){
+      if(review&&!review.unchanged&&!error.rollback_conflicts?.length)error.rollback_conflicts=[{node_id:review.board_id,reason:'The board was drawn and stays on the page. Reading the page after it failed'}];
       let existing=null;try{existing=graphReviewRead(figma,plan);}catch(_){}
-      error.readback={schema:'draftmaru-graph-review-v1',status:error.rollback_conflicts?.length?'rollback-conflict':'rolled-back',operation:'apply',graph_id:plan.graph_review.projection.id,existing_board:existing,error:String(error.message||error),rollback_conflicts:error.rollback_conflicts||[]};
+      error.readback={schema:'draftmaru-graph-review-v1',status:error.rollback_conflicts?.length?'rollback-conflict':'rolled-back',operation:'apply',graph_id:plan.graph_review.projection.id,existing_board:existing,error:String(error.message||error),rollback_conflicts:error.rollback_conflicts||[],...(error.readback?.native_edit?{native_edit:error.readback.native_edit}:{})};
       throw error;
     }
     throw Error('Unsupported graph review operation');

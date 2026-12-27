@@ -3,7 +3,7 @@ function reviewPaint(hex) {
   return [{type:'SOLID', color:{r,g,b}}];
 }
 
-async function platformReview(figma, plan, operation) {
+async function platformReview(figma, plan, operation, finish) {
   const graph = plan.platform_review, page = figma.currentPage;
   const marker = 'platformReview_' + graph.id.replace(/-/g, '_');
   const version = graph.sha256 + (graph.large ? ':large' : ':regular');
@@ -93,14 +93,14 @@ async function platformReview(figma, plan, operation) {
     }
     summary.fields = fields.map(({node,field,candidate}) => ({...field, current:read(node,field.role),candidate}));
     summary.status = summary.conflicts.length ? 'conflict' : summary.fields.every(row => row.current === row.candidate) ? 'current' : 'pending';
-    return summary;
+    return finish(summary, nativeLateChanges(changes.map(({node,field}) => ({node, field:field.role, read:() => read(node,field.role)}))));
   }
   designAssert(!roots.length && !graph.approved, 'Review ownership missing');
-  if (operation === 'read') return {...summary,status:'missing'};
+  if (operation === 'read') return finish({...summary,status:'missing'});
   await figma.loadFontAsync(font);
   scope();
   const created = [], fields = [], instances = [], starts = [];
-  let exposed = false;
+  let exposed = false, result, changed;
   let x = page.children.map(node => node.absoluteBoundingBox || node).reduce((edge,box) => Math.max(edge,box.x + box.width + 96),0);
   const track = (node,platform,role) => {
     const value = desired(platform,role);
@@ -188,13 +188,14 @@ async function platformReview(figma, plan, operation) {
       starts.push({nodeId:screens[0].id,name:platform + ' · ' + graph.plan});
       x += width + 96;
     }
+    changed = nativeLateChanges(created.flatMap(nativeLateTree));
     summary.instances = await linked(instances);
     scope();
     designAssert(summary.instances.every(item => item.linked), 'Missing component link');
     designStarts(page,starts);
     page.setPluginData(marker,JSON.stringify({page:page.id,version,structure:graph.structure,frames:summary.frames,
       roots:created.map(root => root.id),fields,instances}));
-    return {...summary,fields,status:'created',revalidate:Object.keys(graph.platforms)};
+    result = {...summary,fields,status:'created',revalidate:Object.keys(graph.platforms)};
   } catch (error) {
     if (exposed) {
       error.rollback_conflicts = created.map(root => ({node_id:root.id,reason:'Inspect partial review after async write'}));
@@ -205,4 +206,6 @@ async function platformReview(figma, plan, operation) {
     for (const root of created.reverse()) if (root.parent?.id === page.id && root.getPluginData(marker)) root.remove();
     throw error;
   }
+  const changedStarts = nativeLateChanges(starts.map(start => designStartRow(page, start.nodeId)));
+  return finish(result, () => [...changed(), ...changedStarts()]);
 }

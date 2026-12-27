@@ -126,15 +126,24 @@ For every test or build:
 
 Put this section into every later handover.
 
+## After 4.4.4, not released
+
+The branch `fix/last-read-checks` closes the gaps that the open work of 4.4.4 listed, and the same gap in the web import. Each operation now notes what it wrote after its last write and compares it after its last read. When someone changed one of these values in between, the operation fails and names what changed, instead of reporting success. The shared code is `figma-bridge/native_last_read.js`. The tests are `tests/test_native_last_read.cjs` and the last tests of `tests/test_family_provision_runtime.cjs` and `tests/test_web_design.cjs`.
+
+| Operation | After such a change |
+| --- | --- |
+| Refactor | Everything stays, because the way back would overwrite what the person just changed. The receipt keeps the `refactor` result, and `figma_refactor.py verify` lists the conflict. |
+| Theme, adoption, platform review, component lab, graph review board, prototype links of a web import | Everything stays. |
+| Component families | Everything stays. The status is `partial` instead of `rollback-conflict`. |
+| Prototype flow | It takes its other clicks and its new starting point back, keeps the changed click, and has `applied: false`. A run that wrote nothing, or only took an orphan click away, has `applied: null` like the others. |
+
+Rules for later work on it:
+
+- Compare only what the operation wrote. Another edit in the same moment, such as a moved frame, a new layer beside it or a new mode, must still count as success. The tests have one such edit for each operation except the web import, which still refuses a moved frame because an older check of its scene includes the place.
+- Do not add the check of the page bindings to a variable edit after its last read. It would undo a correct edit when someone binds another variable in that moment.
+- A change that someone makes while an operation is still writing is outside this check. Component families note their values only after the core has checked the workbench.
+- In a refactor, the size of an instance does not count, because it follows from the layers around it. Neither does a value that comes from a style or a variable: only the link to it counts.
+
 ## Open work
 
-These operations also read the page after their last write and then report success without another check. A change that someone makes during this read is reported as applied. All of them are older than 4.4.3.
-
-| Operation | Where | Seen |
-| --- | --- | --- |
-| Refactor | The end of `nativeRefactorRun` in `figma-bridge/native_refactor.js` | In the test harness |
-| Theme, adoption, prototype flow, platform review, component lab | `finish` in `runNativeEdit`, `figma-bridge/native_edit.js` | Theme in the test harness, the others by reading the code |
-| Graph review board | The `graph_review` branch of `runNativeEdit`, `figma-bridge/native_edit.js` | By reading the code |
-| Component families | The end of `nativeFamilyProvisionRun` in `figma-bridge/native_provision.js` | In the test harness |
-
-Do not add the check of the page bindings to a variable edit after its last read. It would undo a correct edit when someone binds another variable in that moment.
+- The placement of assets (`figma-bridge/asset_place.js`) has the same gap. A change of the instance properties during its last wait, or of an earlier item while later items of the batch run, is reported as `ok`. Its error path removes the placed layer, so a check there needs a way out that keeps the layer.

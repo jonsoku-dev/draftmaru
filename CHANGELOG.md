@@ -4,6 +4,18 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+When someone changes the page while an operation reads it at the end, the operation now says so. Before, it reported the changed value as applied.
+
+- Areas: panel · tools · docs · tests
+- Changes:
+  - **Fixed** a wrong success. After their last write, the cleanup of an existing page (refactor), theme, adoption of variables, prototype flow, platform review, component lab, component families, graph review board and web import read the whole page. A change of a value that they had just written, made during this read, was reported as applied. The operation now fails, names the layer or the variable, and keeps the changed value. Other edits in the same moment, such as a moved frame or a new layer beside it, still count as success. Only the web import still fails when someone moves an imported frame. After the conflict, read the page again before the next edit.
+  - **Fixed** the way back of the prototype flow. It now also removes the starting point that it added, unless someone renamed it.
+  - **Fixed** the graph review board, which reported `rolled-back` for a board that stayed on the page because the read after it failed.
+  - **Changed** `figma_refactor.py verify`. With `--apply-result`, it lists each conflict of the apply as `apply-conflict` and fails.
+- If you patched your copy: the comparison is in the new file `figma-bridge/native_last_read.js`, which `tools/native_edit.py` puts into every plan.
+
 ## 4.4.4 · 2026-12-27
 
 Comparing the picture of a design with a screenshot of the running app takes less time and gives the same result.

@@ -133,7 +133,7 @@ function harness(discovery = async () => ({ schema: 'draftmaru-graph-native-disc
     async listAvailableFontsAsync() { fontListReads++; return fonts; },
     async loadFontAsync(font) { fontLoads++; loadedFonts.add(fontKey(font)); },
   };
-  const context = vm.createContext({ figma, nativeEditScope: () => {}, nativeEditDiscovery: discovery, setTimeout, clearTimeout });
+  const context = vm.createContext({ figma, nativeEditScope: () => {}, nativeEditDiscovery: discovery, NATIVE_EDIT_SHA256: 'a'.repeat(64), setTimeout, clearTimeout });
   vm.runInContext(source, context);
   return { figma, page, fonts, images, videos, imageSizeReads, timeline,
     apply: plan => context.webApply(figma, plan),
@@ -1564,4 +1564,23 @@ test('preview time content edits are never accepted as delayed glyphs', async ()
   };
   await assert.rejects(h.apply(coldTextPlan()), /changed during preview/);
   assert.equal(h.page.children[0].children[0].characters, 'Keep this edit');
+});
+
+test('a tab link that a person changes during the last read is reported and kept, with the imported frames', async () => {
+  const packet = tabsPlan();
+  let edit = null;
+  const h = harness(async () => { await edit?.(); return { schema: 'draftmaru-graph-native-discovery-v1' }; });
+  const frames = () => h.page.children.filter(node => node.getPluginData('draftmaru-web-design-id'));
+  const hotspot = () => frames()[0].children.find(node => node.getPluginData('draftmaru-carousel-hotspot'));
+  edit = () => hotspot().setReactionsAsync([]);
+  const changed = (await h.apply(packet)).changed();
+  assert.deepEqual(JSON.parse(JSON.stringify(changed.map(row => [row.node_id, row.field]))), [[frames()[0].id, 'prototype']]);
+  assert.equal(frames().length, 2);
+  assert.equal(hotspot().reactions.length, 0);
+
+  const clean = harness();
+  const result = await clean.apply(tabsPlan());
+  assert.equal(result.changed().length, 0);
+  clean.page.flowStartingPoints = [];
+  assert.deepEqual(JSON.parse(JSON.stringify(result.changed().map(row => row.field))), ['flowStartingPoints']);
 });

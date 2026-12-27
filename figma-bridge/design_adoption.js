@@ -7,7 +7,7 @@ function designAncestor(node, ancestor) {
   return false;
 }
 
-async function designBindings(figma, plan, operation) {
+async function designBindings(figma, plan, operation, finish = result => result) {
   const data = plan.adoption, page = figma.currentPage, api = figma.variables;
   const collections = (await api.getLocalVariableCollectionsAsync()).filter(item => item.name === data.collection);
   designAssert(collections.length <= 1, 'Ambiguous collection name');
@@ -72,7 +72,8 @@ async function designBindings(figma, plan, operation) {
     designAssert(collection ? bound?.id === variables.get(token)?.id :
       !bound && graphSyncEqual(graphSyncFieldValue(node, field), before), 'Binding or before-value conflict');
   }
-  const undo = [];
+  const undo = [], written = [];
+  let result;
   const desired = value => value?.alias ? {type: 'VARIABLE_ALIAS', id: variables.get(value.alias).id} : value;
   let modeFallback = null;
   const bindingsByToken = new Map();
@@ -128,12 +129,15 @@ async function designBindings(figma, plan, operation) {
         const override = index > 0 && overrides[index-1];
         if (override) designAssert(nativeEditEqual(override,{actual,binding:id || null}), 'Instance override changed');
         if (operation === 'apply') designAssert(linked || override, 'Native binding or resolution missing');
+        if (linked && !override) written.push({node:target, field:binding.field, read:() => graphSyncFieldBinding(target, binding.field)?.id || null});
         return {main:main.id, node:target.id, instance:index ? instances[index-1].id : null, field:binding.field,
           binding:id || null, linked, actual, resolved, override:Boolean(override),
           mode:collection ? target.resolvedVariableModes?.[collection.id] || collection.defaultModeId : null};
       }));
     const verified = inventory.every(row => row.id && row.current) && consumers.every(row => row.linked || row.override);
-    return {collection_id:collection?.id || null, modes:collection?.modes || [], created,
+    const modes = (collection?.modes || []).map(mode => mode.modeId);
+    for (const [name, variable] of variables) written.push({variable_id:variable.id, field:name, read:() => modes.map(id => variable.valuesByMode[id])});
+    result = {collection_id:collection?.id || null, modes:collection?.modes || [], created,
       ...(modeFallback ? {mode_fallback: modeFallback} : {}),
       live_bindings:verified ? 'verified' : 'pending',
       tokens_resolved:inventory.length, variables_created:created ? variables.size : 0,
@@ -144,9 +148,10 @@ async function designBindings(figma, plan, operation) {
     }
     throw error;
   }
+  return finish(result, nativeLateChanges(written));
 }
 
-async function designTheme(figma, plan, operation) {
+async function designTheme(figma, plan, operation, finish = result => result) {
   const {frame, collection_id, before, after} = plan.theme;
   const collection = await figma.variables.getVariableCollectionByIdAsync(collection_id);
   const node = await figma.getNodeByIdAsync(frame);
@@ -165,7 +170,8 @@ async function designTheme(figma, plan, operation) {
     }
     designAssert(current() === after, 'Frame mode readback differs');
   }
-  return {frame, collection_id, before: previous, actual: current(), resolved:node.resolvedVariableModes[collection_id]};
+  return finish({frame, collection_id, before: previous, actual: current(), resolved:node.resolvedVariableModes[collection_id]},
+    nativeLateChanges([{node, field:'explicitVariableModes', read:current}]));
 }
 
 function designStarts(page, starts) {
@@ -174,7 +180,10 @@ function designStarts(page, starts) {
   if (missing.length) page.flowStartingPoints = [...existing, ...missing];
   designAssert(starts.every(start => page.flowStartingPoints.some(point => point.nodeId === start.nodeId)),
     'Missing prototype start');
+  return missing;
 }
+
+const designStartRow = (page, id) => ({field:'flowStartingPoints of ' + id, node:page, read:() => page.flowStartingPoints.some(row => row.nodeId === id)});
 
 function designReactionsEqual(actual, expected) {
   function exact(a, b) {
@@ -237,6 +246,7 @@ async function designPrototype(figma, plan, operation, finish = result => result
     changes.push({edge, node, next});
   }
   const ownerKey = 'flowClickOwner', undo = [];
+  let started = [];
   const check = ({node, edge}) => {
     nativeEditScope(figma, plan);
     designAssert(node && designAncestor(node, frames.get(edge.frame)) && Array.isArray(node.reactions)
@@ -275,7 +285,7 @@ async function designPrototype(figma, plan, operation, finish = result => result
       try { await restore(job); } catch (cause) {
         let observed = null;
         try { observed = nativeEditClone(job.node.reactions); } catch (_) {}
-        conflicts.push({node_id:job.edge.source, field:'reactions', before:job.before, observed, reason:String(cause)});
+        conflicts.push({node_id:job.edge.source, field:'reactions', before:job.before, after:job.next, observed, reason:String(cause)});
       }
     }
     return conflicts;
@@ -293,7 +303,8 @@ async function designPrototype(figma, plan, operation, finish = result => result
       }
       check(job);
       return await finish({restored:!job.node.reactions.length, changed, saved:false,
-        actions:[{source:job.node.id,frame:job.edge.frame,reactions:job.node.reactions,current:false}]});
+        actions:[{source:job.node.id,frame:job.edge.frame,reactions:job.node.reactions,current:false}]},
+        nativeLateChanges([{node:job.node, field:'reactions', read:() => job.node.reactions.length}]));
     }
     if (operation === 'apply') {
       changes.forEach(checkBefore);
@@ -311,7 +322,7 @@ async function designPrototype(figma, plan, operation, finish = result => result
         pending.owner = flow.key;
       }
       changes.forEach(job => designAssert(!checkBefore(job), 'Reaction changed during apply'));
-      designStarts(page, [{nodeId:flow.start, name:flow.label}]);
+      started = designStarts(page, [{nodeId:flow.start, name:flow.label}]);
     }
     const actions = changes.map(job => {
       check(job);
@@ -323,13 +334,20 @@ async function designPrototype(figma, plan, operation, finish = result => result
     const presentation = start && typeof workspaceCarouselPresentationUrl === 'function' ?
       workspaceCarouselPresentationUrl({file_key:plan.file_key,page_id:page.id,flow_start_node_id:start.nodeId}) : null;
     return await finish({actions, presentation, start:start?.nodeId || null, saved:!!start && actions.every(row => row.current),
-      launched:false, scenario_verified:false, changed:undo.length > 0});
+      launched:false, scenario_verified:false, changed:undo.length > 0},
+      nativeLateChanges([designStartRow(page, flow.start), ...changes.map(({node, next}) => ({node, field:'reactions',
+        read:() => [node.getPluginData(ownerKey), designReactionsEqual(node.reactions, next)]}))]));
   } catch (error) {
     const conflicts = undo.length ? await rollback(undo.reverse()) : error.rollback_conflicts || [];
+    if (undo.length) conflicts.push(...(error.rollback_conflicts || []).filter(row => !conflicts.some(({node_id}) => node_id === row.node_id)));
+    const start = started.length && page.flowStartingPoints.find(row => row.nodeId === flow.start);
+    if (start && start.name !== flow.label) conflicts.push({node_id:flow.start, field:'flowStartingPoints', before:null, after:flow.label, observed:start.name, reason:'Preserved renamed starting point'});
+    else if (start) page.flowStartingPoints = page.flowStartingPoints.filter(row => row.nodeId !== flow.start);
     error.rollback_conflicts = conflicts;
-    if (undo.length || conflicts.length) error.readback = {schema:nativeEditReceiptSchema,
+    if (undo.length || started.length || (conflicts.length && !error.readback)) error.readback = {schema:nativeEditReceiptSchema,
       status:conflicts.length ? 'rollback-conflict' : 'rolled-back', fileKey:plan.file_key, pageId:plan.page_id,
-      native_edit:{plan_sha256:NATIVE_EDIT_SHA256, operation, applied:false},
+      native_edit:{plan_sha256:NATIVE_EDIT_SHA256, operation, applied:false,
+        operations:conflicts.map(({node_id, field}) => ({node_id, field, before:null}))},
       error:String(error.message || error), rollback_conflicts:conflicts};
     throw error;
   }

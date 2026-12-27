@@ -4,7 +4,7 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '../..');
 const BRIDGE_DIR = path.join(ROOT, 'figma-bridge');
-const BASE_HELPERS = ['native_style_token_helpers.js', 'native_layer_look.js'];
+const BASE_HELPERS = ['native_style_token_helpers.js', 'native_layer_look.js', 'native_last_read.js'];
 
 function normalizeModuleName(name) {
   return name.endsWith('.js') ? name : `${name}.js`;

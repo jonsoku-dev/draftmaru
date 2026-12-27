@@ -220,6 +220,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   const flowStarts = new Set((page.flowStartingPoints || []).map(start => start.nodeId));
 
   const undo = [];
+  let lateChanges = () => [], refactor;
   // Figma puts each new layer on the page at once, so its way back is there before the next step can fail.
   const removeOnFailure = node => { undo.push(() => { if (!node.removed) node.remove(); }); return node; };
   try {
@@ -365,7 +366,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
     const createdInstances = [];
     const keptCards = [];
-    const instanceOf = new Map();
+    const instanceOf = new Map(), drawn = [];
     const picturesUntil = Date.now() + 7000;
     const undoTo = async mark => { for (; undo.length > mark; undo.pop()) await undo[undo.length - 1](); };
     for (const { ext, template, targets } of resolvedExtractions) {
@@ -518,6 +519,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         createdInstances.push({ source_target: tgt.node_id, instance_id: inst.id, main_id: mainComp.id, component_set_id: compSet?.id || null });
       }
       if (createdInstances.length === instancesBefore) await undoTo(beforeComponent);
+      else drawn.push(compSet || mainComp);
     }
     if (ownFrame && compFrame && !createdInstances.length) {
       compFrame.remove();
@@ -625,29 +627,75 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
     }
 
+    // Only what this run wrote. A new style or a changed style value shows in the texts and frames that use it.
+    const bound = (node, { field, paint_index = 0 }) => field === 'fills' || field === 'strokes' ? node[field][paint_index].boundVariables?.color?.id
+      : (field === 'cornerRadius' ? ['cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'] : [field]).map(name => node.boundVariables?.[name]?.id);
+    // A value that a style or a variable gives belongs to that style or variable. The link to it stays in the look.
+    const given = { fillStyleId: ['fills'], strokeStyleId: ['strokes'], effectStyleId: ['effects'], gridStyleId: ['layoutGrids'],
+      textStyleId: ['fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'textCase', 'textDecoration', 'paragraphSpacing', 'paragraphIndent', 'listSpacing', 'hangingPunctuation', 'hangingList', 'leadingTrim'] };
+    const own = look => {
+      const gone = new Set([...Object.keys(given).filter(id => look[id]).flatMap(id => given[id]), ...Object.keys(look.boundVariables || {})]);
+      return Object.fromEntries(Object.entries(look).filter(([field]) => !gone.has(field)));
+    };
+    // Sizes and places follow from the layers around, such as a new layer in the same Auto Layout. The points of an icon follow its size.
+    const settled = (node, inside) => {
+      const { place, size, vectorNetwork, runs, ...look } = nativeLayerLook(node);
+      if (inside !== true) delete look.layoutSizingHorizontal, delete look.layoutSizingVertical;
+      if (runs) delete look.fills;
+      return [own(look), runs?.map(own), ...['locked', 'exportSettings', 'annotations', 'reactions', 'devStatus'].map(field => node[field]), (node.children || []).map(child => settled(child, true))];
+    };
+    const layoutFields = conv => Object.fromEntries(['layoutMode', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical',
+      ...(conv.direction === 'GRID' ? ['gridRowCount', 'gridColumnCount', 'gridRowGap', 'gridColumnGap', ...(conv.grid_row_sizes?.length ? ['gridRowSizes'] : []), ...(conv.grid_column_sizes?.length ? ['gridColumnSizes'] : [])]
+        : ['itemSpacing', ...(conv.wrap === true && conv.direction === 'HORIZONTAL' ? ['layoutWrap', 'counterAxisSpacing'] : [])]),
+      ...[['min_width', 'minWidth'], ['max_width', 'maxWidth'], ['min_height', 'minHeight'], ['max_height', 'maxHeight']].filter(([key]) => Number.isFinite(conv[key])).map(([, field]) => field)].map(field => [field, null]));
+    const styled = (promos, field, read) => promos.flatMap(({ nodes }) => nodes.map(node => ({ node, field, read: () => read(node) })));
+    lateChanges = nativeLateChanges([
+      ...resolvedBindings.map(({ b, node }) => ({ node, field: b.field, read: () => bound(node, b) || null })),
+      ...ref.variable_promotions.map(({ token_name }) => existingVars.get(token_name)).filter(variable => !existingVarsList.includes(variable))
+        .map(variable => ({ variable_id: variable.id, field: variable.name, read: () => variable.valuesByMode[collection.defaultModeId] })),
+      ...styled(resolvedTextPromos, 'textStyleId', node => [node.textStyleId, node.fontName, node.fontSize, node.lineHeight, node.letterSpacing]),
+      ...styled(resolvedEffectPromos, 'effectStyleId', node => [node.effectStyleId, node.effects]),
+      ...styled(resolvedGridPromos, 'gridStyleId', node => [node.gridStyleId, node.layoutGrids]),
+      ...[...drawn, ...instanceOf.values()].map(node => ({ node, field: node.type.toLowerCase(), read: () => settled(node) })),
+      ...cards.filter(card => instanceOf.has(card.id)).map(node => ({ node, field: 'visible', read: () => node.visible })),
+      ...resolvedLayouts.map(({ conv, frame }) => {
+        const planned = new Set(conv.ordered_children.map(id => instanceOf.get(id)?.id || id));
+        return { node: frame, field: 'layoutMode', read: () => [nativeUnusual(field => frame[field], layoutFields(conv)),
+          frame.children.filter(child => planned.has(child.id)).map(child => [child.id, ...(conv.direction === 'GRID' ? [child.gridRowAnchorIndex, child.gridColumnAnchorIndex] : [])])] };
+      }),
+    ]);
     // Every step is done, so these are the pictures that the person gets.
     const picturesAfter = await takePictures(card => instanceOf.get(card.id) || card);
     const pictures = Object.fromEntries(cards.map(({ id }) => [id, nativeRefactorPair(picturesBefore.get(id), picturesAfter.get(id))]).filter(([, pair]) => pair));
 
+    refactor = {
+      schema: NATIVE_REFACTOR_SCHEMA,
+      collection_id: collection ? collection.id : null,
+      text_styles: promotedTextStyleIds,
+      effect_styles: promotedEffectStyleIds,
+      grid_styles: promotedGridStyleIds,
+      instances: createdInstances,
+      kept_cards: keptCards,
+      pictures,
+      auto_layout_frames: resolvedLayouts.map(({ conv }) => conv.frame_id),
+    };
     const readback = await nativeEditDiscovery(figma, plan);
     const expertReadback = await readNativeExpertReadback(figma, page);
+    if (lateChanges().length) throw null;
     return {
       ...readback,
       expert_readback: expertReadback,
-      refactor: {
-        schema: NATIVE_REFACTOR_SCHEMA,
-        collection_id: collection ? collection.id : null,
-        text_styles: promotedTextStyleIds,
-        effect_styles: promotedEffectStyleIds,
-        grid_styles: promotedGridStyleIds,
-        instances: createdInstances,
-        kept_cards: keptCards,
-        pictures,
-        auto_layout_frames: resolvedLayouts.map(({ conv }) => conv.frame_id),
-      },
+      refactor,
       native_edit: { plan_sha256: NATIVE_EDIT_SHA256, applied: true, operation: 'apply' },
     };
   } catch (error) {
+    // The way back would overwrite what the person has just changed.
+    const late = lateChanges();
+    if (late.length) {
+      const conflict = nativeLateError(figma, late, true, error ? String(error.message || error) : '');
+      conflict.readback.refactor = refactor;
+      throw conflict;
+    }
     error.rollback_conflicts = [];
     for (const restore of undo.reverse()) {
       try { await restore(); } catch (conflict) { error.rollback_conflicts.push(String(conflict?.message || conflict)); }

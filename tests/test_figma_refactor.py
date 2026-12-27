@@ -331,6 +331,9 @@ class FigmaRefactorTests(unittest.TestCase):
         # Mismatched apply_result style_id must fail
         bad_apply = {'refactor': {'effect_styles': [{'style_name': sname, 'style_id': 'S:other'}]}}
         res_bad_apply = figma_refactor.verify(pdoc, good_post, apply_result=bad_apply)
+        # A conflict that the page itself does not show, such as a changed value of a new variable.
+        late = figma_refactor.verify(pdoc, good_post, apply_result={**apply_res, 'rollback_conflicts': [{'variable_id': 'V:1', 'field': 'surface'}, 'Restore failed']})
+        self.assertEqual((late['ok'], late['errors']), (False, ['apply-conflict: V:1.surface', 'apply-conflict: Restore failed']))
         self.assertFalse(res_bad_apply['passed'])
 
     def test_verify_restore_reports_three_buckets_and_cli(self):

@@ -201,7 +201,7 @@ function nativeFamilyObservePostFailure(figma, page, plan, contract) {
 function nativeFamilyAttachFailureReceipt(error, figma, page, plan, contract, state) {
   const messageText = String(error?.message || error);
   const existingCoreConflicts = Array.isArray(error?.rollback_conflicts) ? [...error.rollback_conflicts] : [];
-  const internalRollbackIncomplete = /rollback incomplete/i.test(messageText) || existingCoreConflicts.length > 0;
+  const internalRollbackIncomplete = /rollback incomplete/i.test(messageText) || (!state.coreCompleted && existingCoreConflicts.length > 0);
   const obs = nativeFamilyObservePostFailure(figma, page, plan, contract);
 
   let mutationState;
@@ -349,9 +349,14 @@ async function nativeFamilyProvisionRun(figma, plan, operation = 'apply') {
   };
   try {
     execState.coreStarted = true;
+    // An update writes a few layers of the workbench. What it leaves alone belongs to the person.
+    const before = existingFrame ? nativeLateTree(existingFrame) : [], touched = nativeLateChanges(before);
     const applyResult = await ensureSemanticComponents(figma, page, contract);
     execState.coreCompleted = true;
     execState.applyResult = applyResult;
+    const known = new Set(before.map(({ node }) => node.id)), written = new Set(touched().map(row => row.node_id));
+    const lateChanges = nativeLateChanges(applyResult?.status === 'unchanged' ? []
+      : page.findAll(node => nativeProvisionSemantic(node) === contract.workbench.frameKey).flatMap(nativeLateTree).filter(({ node }) => !known.has(node.id) || written.has(node.id)));
 
     nativeEditScope(figma, plan);
     const actualFrames = page.findAll(node => nativeProvisionSemantic(node) === contract.workbench.frameKey);
@@ -365,6 +370,8 @@ async function nativeFamilyProvisionRun(figma, plan, operation = 'apply') {
       throw Error('Component families live getter verification reported absent workbench');
     nativeEditScope(figma, plan);
     const readback = await nativeEditDiscovery(figma, plan);
+    const late = lateChanges();
+    if (late.length) throw nativeLateError(figma, late);
     nativeFamilyEnrichDiscovery(page, readback, familyReadback || applyResult);
     const idempotent = applyResult?.status === 'unchanged';
     const changed = idempotent
