@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const vm = require('node:vm');
+const {combinedBridgeSource} = require('./helpers/load_bridge.cjs');
+vm.runInThisContext(`const nativeEditReceiptSchema = 'draftmaru-native-edit-receipt-v1', NATIVE_EDIT_SHA256 = '${'a'.repeat(64)}';${combinedBridgeSource([])}`);
 const {assetPlace} = require('../figma-bridge/asset_place.js');
 
 function fixture() {
@@ -23,7 +26,7 @@ function fixture() {
       rescale(factor) { this.resize(this.width * factor, this.height * factor); },
       remove() {
         if (this.parent) this.parent.children = this.parent.children.filter(peer => peer !== this);
-        this.removed = true;
+        this.parent = null; this.removed = true;
       },
       getPluginData(key) { return data.get(key) || ''; },
       setPluginData(key, value) { data.set(key, value); },
@@ -355,4 +358,81 @@ test('component source fingerprint drift prevents placement before creating an i
   assert.equal(row.stage, 'source');
   assert.match(row.error, /signed source getter/);
   assert.equal(frame.children.filter(child => child.type === 'INSTANCE').length, 0);
+});
+
+/* The export of the instance is the last wait of an item. `during` runs in that wait. */
+function late() {
+  const h = fixture(), next = h.main('Next', 'next', null, {'Label#1': {type: 'TEXT', value: 'Default'}});
+  const wait = instance => {
+    const read = instance.exportAsync;
+    instance.exportAsync = async function(settings) { const answer = await read.call(this, settings); if (this.main === next) await h.during?.(this); return answer; };
+    return instance;
+  };
+  const make = next.createInstance;
+  next.createInstance = function() { return wait(make.call(this)); };
+  const source = {kind: 'component', key: next.key, name: next.name, fingerprint: {width: next.width, height: next.height, variant_properties: {}}};
+  return Object.assign(h, {next, wait, source, async insert(items) {
+    const before = await h.before();
+    return h.run('place', items.map(item => ({parent_id: h.frame.id, before, position, ...item})), 'apply');
+  }});
+}
+const conflict = (rows, field) => error => {
+  const {status, native_edit, items, rollback_conflicts} = error.readback;
+  assert.deepEqual([status, native_edit.applied, items.map(row => row.status)], ['rollback-conflict', null, rows]);
+  assert.equal(rollback_conflicts[0].field, field);
+  return true;
+};
+const layer = (h, name) => h.frame.children.find(child => child.name === name);
+
+test('an edit of a new instance during its last wait is reported and the instance stays', async () => {
+  const other = {};
+  for (const [field, edit] of [['componentProperties', node => node.setProperties({'Label#1': 'Theirs'})], ['position', node => { node.x = 99; }],
+    ['position', (node, h) => (other.frame = h.node('FRAME', h.page)).appendChild(node)]]) {
+    const h = late();
+    let placed;
+    h.during = node => { placed = node; edit(node, h); };
+    await assert.rejects(h.insert([{id: 'one', source: h.source, properties: {'Label#1': 'Mine'}}]), conflict(['conflict'], field));
+    assert.ok(!placed.removed && placed.parent);
+  }
+});
+
+test('an edit of an earlier item while a later item waits is reported', async () => {
+  for (const [source, field, edit] of [[raster, 'fills', node => { node.fills = []; }], [svg('one'), 'layer', node => { node.children[0].children[0].opacity = 0.5; }], [raster, 'position', node => node.remove()]]) {
+    const h = late();
+    h.during = () => edit(layer(h, 'one'));
+    await assert.rejects(h.insert([{id: 'one', source}, {id: 'two', position: {...position, x: 90}, source: h.source}]), conflict(['conflict', 'ok'], field));
+    assert.ok(h.frame.children.some(child => child.type === 'INSTANCE'));
+  }
+});
+
+test('an edit of a swapped instance during its last wait is not overwritten', async () => {
+  const h = late(), old = h.main('Old', 'old', h.page, {'Label#1': {type: 'TEXT', value: 'Default'}});
+  const instance = h.wait(h.makeInstance(old, h.frame, {'Label#1': {type: 'TEXT', value: 'Custom'}}, [{overriddenFields: ['characters']}], 'Edited'));
+  h.during = node => { if (node === instance) node.children[0].characters = 'Theirs'; };
+  await assert.rejects(h.run('place', [{id: 'swap', parent_id: h.frame.id, target_id: instance.id, before: await h.before(h.frame, instance), source: h.source}], 'apply'),
+    conflict(['conflict'], 'overrides'));
+  assert.deepEqual([instance.main, instance.children[0].characters], [h.next, 'Theirs']);
+});
+
+test('an edit beside the placed layer does not count and does not remove it', async () => {
+  let h = late();
+  h.during = node => { h.sibling.x += 30; node.name = 'Renamed'; h.node('RECTANGLE', h.frame); };
+  const [row] = await h.insert([{id: 'one', source: h.source}]);
+  assert.equal(row.status, 'ok', row.error);
+  h = late();
+  const old = h.main('Old', 'old', h.page), instance = h.wait(h.makeInstance(old, h.frame, {}, []));
+  h.during = node => { if (node === instance) h.sibling.x += 30; };
+  const [swap] = await h.run('place', [{id: 'swap', parent_id: h.frame.id, target_id: instance.id, before: await h.before(h.frame, instance), source: h.source}], 'apply');
+  assert.deepEqual([swap.status, instance.main], ['ok', h.next], swap.error);
+});
+
+test('a page change in the middle of a batch still names the layers that were placed', async () => {
+  const h = late();
+  h.during = () => { h.figma.currentPage = h.node('PAGE'); };
+  await assert.rejects(h.insert([{id: 'one', source: raster}, {id: 'two', position: {...position, x: 90}, source: h.source}]), error => {
+    assert.match(error.message, /signed Figma file and page/);
+    assert.deepEqual(error.readback.items.map(row => [row.status, row.node_id]), [['ok', layer(h, 'one').id], ['error', h.frame.id]]);
+    assert.equal(error.readback.native_edit.applied, null);
+    return true;
+  });
 });

@@ -484,7 +484,7 @@ async function assetPlaceOriginalMain(figma, plan, parent, target, identity) {
   return main;
 }
 
-async function assetPlaceSwap(figma, plan, item, parent, target, before, component) {
+async function assetPlaceSwap(figma, plan, item, parent, target, before, component, watch) {
   const original = before.target.instance;
   if (Object.values(original.properties).some(property => property.type === 'SLOT')) {
     throw Error('Instance swap cannot verify preservation of native slot contents');
@@ -527,8 +527,6 @@ async function assetPlaceSwap(figma, plan, item, parent, target, before, compone
   try {
     change(target);
     assetPlaceSetOuterLayout(target, before.target);
-    const observed = await assetPlaceVerifySwap(figma, plan, target, parent, component.main, nextSetKey, original.overrides);
-    assetPlaceParent(figma, plan, parent);
     const after = assetPlaceSnapshot(parent, target);
     const index = before.children.findIndex(child => child.id === target.id);
     if (after.children[index]?.id !== target.id
@@ -537,8 +535,12 @@ async function assetPlaceSwap(figma, plan, item, parent, target, before, compone
         || !ASSET_PLACE_OUTER_LAYOUT.every(field => assetPlaceEqual(after.target[field], before.target[field]))) {
       throw Error('Native swap changed instance identity, layout or sibling order');
     }
+    watch.start(target);
+    const observed = await assetPlaceVerifySwap(figma, plan, target, parent, component.main, nextSetKey, original.overrides);
+    assetPlaceParent(figma, plan, parent);
     return {observed, target: after.target};
   } catch (error) {
+    if (watch.edited()) throw error;
     try {
       assetPlaceParent(figma, plan, parent);
       if (target.removed || target.parent?.id !== parent.id) throw Error('Instance moved during swap');
@@ -571,7 +573,18 @@ function assetPlaceEditableSvg(figma, source, width, height) {
   }
 }
 
-async function assetPlaceApply(figma, plan, item, parent, target, before, setStage) {
+/* What one item wrote. The place counts only for a new layer, because a replacement keeps the place that it found. */
+function assetPlaceWritten(node, source, inserted) {
+  const rows = inserted ? [{node, field: 'position', read: () => [node.parent.id, node.x, node.y, node.width, node.height, node.layoutPositioning]}] : [];
+  const children = () => node.children.map(child => child.id);
+  if (source.kind === 'svg') return [...rows, {node, field: 'children', read: children}, ...nativeLateTree(node.children[0])];
+  if (ASSET_PLACE_RASTER.includes(source.kind)) return [...rows, {node, field: 'fills', read: () => node.fills}];
+  // Another main component gives the layers of an instance other IDs, and Figma reads the main itself only asynchronously.
+  return [...rows, {node, field: 'componentProperties', read: () => [children(), node.componentProperties]},
+    {node, field: 'overrides', read: () => assetPlaceLayerOverrides(node)}];
+}
+
+async function assetPlaceApply(figma, plan, item, parent, target, before, setStage, watch) {
   let created;
   let previousFills;
   let image;
@@ -608,7 +621,7 @@ async function assetPlaceApply(figma, plan, item, parent, target, before, setSta
 
     setStage('write');
     if (target && component) {
-      const swapped = await assetPlaceSwap(figma, plan, item, parent, target, before, component);
+      const swapped = await assetPlaceSwap(figma, plan, item, parent, target, before, component, watch);
       return {node_id: target.id, url: assetPlaceLink(plan, target), observed: swapped.target,
         source: assetPlaceComponentSource(item, target, component, swapped.observed)};
     }
@@ -637,6 +650,7 @@ async function assetPlaceApply(figma, plan, item, parent, target, before, setSta
         target.setPluginData(ASSET_PLACE_SVG_OWNER, JSON.stringify({sha256: owned.sha256, child_id: owned.child.id}));
         throw error;
       }
+      watch.start(target);
       return result;
     }
     if (target) {
@@ -679,10 +693,6 @@ async function assetPlaceApply(figma, plan, item, parent, target, before, setSta
 
     setStage('verify');
     const node = target ?? created;
-    const observedMain = component
-      ? await assetPlaceVerifyMain(figma, plan, node, parent, component.main, assetPlaceSet(component.main)?.key ?? null)
-      : null;
-    assetPlaceParent(figma, plan, parent);
     if (node.removed || node.parent !== parent) throw Error('The placed node did not remain in the signed parent');
     if (created && (!Object.keys(item.position).every(key => assetPlaceEqual(created[key], item.position[key]))
         || (autoLayout && created.layoutPositioning !== 'ABSOLUTE'))) {
@@ -695,8 +705,13 @@ async function assetPlaceApply(figma, plan, item, parent, target, before, setSta
         throw Error('Raster replacement changed a non-fill property');
       }
     }
+    // Nobody else could edit until here. From the first wait on, an edit of another person must stay.
+    watch.start(node, !target);
+    const observedMain = component
+      ? await assetPlaceVerifyMain(figma, plan, node, parent, component.main, assetPlaceSet(component.main)?.key ?? null)
+      : null;
+    assetPlaceParent(figma, plan, parent);
     const observed = svg ? (await assetPlaceBefore(figma, plan, parent, node)).target : assetPlaceSnapshot(parent, node).target;
-    assetPlaceCheckLayout(parent, target, before, created);
     const ownedSvg = svg ? assetPlaceSvgOwner(node) : null;
     return {
       node_id: node.id,
@@ -708,6 +723,7 @@ async function assetPlaceApply(figma, plan, item, parent, target, before, setSta
       },
     };
   } catch (error) {
+    if (watch.edited()) throw error;
     try {
       if (created && !created.removed) created.remove();
       if (previousFills) target.fills = previousFills;
@@ -737,8 +753,11 @@ async function assetPlace(figma, plan, operation) {
   }
   const results = [];
   const parents = new Map();
+  const placed = [];
   for (const item of items) {
     let stage = mode === 'find' ? 'find' : 'read';
+    let changed = () => [];
+    let node = null;
     try {
       let result;
       if (mode === 'find') {
@@ -761,19 +780,48 @@ async function assetPlace(figma, plan, operation) {
           const {target: signedTarget, ...signedParent} = item.before;
           if (!assetPlaceEqual(signedParent, expected.initial) || !assetPlaceEqual(currentParent, expected.current)
               || !assetPlaceEqual(signedTarget, currentTarget)) throw Error('Pinned layout or target changed since the signed read');
-          result = await assetPlaceApply(figma, plan, item, parent, target, before, value => { stage = value; });
-          const {target: _, ...current} = assetPlaceSnapshot(parent, null);
+          let current;
+          result = await assetPlaceApply(figma, plan, item, parent, target, before, value => { stage = value; }, {
+            start(written, inserted) {
+              node = written;
+              const {target: _, ...rest} = assetPlaceSnapshot(parent, null);
+              current = rest;
+              changed = nativeLateChanges(assetPlaceWritten(written, item.source, inserted));
+            },
+            // Nobody edited: the way back is safe, and what it changes is not an edit of another person.
+            edited() {
+              if (changed().length) return true;
+              changed = () => [];
+              return false;
+            },
+          });
           parents.set(parent.id, {initial: expected.initial, current});
           stage = 'placed';
         }
       }
       results.push({id: item.id, status: 'ok', node_id: null, stage, ...result});
+      if (node) placed.push({row: results.at(-1), changed});
     } catch (error) {
-      results.push({id: item.id, status: 'error', node_id: item.target_id ?? item.parent_id ?? item.node_id ?? null,
+      const kept = changed().length > 0;
+      results.push({id: item.id, status: 'error', node_id: (kept ? node.id : null) ?? item.target_id ?? item.parent_id ?? item.node_id ?? null,
         stage, error: String(error.message || error)});
+      if (kept) placed.push({row: results.at(-1), changed});
     }
   }
-  assetPlaceScope(figma, plan);
+  const late = placed.flatMap(({row, changed}) => {
+    const rows = changed();
+    if (rows.length) row.status = 'conflict';
+    return rows;
+  });
+  try {
+    if (late.length) throw nativeLateError(figma, late, true, results.filter(row => row.error).map(row => `${row.id}: ${row.error}`).join('; '));
+    assetPlaceScope(figma, plan);
+  } catch (error) {
+    // Without the rows nobody could tell which layers are on the page.
+    if (placed.length) error.readback = {...(error.readback ?? {schema: nativeEditReceiptSchema, status: 'failed', fileKey: plan.file_key, pageId: plan.page_id,
+      native_edit: {plan_sha256: NATIVE_EDIT_SHA256, applied: null, operation}, error: String(error.message || error)}), items: results};
+    throw error;
+  }
   return results;
 }
 
