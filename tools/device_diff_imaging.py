@@ -25,6 +25,14 @@ _HEX_RE = re.compile(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})')
 _RGB_RE = re.compile(r'rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)')
 _SSIM_TILE = 8
 _PIXEL_DELTA_THRESHOLD = 18
+_SSIM_C1, _SSIM_C2 = (0.01 * 255.0) ** 2, (0.03 * 255.0) ** 2
+_LUM_R, _LUM_G, _LUM_B = ([weight * value for value in range(256)] for weight in (0.299, 0.587, 0.114))
+# Heat map color for each difference of a pixel, and last for a masked pixel.
+_MASKED = 256
+_HEAT = [bytes(4) if delta <= _PIXEL_DELTA_THRESHOLD else bytes((239, 68, 68, min(220, 96 + (delta >> 1))))
+         for delta in range(256)] + [b'\x38\xbd\xf8\x48']
+# shortcut: about 4 MiB per comparison, raise it when real screens have more different tiles.
+_MAX_SCORED_TILES = 4096
 _SWAR_HI_BASE = 511
 _MAX_SWAR_CACHE = 64
 _SWAR_MASK_CACHE: dict[tuple[int, int], tuple[int, int, int, int]] = {}
@@ -60,7 +68,7 @@ def _swar_up_decode_row(row_mv: memoryview, prev_int: int) -> tuple[int, bytes]:
     return out_int, out_int.to_bytes(stride, 'little')
 
 
-def _swar_has_exceeding_byte(mv_a: memoryview, mv_b: memoryview, threshold: int) -> bool:
+def _swar_has_exceeding_byte(mv_a: bytes | bytearray | memoryview, mv_b: bytes | bytearray | memoryview, threshold: int) -> bool:
     """Return True iff any byte index ``i`` satisfies ``abs(mv_a[i] - mv_b[i]) > threshold``."""
     n = len(mv_a)
     entry = _SWAR_MASK_CACHE.get((n, threshold))
@@ -475,6 +483,113 @@ def _coalesce_diff_boxes(raw_tiles: list[dict], tile_size: int) -> list[dict]:
     return merged
 
 
+def _score_tile(one: bytes, two: bytes, deltas: bytes | None, hidden: bytes | None) -> tuple[float, int, int, bytes | None]:
+    """Return the SSIM, changed pixels, visible pixels and heat map bytes (None when nothing changed) of one tile."""
+    pixels = list(zip(one[::4], one[1::4], one[2::4], two[::4], two[1::4], two[2::4]))
+    same = one == two
+    if deltas is None and not same:
+        deltas = [max(abs(r - r2), abs(g - g2), abs(b - b2)) for r, g, b, r2, g2, b2 in pixels]
+    if hidden is not None:
+        pixels = [pixel for pixel, skip in zip(pixels, hidden) if not skip]
+        if not same:
+            deltas = [_MASKED if skip else delta for delta, skip in zip(deltas, hidden)]
+    n = len(pixels)
+    xs = [_LUM_R[r] + _LUM_G[g] + _LUM_B[b] for r, g, b, _, _, _ in pixels]
+    ys = xs if same else [_LUM_R[r] + _LUM_G[g] + _LUM_B[b] for _, _, _, r, g, b in pixels]
+    mux, muy = sum(xs) / n, sum(ys) / n
+    vx = sum([(v - mux) ** 2 for v in xs]) / n
+    vy = vx if same else sum([(v - muy) ** 2 for v in ys]) / n
+    cov = sum([(x - mux) * (y - muy) for x, y in zip(xs, ys)]) / n
+    num = (2.0 * mux * muy + _SSIM_C1) * (2.0 * cov + _SSIM_C2)
+    den = (mux * mux + muy * muy + _SSIM_C1) * (vx + vy + _SSIM_C2)
+    ssim = max(-1.0, min(1.0, num / den))
+    changed = 0 if same else sum([_PIXEL_DELTA_THRESHOLD < delta < _MASKED for delta in deltas])
+    return ssim, changed, n, b''.join([_HEAT[delta] for delta in deltas]) if changed else None
+
+
+def _diff_tiles(
+    w: int, h: int, one: bytearray, two: bytearray, masks: list[tuple[int, int, int, int]],
+    ssim_threshold: float, max_diff_pixel_ratio: float,
+) -> tuple[list[float], list[dict], int, int, bytearray]:
+    """Compare 8x8 tiles. Return their SSIMs, the boxes that differ, changed and visible pixels, and the heat map."""
+    size, stride = _SSIM_TILE, w * 4
+    mask_map, heatmap = bytearray(w * h), bytearray(w * h * 4)
+    for x1, y1, x2, y2 in masks:
+        for y in range(y1, y2):
+            mask_map[y * w + x1:y * w + x2] = b'\x01' * (x2 - x1)
+            heatmap[(y * w + x1) * 4:(y * w + x2) * 4] = _HEAT[_MASKED] * (x2 - x1)
+
+    # Largest channel difference of each pixel, and 1 where it is over the threshold.
+    most = exceeds = None
+    if Image is not None:
+        frames = [Image.frombytes('RGBA', (w, h), bytes(rgba)).convert('RGB') for rgba in (one, two)]
+        red, green, blue = ImageChops.difference(*frames).split()
+        most = ImageChops.lighter(ImageChops.lighter(red, green), blue).tobytes()
+        exceeds = most.translate(bytes(_PIXEL_DELTA_THRESHOLD + 1) + b'\x01' * (255 - _PIXEL_DELTA_THRESHOLD))
+
+    ssims: list[float] = []
+    boxes: list[dict] = []
+    changed = visible = 0
+    # Screens repeat the same background and letters, so each different pair of tiles is scored once.
+    scored: dict[tuple, tuple] = {}
+    for top in range(0, h, size):
+        bottom = min(h, top + size)
+        rows = range(top, bottom)
+        masked = 1 in mask_map[top * w:bottom * w]
+        if not masked:
+            band_one, band_two = one[top * stride:bottom * stride], two[top * stride:bottom * stride]
+            if band_one == band_two or not (
+                1 in exceeds[top * w:bottom * w] if exceeds is not None
+                else _swar_has_exceeding_byte(band_one, band_two, _PIXEL_DELTA_THRESHOLD)
+            ):
+                ssims.extend([1.0] * ((w + size - 1) // size))
+                visible += len(rows) * w
+                continue
+            if exceeds is not None:
+                # One row that is 1 in each column with a change, so a narrow change costs one look per tile.
+                columns = 0
+                for y in rows:
+                    columns |= int.from_bytes(exceeds[y * w:(y + 1) * w], 'little')
+                columns = columns.to_bytes(w, 'little')
+        for left in range(0, w, size):
+            right = min(w, left + size)
+            wide = right - left
+            hidden = None
+            if masked:
+                hidden = b''.join([mask_map[y * w + left:y * w + right] for y in rows])
+                if 0 not in hidden:
+                    continue
+                if 1 not in hidden:
+                    hidden = None
+            elif exceeds is not None and 1 not in columns[left:right]:
+                ssims.append(1.0)
+                visible += wide * len(rows)
+                continue
+            tile_one = b''.join([one[y * stride + left * 4:y * stride + right * 4] for y in rows])
+            tile_two = b''.join([two[y * stride + left * 4:y * stride + right * 4] for y in rows])
+            if not masked and exceeds is None and not _swar_has_exceeding_byte(tile_one, tile_two, _PIXEL_DELTA_THRESHOLD):
+                ssims.append(1.0)
+                visible += wide * len(rows)
+                continue
+            key = tile_one, tile_two, hidden
+            score = scored.get(key)
+            if score is None:
+                deltas = None if most is None else b''.join([most[y * w + left:y * w + right] for y in rows])
+                score = _score_tile(tile_one, tile_two, deltas, hidden)
+                if len(scored) < _MAX_SCORED_TILES:
+                    scored[key] = score
+            ssim, count, n, heat = score
+            ssims.append(ssim)
+            visible += n
+            changed += count
+            if heat is not None:
+                for row, y in enumerate(rows):
+                    heatmap[y * stride + left * 4:y * stride + right * 4] = heat[row * wide * 4:(row + 1) * wide * 4]
+            if count and (ssim < ssim_threshold or count / n > max_diff_pixel_ratio):
+                boxes.append({'bounds': [left, top, right, bottom], 'ssim': round(ssim, 4), 'diff_pixels': count})
+    return ssims, boxes, changed, visible, heatmap
+
+
 def diff_visual_frames(
     figma_png: bytes,
     device_png: bytes,
@@ -488,9 +603,6 @@ def diff_visual_frames(
     max_diff_pixel_ratio: float = 0.005,
 ) -> dict:
     """Layer 3: compute OS-chrome-masked block SSIM, diff bounding boxes, and RGBA heatmap PNG."""
-    pixel_thresh = _PIXEL_DELTA_THRESHOLD
-    tile = _SSIM_TILE
-
     fw, fh, f_rgba = decode_png_rgba(figma_png)
     dw, dh, d_rgba_raw = decode_png_rgba(device_png)
     d_rgba = _resize_rgba_nearest(d_rgba_raw, dw, dh, fw, fh)
@@ -498,152 +610,10 @@ def diff_visual_frames(
     src_w, src_h = device_screen if device_screen else (dw, dh)
     scaled_masks = _normalize_masks(chrome_masks, fw, fh, int(src_w), int(src_h))
 
-    mask_map = bytearray(fw * fh)
-    masked_rows: set[int] = set()
-    heatmap = bytearray(fw * fh * 4)
-    mask_rgba = b'\x38\xbd\xf8\x48'
-    masked_count = 0
-    for x1, y1, x2, y2 in scaled_masks:
-        span_len = x2 - x1
-        span_mask = b'\x01' * span_len
-        span_heat = mask_rgba * span_len
-        for y in range(y1, y2):
-            masked_rows.add(y)
-            off = y * fw
-            mask_map[off + x1:off + x2] = span_mask
-            heatmap[(off + x1) * 4:(off + x2) * 4] = span_heat
-
-    # Fast band/tile SSIM (8x8 non-overlapping tiles) using C/SWAR sub-threshold AA early-skip.
-    c1 = (0.01 * 255.0) ** 2
-    c2 = (0.03 * 255.0) ** 2
-    row_bytes = fw * 4
-    f_mv = memoryview(f_rgba)
-    d_mv = memoryview(d_rgba)
-    m_mv = memoryview(mask_map)
-    tiles_per_row = (fw + tile - 1) // tile
-
-    exceed_mv: memoryview | None = None
-    zero_band: memoryview | None = None
-    if Image is not None:
-        f_rgb = Image.frombytes('RGBA', (fw, fh), bytes(f_rgba)).convert('RGB')
-        d_rgb = Image.frombytes('RGBA', (fw, fh), bytes(d_rgba)).convert('RGB')
-        r_d, g_d, b_d = ImageChops.difference(f_rgb, d_rgb).split()
-        max_ch = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
-        lut = [0] * (pixel_thresh + 1) + [1] * (255 - pixel_thresh)
-        exceed_mv = memoryview(max_ch.point(lut).tobytes())
-        zero_band = memoryview(bytes(tile * fw))
-
-    tile_ssims: list[float] = []
-    diff_boxes: list[dict] = []
-    unmasked_count = 0
-    diff_pixels = 0
-
-    for ty in range(0, fh, tile):
-        ty_end = min(fh, ty + tile)
-        band_has_mask = any(y in masked_rows for y in range(ty, ty_end))
-        band_start = ty * row_bytes
-        band_end = ty_end * row_bytes
-        if not band_has_mask:
-            band_px = (ty_end - ty) * fw
-            if f_mv[band_start:band_end] == d_mv[band_start:band_end]:
-                tile_ssims.extend([1.0] * tiles_per_row)
-                unmasked_count += band_px
-                continue
-            if exceed_mv is not None:
-                band_exceeds = exceed_mv[ty * fw:ty_end * fw] != zero_band[:band_px]
-            else:
-                band_exceeds = _swar_has_exceeding_byte(f_mv[band_start:band_end], d_mv[band_start:band_end], pixel_thresh)
-            if not band_exceeds:
-                tile_ssims.extend([1.0] * tiles_per_row)
-                unmasked_count += band_px
-                continue
-
-        for tx in range(0, fw, tile):
-            tx_end = min(fw, tx + tile)
-            tile_w = tx_end - tx
-            tile_h = ty_end - ty
-
-            if not band_has_mask:
-                if exceed_mv is not None:
-                    zero_row = zero_band[:tile_w]
-                    same_tile = True
-                    for py in range(ty, ty_end):
-                        px_off = py * fw
-                        if exceed_mv[px_off + tx:px_off + tx_end] != zero_row:
-                            same_tile = False
-                            break
-                else:
-                    same_tile = True
-                    x0_b = tx * 4
-                    x1_b = tx_end * 4
-                    for py in range(ty, ty_end):
-                        row_b = py * row_bytes
-                        if _swar_has_exceeding_byte(f_mv[row_b + x0_b:row_b + x1_b], d_mv[row_b + x0_b:row_b + x1_b], pixel_thresh):
-                            same_tile = False
-                            break
-                if same_tile:
-                    tile_ssims.append(1.0)
-                    unmasked_count += tile_w * tile_h
-                    continue
-
-            xs: list[float] = []
-            ys: list[float] = []
-            tile_diff = 0
-            for py in range(ty, ty_end):
-                row_off = py * fw
-                if band_has_mask:
-                    mask_slice = m_mv[row_off + tx:row_off + tx_end]
-                    if 1 not in mask_slice:
-                        r0 = (row_off + tx) * 4
-                        r1 = (row_off + tx_end) * 4
-                        if f_mv[r0:r1] == d_mv[r0:r1]:
-                            unmasked_count += tile_w
-                            for px in range(tx, tx_end):
-                                p = (row_off + px) * 4
-                                lum = 0.299 * f_rgba[p] + 0.587 * f_rgba[p + 1] + 0.114 * f_rgba[p + 2]
-                                xs.append(lum)
-                                ys.append(lum)
-                            continue
-                for px in range(tx, tx_end):
-                    i = row_off + px
-                    if mask_map[i]:
-                        masked_count += 1
-                        continue
-                    unmasked_count += 1
-                    p = i * 4
-                    rf, gf, bf = f_rgba[p], f_rgba[p + 1], f_rgba[p + 2]
-                    rd, gd, bd = d_rgba[p], d_rgba[p + 1], d_rgba[p + 2]
-                    xs.append(0.299 * rf + 0.587 * gf + 0.114 * bf)
-                    ys.append(0.299 * rd + 0.587 * gd + 0.114 * bd)
-                    max_delta = max(abs(rf - rd), abs(gf - gd), abs(bf - bd))
-                    if max_delta > pixel_thresh:
-                        diff_pixels += 1
-                        tile_diff += 1
-                        heatmap[p] = 239
-                        heatmap[p + 1] = 68
-                        heatmap[p + 2] = 68
-                        heatmap[p + 3] = min(220, 96 + (max_delta >> 1))
-
-            n = len(xs)
-            if n == 0:
-                continue
-            mux = sum(xs) / n
-            muy = sum(ys) / n
-            vx = sum((v - mux) ** 2 for v in xs) / n
-            vy = sum((v - muy) ** 2 for v in ys) / n
-            cov = sum((a - mux) * (b - muy) for a, b in zip(xs, ys)) / n
-            num = (2.0 * mux * muy + c1) * (2.0 * cov + c2)
-            den = (mux * mux + muy * muy + c1) * (vx + vy + c2)
-            ssim_val = 1.0 if den == 0.0 else max(-1.0, min(1.0, num / den))
-            tile_ssims.append(ssim_val)
-            if tile_diff > 0 and (ssim_val < ssim_threshold or (tile_diff / n) > max_diff_pixel_ratio):
-                diff_boxes.append({
-                    'bounds': [tx, ty, tx_end, ty_end],
-                    'ssim': round(ssim_val, 4),
-                    'diff_pixels': tile_diff,
-                })
-
-    diff_boxes = _coalesce_diff_boxes(diff_boxes, tile)
+    tile_ssims, raw_boxes, diff_pixels, unmasked_count, heatmap = _diff_tiles(
+        fw, fh, f_rgba, d_rgba, scaled_masks, ssim_threshold, max_diff_pixel_ratio,
+    )
+    diff_boxes = _coalesce_diff_boxes(raw_boxes, _SSIM_TILE)
     mean_ssim = round(sum(tile_ssims) / len(tile_ssims), 5) if tile_ssims else 1.0
     diff_ratio = round(diff_pixels / max(1, unmasked_count), 6)
     heatmap_png = encode_png_rgba(fw, fh, heatmap)
@@ -675,7 +645,7 @@ def diff_visual_frames(
         'diff_pixel_ratio': diff_ratio,
         'diff_pixels': diff_pixels,
         'unmasked_pixels': unmasked_count,
-        'masked_pixels': masked_count,
+        'masked_pixels': fw * fh - unmasked_count,
         'chrome_masks_applied': [[x1, y1, x2, y2] for x1, y1, x2, y2 in scaled_masks],
         'diff_boxes': diff_boxes,
         'heatmap_sha256': heatmap_sha,

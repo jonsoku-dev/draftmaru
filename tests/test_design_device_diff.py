@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import random
 import struct
 import sys
 from pathlib import Path
@@ -36,6 +37,57 @@ def _draw_canvas(width: int, height: int, bg=(255, 255, 255, 255), rects=()):
                 p = off + x * 4
                 buf[p:p + 4] = bytes(rgba)
     return device_diff_imaging.encode_png_rgba(width, height, buf)
+
+
+PILLOW = device_diff_imaging.Image, device_diff_imaging.ImageChops
+
+
+def _plain_visual_diff(w, h, one, two, masks):
+    """The visual layer by its definition: SSIM of 8x8 tiles, changes over 18, masked pixels left out."""
+    def hidden(x, y):
+        return any(x1 <= x < x2 and y1 <= y < y2 for x1, y1, x2, y2 in masks)
+
+    ssims, tiles, visible, changed = [], [], 0, 0
+    heatmap = bytearray(w * h * 4)
+    for top in range(0, h, 8):
+        rows = range(top, min(h, top + 8))
+        band_masked = any(hidden(x, y) for y in rows for x in range(w))
+        for left in range(0, w, 8):
+            xs, ys, count = [], [], 0
+            for y in rows:
+                for x in range(left, min(w, left + 8)):
+                    at = 4 * (y * w + x)
+                    if hidden(x, y):
+                        heatmap[at:at + 4] = (56, 189, 248, 72)
+                        continue
+                    a, b = one[at:at + 3], two[at:at + 3]
+                    xs.append(0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2])
+                    ys.append(0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2])
+                    delta = max(abs(p - q) for p, q in zip(a, b))
+                    if delta > 18:
+                        count += 1
+                        heatmap[at:at + 4] = (239, 68, 68, min(220, 96 + delta // 2))
+            n = len(xs)
+            if not n:
+                continue
+            ssim = 1.0
+            if count or band_masked:
+                mx, my = sum(xs) / n, sum(ys) / n
+                vx, vy = sum((v - mx) ** 2 for v in xs) / n, sum((v - my) ** 2 for v in ys) / n
+                cov = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / n
+                c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+                ssim = (2 * mx * my + c1) * (2 * cov + c2) / ((mx * mx + my * my + c1) * (vx + vy + c2))
+            ssims.append(ssim)
+            visible += n
+            changed += count
+            if count and (ssim < 0.96 or count / n > 0.005):
+                tiles.append({'bounds': [left, top, min(w, left + 8), rows[-1] + 1], 'ssim': round(ssim, 4),
+                              'diff_pixels': count})
+    return {
+        'mean_ssim': round(sum(ssims) / len(ssims), 5) if ssims else 1.0,
+        'diff_pixels': changed, 'unmasked_pixels': visible, 'masked_pixels': w * h - visible,
+        'diff_boxes': device_diff_imaging._coalesce_diff_boxes(tiles, 8),
+    }, heatmap
 
 
 class DesignDeviceDiffTest(unittest.TestCase):
@@ -457,6 +509,31 @@ class ImagingTests(unittest.TestCase):
             self.assertEqual([box['bounds'] for box in seen['diff_boxes']], [[8, 0, 16, 16]])
             hidden = device_diff_imaging.diff_visual_frames(small, large, chrome_masks=[mask, 'status bar', [5, 5, 5, 9]])
             self.assertEqual((hidden['diff_boxes'], hidden['chrome_masks_applied']), ([], [[8, 0, 16, 16]]))
+
+    def test_tiles_match_a_plain_count_of_every_pixel(self):
+        """Repeated, hidden and cut-off tiles must give what a scan of each pixel gives, with and without Pillow."""
+        rng = random.Random(8)
+        for case in range(60):
+            w, h = rng.randint(1, 34), rng.randint(1, 34)
+            colors = [rng.randbytes(3) + b'\xff' for _ in range(2)]
+            one = bytearray(b''.join(rng.choices(colors, k=w * h)) if case % 3 else colors[0] * (w * h))
+            # Every fifth picture has one color, so only the masks tell its tiles apart.
+            two = bytearray(one if case % 5 else colors[1] * (w * h))
+            for _ in range(rng.choice((0, 1, 9, w * h)) if case % 5 else 0):
+                at = 4 * rng.randrange(w * h) + rng.randrange(3)
+                two[at] = min(255, max(0, two[at] + rng.choice((-255, -19, -18, 18, 19, 255))))
+            x, y = rng.randrange(w), rng.randrange(h)
+            masks = ([], [[0, 0, w, min(h, 5)]], [[x, y, w, h], [0, y, x + 1, h]], [[0, 0, w, h]])[case % 4]
+            pictures = [device_diff_imaging.encode_png_rgba(w, h, rgba) for rgba in (one, two)]
+            for codec, limit in ((PILLOW, 4096), (PILLOW, 1), ((None, None), 4096)):
+                with self.subTest(case=case, size=(w, h), masks=masks, codec=codec[0], limit=limit), \
+                        tempfile.TemporaryDirectory() as folder, \
+                        patch.multiple(device_diff_imaging, Image=codec[0], ImageChops=codec[1], _MAX_SCORED_TILES=limit):
+                    expected, heatmap = _plain_visual_diff(w, h, one, two, masks)
+                    result = device_diff_imaging.diff_visual_frames(*pictures, chrome_masks=masks, workspace=folder)
+                    self.assertEqual({key: result[key] for key in expected}, expected)
+                    stored = blob_store.get_blob(folder, result['heatmap_sha256'])
+                    self.assertEqual(device_diff_imaging.decode_png_rgba(stored)[2], heatmap)
 
     def test_neighbouring_tiles_become_one_box(self):
         changed = [((16, 0, 24, 8), (255, 0, 0, 255)), ((8, 8, 16, 16), (255, 0, 0, 255)), ((32, 24, 40, 32), (255, 0, 0, 255))]

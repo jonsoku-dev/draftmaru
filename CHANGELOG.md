@@ -4,6 +4,17 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+Comparing the picture of a design with a screenshot of the running app takes less time and gives the same result.
+
+- Areas: tools · tests
+- Changes:
+  - **Changed** the picture layer of the device comparison (`tools/design_device_diff.py`). It scores tiles that look the same only once, because a screen repeats its background and letters. The similarity, the marked areas and the heat map stay the same to the last digit.
+  - **Metrics delta** for `diff_visual_frames`, median of 20 runs with Pillow: a 600 × 900 picture with a changed badge and button 32.4 ms to 8.8 ms, an unchanged phone screen 6.2 ms to 3.4 ms, another layout of that screen 97.1 ms to 34.7 ms, a 1170 × 2532 screen with a changed scroll bar 90.2 ms to 42.3 ms, and a 1200 × 760 screen with inverted colors 579 ms to 111 ms. Without Pillow these were 1.7 to 4.6 times as fast. A picture with many different tiles needs up to about 4 MB more memory.
+  - **Added** a test that compares the result with a plain count of every pixel, with and without Pillow.
+- If you patched your copy: the loop of `diff_visual_frames` in `tools/device_diff_imaging.py` moved into `_diff_tiles` and `_score_tile`. The function takes the same arguments and returns the same fields.
+
 ## 4.4.3 · 2026-12-27
 
 When a layer or a field is not one that the exact edit (`native-edit`) can change, the refusal now names the command that can. It also no longer reports success for a text that someone moved to another component while the edit was still reading the page.
