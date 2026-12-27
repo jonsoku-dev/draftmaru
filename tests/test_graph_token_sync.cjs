@@ -275,6 +275,20 @@ test('rollback preserves externally edited roots and untouched roots after expor
   assert(failure.rollback_conflicts.some(item => item.kind === 'root-changed' && item.variable_id === 'root' && item.actual === 22));
 });
 
+test('an edit during the last component read is kept and reported', async () => {
+  for (const [edit, message, kind] of [[(w, extra) => { extra.valuesByMode.mode = 7; }, /canonical root getter differs/, 'root-changed'], [w => { w.state.marker = 'external-marker'; }, /scope or baseline changed/, 'marker-changed']]) {
+    const w = world(), collection = await w.figma.variables.getVariableCollectionByIdAsync('collection');
+    const extra = {id: 'extra', name: 'b/extra', resolvedType: 'FLOAT', variableCollectionId: 'collection', valuesByMode: {mode: 1}, setValueForMode(mode, value) {this.valuesByMode[mode] = value;}};
+    collection.variableIds.push(extra.id); w.values.set(extra.id, extra);
+    w.plan.tokens.push({key: 'b/extra', type: 'FLOAT', value: 2, before: 1, variable_name: 'b/extra', variable_id: 'extra', root_variable_id: 'extra'});
+    const source = w.instance.getMainComponentAsync;
+    let edited = false;
+    w.instance.getMainComponentAsync = async () => { if (w.state.exports && !edited) { edited = true; edit(w, extra); } return source(); };
+    await assert.rejects(() => graphTokenSync(w.figma, w.plan, 'apply'), error => message.test(error.message) && error.rollback_conflicts.some(item => item.kind === kind));
+    assert.deepEqual([extra.valuesByMode.mode, w.state.marker], kind === 'root-changed' ? [7, ''] : [1, 'external-marker']);
+  }
+});
+
 test('rollback preserves an externally replaced graph marker', async () => {
   const w = world();
   w.main.exportAsync = async () => {w.state.marker = 'external-marker';};

@@ -560,6 +560,9 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
         }
       }
       await flush();
+      // These reads wait. From here to the marker nothing waits, so nobody can edit in between.
+      for (const {node} of groups) if (node.type === 'INSTANCE' && (await node.getMainComponentAsync())?.id !== sources.get(node.id)) fail('instance source changed during apply');
+      for (const {node} of groups) if (node.type === 'COMPONENT' && typeof node.getInstancesAsync === 'function' && (await node.getInstancesAsync()).some(instance => !groups.some(item => item.node.type === 'INSTANCE' && item.node.id === instance.id))) fail('undeclared component instance during apply');
       if (figma.fileKey !== plan.file_key || figma.currentPage.id !== page.id || page.getPluginData(markerKey) !== markerBefore) fail('scope or baseline changed during apply');
       for (const {root, value, extraModeValues} of roots.values()) {
         if (!same(root.valuesByMode[mode], value)) fail(`canonical root getter differs: ${root.id}`);
@@ -568,8 +571,6 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
         }
       }
       for (const {chain} of tokens.values()) for (const item of chain.slice(0, -1)) if (!same(item.variable.valuesByMode[mode], item.value)) fail('alias topology changed during apply');
-      for (const {node} of groups) if (node.type === 'INSTANCE' && (await node.getMainComponentAsync())?.id !== sources.get(node.id)) fail('instance source changed during apply');
-      for (const {node} of groups) if (node.type === 'COMPONENT' && typeof node.getInstancesAsync === 'function' && (await node.getInstancesAsync()).some(instance => !groups.some(item => item.node.type === 'INSTANCE' && item.node.id === instance.id))) fail('undeclared component instance during apply');
       for (const {node, field, entry} of consumers) if (!same(actual(node, field), expectedTokenForMode(entry.token, consumerModeOf(node))) || binding(node, field)?.id !== entry.bound.id) fail(`canonical native getter differs: ${node.id}.${field}`);
       guardScope();
       geometry();
