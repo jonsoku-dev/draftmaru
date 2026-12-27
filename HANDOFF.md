@@ -144,6 +144,25 @@ Rules for later work on it:
 - A change that someone makes while an operation is still writing is outside this check. Component families note their values only after the core has checked the workbench.
 - In a refactor, the size of an instance does not count, because it follows from the layers around it. Neither does a value that comes from a style or a variable: only the link to it counts.
 
+### Real Figma, `d4d76481`
+
+`tools/check.py` passed on `d4d76481` as one run: 14 light checks, 433 of 433 unit test files, 24 of 24 end-to-end files, and coverage of 91.4 % for Python and 85.7 % for JavaScript.
+
+On 2026-12-27 the branch was then tried in Figma Desktop on macOS, in a disposable Design file. The commands ran from a shell, not from a conversation in Codex or Claude Code.
+
+Without a change by someone else, no operation reported a false conflict: prototype flow, adoption, theme, graph review board, platform review and refactor. These six ran on `d4d76481`. The web import ran on the test copy below, with three pages of up to 1,851 layers.
+
+For a change during the last read, a second Figma window with the released 4.4.4 changed a value while the operation ran. On `d4d76481` itself, 16 tries with the theme never hit that moment, because the read is too short on a small page. The next table therefore comes from a test copy that waits 3 seconds in the page read. The copy is not on the branch, and its checks were the same.
+
+| Operation | Result with the test copy |
+| --- | --- |
+| Theme, prototype flow, platform review, refactor | The change was reported as a conflict. |
+| Adoption | Reported as a conflict. In an earlier try the change probably came before the last read, and the run reported success. |
+| Graph review board | Reported as a conflict in 6 of 7 tries. The first try gave no result within 120 seconds, so the control server marked it `uncertain`. The board was drawn. The cause is not known, and it did not happen again. |
+| Web import | **Not observed.** In the one try the change was not reported, and the import reported success. It is not known whether the change came during the last read. |
+
+Not tried in a real file: component lab and component families. Only the simulated tests prove the check for them and for the web import.
+
 ## Open work
 
 - The placement of assets (`figma-bridge/asset_place.js`) has the same gap. A change of the instance properties during its last wait, or of an earlier item while later items of the batch run, is reported as `ok`. Its error path removes the placed layer, so a check there needs a way out that keeps the layer.
