@@ -235,6 +235,17 @@ test('a value from a style or a variable that was there before is not part of a 
   for (const text of texts) { await text.parent.setFillStyleIdAsync(paint.id); text.parent.setBoundVariable('opacity', gap); }
   h.during = () => { type.fontSize = 18; paint.paints = [red]; };
   assert.equal((await h.run(plan)).native_edit.applied, true);
+
+  // Figma keeps these links under other names than the value that the layer shows.
+  for (const [field, link, type, before, after] of [['cornerRadius', 'topLeftRadius', 'FLOAT', 4, 12], ['strokeWeight', 'strokeTopWeight', 'FLOAT', 2, 5], ['fontFamily', 'fontFamily', 'STRING', FONT.family, 'Noto Sans KR']]) {
+    const h = await world(), {plan} = await OPERATIONS['refactor: instance'](h), tokens = h.figma.variables.createVariableCollection('Mine'), token = h.figma.variables.createVariable(field, tokens, type);
+    // The simulated Figma does not pass a new value on to the layers, so each layer is linked again.
+    const show = (value, nodes) => { token.setValueForMode(tokens.defaultModeId, value); for (const node of nodes) node.setBoundVariable(field, token); };
+    await h.figma.loadFontAsync({family: 'Noto Sans KR', style: 'Regular'});
+    show(before, h.page.findAll(node => node.type === 'TEXT').map(text => field === 'fontFamily' ? text : text.parent));
+    h.during = () => show(after, h.page.findAll(node => node.boundVariables?.[link]));
+    assert.equal((await h.run(plan)).native_edit.applied, true, field);
+  }
 });
 
 test('the prototype flow takes back only its own starting point', async () => {

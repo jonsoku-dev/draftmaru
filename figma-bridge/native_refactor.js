@@ -633,8 +633,10 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     // A value that a style or a variable gives belongs to that style or variable. The link to it stays in the look.
     const given = { fillStyleId: ['fills'], strokeStyleId: ['strokes'], effectStyleId: ['effects'], gridStyleId: ['layoutGrids'],
       textStyleId: ['fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'textCase', 'textDecoration', 'paragraphSpacing', 'paragraphIndent', 'listSpacing', 'hangingPunctuation', 'hangingList', 'leadingTrim'] };
+    // Figma links each corner, each side and each part of a font, but the look also has their common value.
+    const shown = field => /Radius$/.test(field) ? 'cornerRadius' : /^stroke.*Weight$/.test(field) ? 'strokeWeight' : /^font(Family|Style|Weight)$/.test(field) ? 'fontName' : field;
     const own = look => {
-      const gone = new Set([...Object.keys(given).filter(id => look[id]).flatMap(id => given[id]), ...Object.keys(look.boundVariables || {})]);
+      const gone = new Set([...Object.keys(given).filter(id => look[id]).flatMap(id => given[id]), ...Object.keys(look.boundVariables || {}).flatMap(field => [field, shown(field)])]);
       return Object.fromEntries(Object.entries(look).filter(([field]) => !gone.has(field)));
     };
     // Sizes and places follow from the layers around, such as a new layer in the same Auto Layout. The points of an icon follow its size.
