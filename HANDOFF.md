@@ -1,10 +1,16 @@
-# Draftmaru 4.4.5 handoff
+# Draftmaru 4.4.6 handoff
 
 Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
 
+## 4.4.6
+
+4.4.6 closes the gap of the asset placement that 4.4.5 left open, and fixes the token sync and the device overlay. The [release notes](RELEASE_NOTES.md) have the limits. Only simulated tests cover it, so try the three in a real Figma file with a second window.
+
+In `figma-bridge/asset_place.js`, take every check of the layout before the first wait after a write, and note the written values there. From that moment on, an edit of another person must stay. In `figma-bridge/graph_token_sync.js`, nothing may wait between the last comparison and the marker.
+
 ## 4.4.5
 
-4.4.5 closes the gaps that the open work of 4.4.4 listed, and the same gap in the web import. The [release notes](RELEASE_NOTES.md) have the limits. Each operation now notes what it wrote after its last write and compares it after its last read. When someone changed one of these values in between, the operation fails and names what changed, instead of reporting success. The shared code is `figma-bridge/native_last_read.js`. The tests are `tests/test_native_last_read.cjs` and the last tests of `tests/test_family_provision_runtime.cjs` and `tests/test_web_design.cjs`.
+4.4.5 closes the gaps that the open work of 4.4.4 listed, and the same gap in the web import. Its [release notes](https://github.com/jonsoku-dev/draftmaru/blob/v4.4.5/RELEASE_NOTES.md) have the limits. Each operation now notes what it wrote after its last write and compares it after its last read. When someone changed one of these values in between, the operation fails and names what changed, instead of reporting success. The shared code is `figma-bridge/native_last_read.js`. The tests are `tests/test_native_last_read.cjs` and the last tests of `tests/test_family_provision_runtime.cjs` and `tests/test_web_design.cjs`.
 
 | Operation | After such a change |
 | --- | --- |
@@ -168,7 +174,5 @@ For every test or build:
 Put this section into every later handover.
 
 ## Open work
-
-The branch `fix/after-4.4.5` closes the gap of the asset placement, and also fixes the token sync and the device overlay. It is not released, and only simulated tests cover it. In `asset_place.js`, take every check of the layout before the first wait after a write, and note the written values there. From that moment on, an edit of another person must stay.
 
 [Issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6) lists 11 more defects with their causes, fixes and tests, and the order to fix them.
