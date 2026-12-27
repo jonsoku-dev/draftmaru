@@ -329,11 +329,16 @@ async function nativeEditRestore(job,figma,plan) {
     for(const key of nativeEditTextBindings)node.setRangeBoundVariable(0,node.characters.length,key,before.bindings[key]?job.bindingVariables.get(before.bindings[key].id):null);
   }else{node[edit.field==='borderRadius'?'cornerRadius':edit.field]=before.value;for(const[key,binding]of Object.entries(before.bindings))node.setBoundVariable(key,binding?job.bindingVariables.get(binding.id):null);}
 }
+const nativeEditMoved='The layer left its main component after the edit. It keeps the new value and was not restored. Read the page again before another edit';
+function nativeEditStillOwned(job,plan) {
+  if(job.node)try{nativeEditOwner(job.node,plan,job.edit.main_id);}catch(_){throw Error(nativeEditMoved);}
+}
 function nativeEditConflict(job, reason) {
+  const links = reason === nativeEditMoved && job.written ? nativeEditRemovedLinks(job) : [];
   let observed = null;
   try { observed = job.variable ? nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]) : nativeEditValue(job.node, job.edit.field); }
   catch (_) {}
-  return {node_id:job.edit.node_id,variable_id:job.edit.variable_id,field:job.edit.field,before:job.edit.before,after:job.edit.after,observed,reason,plan_sha256:NATIVE_EDIT_SHA256};
+  return {node_id:job.edit.node_id,variable_id:job.edit.variable_id,field:job.edit.field,before:job.edit.before,after:job.edit.after,observed,reason,plan_sha256:NATIVE_EDIT_SHA256,...(links.length?{removed_links:links}:{})};
 }
 async function runNativeEdit(figma,plan,operation='apply',deadline) {
   nativeEditValidatePlan(plan);nativeEditScope(figma,plan);
@@ -438,13 +443,13 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
       : null;
     nativeEditScope(figma,plan);
     for(const job of written){
-      if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);
+      nativeEditStillOwned(job,plan);
       if(!nativeEditJobEqual(job,nativeEditRaw(job),job.written))throw Error('Native target changed during actual discovery');
     }
     return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field),...(nativeEditRemovedLinks(job).length?{removed_links:nativeEditRemovedLinks(job)}:{})}))}};
   }catch(error){
     const conflicts=[];
-    for(const job of written.reverse())try{if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(figma.fileKey!==plan.file_key||!nativeEditJobEqual(job,nativeEditRaw(job),job.written)){conflicts.push(nativeEditConflict(job,'Changed externally; not overwritten'));continue;}await nativeEditRestore(job,figma,plan);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Restored getters differ');}catch(rollback){conflicts.push(nativeEditConflict(job,String(rollback.message||rollback)));}
+    for(const job of written.reverse())try{nativeEditStillOwned(job,plan);if(figma.fileKey!==plan.file_key||!nativeEditJobEqual(job,nativeEditRaw(job),job.written)){conflicts.push(nativeEditConflict(job,'Changed externally; not overwritten'));continue;}await nativeEditRestore(job,figma,plan);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Restored getters differ');}catch(rollback){conflicts.push(nativeEditConflict(job,String(rollback.message||rollback)));}
     error.rollback_conflicts=conflicts;error.readback={schema:nativeEditReceiptSchema,status:conflicts.length?'rollback-conflict':'rolled-back',fileKey:figma.fileKey,pageId:figma.currentPage?.id,native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:false,operation:'apply',operations:written.map(job=>{let observed;try{observed=job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field);}catch(_){observed=null;}return{node_id:job.edit.node_id,field:job.edit.field,variable_id:job.edit.variable_id,mode_id:job.edit.mode_id,observed};})},error:String(error.message||error),rollback_conflicts:conflicts};throw error;
   }
 }

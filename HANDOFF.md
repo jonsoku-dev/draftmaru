@@ -17,15 +17,28 @@ The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `gi
 
 ## Baseline and verification
 
-| Check at `55bdac98` | Observation |
+| Check, at `55bdac98` unless a row names another commit | Observation |
 | --- | --- |
 | Interrupted check | The last recorded step built a ZIP. No suite result was recorded. |
 | First complete attempt | 431 of 432 unit test files and 24 of 24 end-to-end files passed. A test clone could not locate the Git upload helper. Five coverage data files were unreadable. |
 | System Git launcher | All 456 files passed. The coverage gate still failed. `tools/native_edit.py` had 14 untested lines against a limit of 10 plus 3 lines of tolerance. |
 | Full stages at `1ccb48a4`, as Codex recorded them | 432 of 432 unit test files, 24 of 24 end-to-end files and the coverage gate passed in an isolated copy. This does not count for later commits. |
-| Later commits | Only single test files ran, because the computer was short of memory. The full `tools/check.py` is still open. |
+| `11ea485c` | All 432 unit test files and 24 end-to-end files passed, one at a time in a worktree, because the computer was short of memory. One unit test file passed only after the panel packages were there. No coverage was measured. |
+| The commit after it | It changes the message and the lost link in the conflict of a moved text. Only the test files near it ran. The full `tools/check.py` with the coverage gate is still open. |
 | Additional architecture audit | The pre-existing device runner exceeds the 1,200-line limit. Its extraction is outside this patch. |
 
 On an equipped development machine, run `python3 -B tools/check.py` from the candidate checkout. It prepares dependencies and removes its temporary checkout. See [the individual checks](CONTRIBUTING.md#every-check-before-a-push) when the environment restricts either operation.
 
 For a live check, use a disposable Design file. With each host, change the font size of text inside a local main component, compare the readback, and confirm that a standalone text layer gets the alternative command. Verify the panel and both hosts separately from the automated [host checks](specs/design-specialization/spec.md#equal-hosts).
+
+## Open work
+
+These operations also read the page after their last write and then report success without another check. A change that someone makes during this read is reported as applied. All of them are older than 4.4.3.
+
+| Operation | Where | Seen |
+| --- | --- | --- |
+| Refactor | The end of `nativeRefactorRun` in `figma-bridge/native_refactor.js` | In the test harness |
+| Theme, adoption, prototype flow | `finish` in `runNativeEdit`, `figma-bridge/native_edit.js` | Theme in the test harness, the others by reading the code |
+| Component families | The end of `nativeFamilyProvisionRun` in `figma-bridge/native_provision.js` | In the test harness |
+
+Do not add the check of the page bindings to a variable edit after its last read. It would undo a correct edit when someone binds another variable in that moment.

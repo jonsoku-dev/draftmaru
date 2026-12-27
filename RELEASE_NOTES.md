@@ -17,7 +17,7 @@ The comparison used Node.js 26.7.0 on Apple silicon and a simulated Figma API wi
 
 ## Changes made by someone else during an edit
 
-After its last read, the editor now checks again that each text is still in the main component that the plan names and still has the new value. Before, a text that moved to another main component on the same page in that moment was reported as applied. Now the edit reports a conflict, restores its other edits and leaves the moved text alone. It cannot see a move after this last check. This was tested with a simulated Figma API only.
+After its last read, the editor now checks again that each text is still in the main component that the plan names and still has the new value. Before, a text that moved to another main component on the same page in that moment was reported as applied. Now the edit reports a conflict, restores its other edits and does not touch the moved text again. That text keeps the new value, and the conflict names the variable or style link that it lost. It cannot see a move after this last check. This was tested with a simulated Figma API only.
 
 ## Before publishing
 

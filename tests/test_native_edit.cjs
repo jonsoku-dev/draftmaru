@@ -102,6 +102,8 @@ test('moving text to another main during discovery preserves it and rolls back o
   assert.equal(receipt.native_edit.applied,false);
   assert.deepEqual(Array.from(receipt.rollback_conflicts,row=>[row.node_id,row.field,row.before,row.after,row.observed]),
    [[h.text.id,'fontSize',14,18,18]]);
+  for(const said of [error.message,receipt.rollback_conflicts[0].reason]){assert.match(said,/keeps the new value and was not restored/);assert.doesNotMatch(said,/design_ops/);}
+  assert.deepEqual(Array.from(receipt.rollback_conflicts[0].removed_links),['variable']);
   return true;
  });
  assert.deepEqual(written,[24,18]);
