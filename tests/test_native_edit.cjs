@@ -102,7 +102,7 @@ test('moving text to another main during discovery preserves it and rolls back o
   assert.equal(receipt.native_edit.applied,false);
   assert.deepEqual(Array.from(receipt.rollback_conflicts,row=>[row.node_id,row.field,row.before,row.after,row.observed]),
    [[h.text.id,'fontSize',14,18,18]]);
-  for(const said of [error.message,receipt.rollback_conflicts[0].reason]){assert.match(said,/keeps the new value and was not restored/);assert.doesNotMatch(said,/design_ops/);}
+  for(const said of [error.message,receipt.rollback_conflicts[0].reason]){assert.match(said,/was not restored and can still have the new value/);assert.doesNotMatch(said,/design_ops/);}
   assert.deepEqual(Array.from(receipt.rollback_conflicts[0].removed_links),['variable']);
   return true;
  });
@@ -112,6 +112,25 @@ test('moving text to another main during discovery preserves it and rolls back o
  assert.equal(h.text.fontSize,18);
  assert.equal(h.text.bindings.fontSize,undefined);
 });
+test('text that moves and changes at the same time is reported with the value it has now, not as keeping the new value',async()=>{
+ const h=world(),other={id:'2:2',type:'COMPONENT',parent:h.page},data=plan();
+ data.edits.push({node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18});
+ h.state.onRead=()=>{h.text.parent=other;h.text.fontSize=22;};
+ await assert.rejects(()=>h.run(data),error=>{
+  const receipt=error.readback,[row]=receipt.rollback_conflicts;
+  assert.equal(receipt.status,'rollback-conflict');
+  assert.equal(receipt.native_edit.applied,false);
+  assert.equal(receipt.rollback_conflicts.length,1);
+  assert.deepEqual([row.node_id,row.field,row.before,row.after,row.observed],[h.text.id,'fontSize',14,18,22]);
+  assert.equal(receipt.native_edit.operations.find(item=>item.node_id===h.text.id).observed,22);
+  for(const said of [error.message,row.reason]){assert.match(said,/no longer in its main component.*was not restored/);assert.doesNotMatch(said,/keeps the new value/);}
+  assert.deepEqual(Array.from(row.removed_links),['variable']);
+  return true;
+ });
+ assert.equal(h.main.paddingLeft,16);
+ assert.equal(h.text.parent,other);
+ assert.equal(h.text.fontSize,22);
+});
 test('a new frame inside the declared main and a selection change keep the text in scope',async()=>{
  const h=world(),frame={id:'6:1',type:'FRAME',parent:h.main};
  h.state.onRead=()=>{h.text.parent=frame;h.page.selection=[h.instance];};
@@ -120,6 +139,7 @@ test('a new frame inside the declared main and a selection change keep the text 
  assert.equal(h.text.parent,frame);
  assert.equal(h.text.fontSize,18);
 });
+// tools/native_edit.py refuses include_expert_readback, so this calls the bridge directly and covers no path from a host.
 test('a value changed by someone else during the expert readback is kept and never reported as applied',async()=>{
  const h=world({readNativeExpertReadback:async()=>{h.text.fontSize=22;return {};}});
  const data={...plan([{node_id:h.text.id,main_id:h.main.id,field:'fontSize',before:14,after:18}]),include_expert_readback:true};

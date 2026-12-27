@@ -24,7 +24,9 @@ The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `gi
 | System Git launcher | All 456 files passed. The coverage gate still failed. `tools/native_edit.py` had 14 untested lines against a limit of 10 plus 3 lines of tolerance. |
 | Full stages at `1ccb48a4`, as Codex recorded them | 432 of 432 unit test files, 24 of 24 end-to-end files and the coverage gate passed in an isolated copy. This does not count for later commits. |
 | `11ea485c` | All 432 unit test files and 24 end-to-end files passed, one at a time in a worktree, because the computer was short of memory. One unit test file passed only after the panel packages were there. No coverage was measured. |
-| The commit after it | It changes the message and the lost link in the conflict of a moved text. Only the test files near it ran. The full `tools/check.py` with the coverage gate is still open. |
+| `f7019437` | It changes the message and the lost link in the conflict of a moved text. Only the 61 test files near it ran. |
+| The commit after `f7019437` | It corrects the message for a text that moves and changes at the same time, and adds a test. No test ran on it, not even the new one. The hash in the API baseline was replaced without the generator. Start with `node --test tests/test_native_edit.cjs`. The full `tools/check.py` with the coverage gate is still open. |
+| Simulated only | The test of a change during the expert read calls the bridge directly. `tools/native_edit.py` refuses `include_expert_readback`, so no host can send that plan. No test here proves the path from a host to a real Figma file. |
 | Additional architecture audit | The pre-existing device runner exceeds the 1,200-line limit. Its extraction is outside this patch. |
 
 On an equipped development machine, run `python3 -B tools/check.py` from the candidate checkout. It prepares dependencies and removes its temporary checkout. See [the individual checks](CONTRIBUTING.md#every-check-before-a-push) when the environment restricts either operation.

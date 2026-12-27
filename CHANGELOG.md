@@ -13,7 +13,7 @@ Draftmaru points to the right command when an exact edit cannot change a layer. 
   - **Added** guidance for text edits without a local main component ID and tests for invalid targets, competing output folders, and changing font availability.
   - **Changed** the [model benchmark](docs/model-benchmark.md) to show 48 runs on 4.4.2 and corrected the skill discovery counts for `gpt-6-luna` below.
   - **Fixed** a dead end that `claude-haiku-5-5` reached on a plain frame. A `native-edit` plan with `edits` supports font size, font family, color, side padding, and corner radius on local main components and their scoped text. Use `tools/design_ops.py run` for other layers and for changing the words of a text.
-  - **Fixed** a `native-edit` that reported success after its text had moved to another main component during the last read, or after someone changed the value during the optional expert read. It now stops, restores its other edits and reports the conflict.
+  - **Fixed** a `native-edit` that reported success after its text had moved to another main component during the last read. It now stops, restores its other edits and reports the conflict.
   - **Removed** repeated searches for the same font and the full catalog copy on each layer.
   - **Metrics delta** for 32 text edits with a simulated 2,048-font catalog was 2.056 ms to 1.417 ms median including readback. See [measurement scope](RELEASE_NOTES.md#font-validation).
 - If you patched your copy: None

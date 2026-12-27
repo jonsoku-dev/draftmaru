@@ -329,7 +329,7 @@ async function nativeEditRestore(job,figma,plan) {
     for(const key of nativeEditTextBindings)node.setRangeBoundVariable(0,node.characters.length,key,before.bindings[key]?job.bindingVariables.get(before.bindings[key].id):null);
   }else{node[edit.field==='borderRadius'?'cornerRadius':edit.field]=before.value;for(const[key,binding]of Object.entries(before.bindings))node.setBoundVariable(key,binding?job.bindingVariables.get(binding.id):null);}
 }
-const nativeEditMoved='The layer left its main component after the edit. It keeps the new value and was not restored. Read the page again before another edit';
+const nativeEditMoved='The layer is no longer in its main component on this page. It was not restored and can still have the new value. Read the page again before another edit';
 function nativeEditStillOwned(job,plan) {
   if(job.node)try{nativeEditOwner(job.node,plan,job.edit.main_id);}catch(_){throw Error(nativeEditMoved);}
 }
