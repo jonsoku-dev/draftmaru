@@ -1,39 +1,55 @@
-# Draftmaru 4.4.4
+# Draftmaru 4.4.5
 
-Draftmaru compares the picture of a design with a screenshot of the running app in less time. The result is the same as in 4.4.3. The [changelog](CHANGELOG.md) lists every change.
+When someone changes your page in the moment Draftmaru finishes an operation, Draftmaru now tells you. Before, it could report the changed value as applied. The [changelog](CHANGELOG.md) lists every change.
 
 ## Who should update
 
-Update if you compare designs with screenshots from a device, a simulator or a browser. If you only draw screens, edit Figma files or import web pages, nothing changes for you.
+Update if more than one person works in your Figma files, or if you edit a file by hand while Draftmaru runs. If nobody touches the page during a run, the results stay the same.
 
 Use the [one update command](docs/installation.md#updates), then reopen the panel in Figma when the setup page tells you. Your plans, plugin ID and workspace stay the same.
 
-## What is faster
+## What changes for you
 
-The [device comparison](docs/guide.md#device-design-verify) cuts both pictures into tiles of 8 by 8 pixels and scores each tile that changed. A screen repeats its background and its letters, so many of these tiles are the same. Before 4.4.4, each one was scored again. Now each different pair of tiles is scored once and the answer is used again. Tiles without a change are also skipped sooner.
+At the end, an operation reads the page once more to report what it did. A person or another plugin can change a value during this read. These operations now compare the values that they wrote again after it:
 
-| Compared pictures | 4.4.3 | 4.4.4 |
-| --- | ---: | ---: |
-| Phone screen, nothing changed (360 × 720) | 6.2 ms | 3.4 ms |
-| Changed badge and button (600 × 900) | 32.4 ms | 8.8 ms |
-| Phone screen, another layout (360 × 720) | 97.1 ms | 34.7 ms |
-| Large phone screen, changed scroll bar (1170 × 2532) | 90.2 ms | 42.3 ms |
-| Desktop screen, inverted colors (1200 × 760) | 579 ms | 111 ms |
+- cleanup of an existing page (refactor)
+- theme, and adoption of variables
+- prototype flow
+- platform review and component lab
+- component families
+- graph review board
+- web page import
 
-These are medians of 20 runs of the picture comparison alone, with Python 3.13.7 and Pillow 13.0.0 on an Apple M4 Pro. Both versions took turns in one process. Without Pillow, 4.4.4 was 1.7 to 4.6 times as fast on the same pictures. The time to take the screenshot and to read the design from Figma does not change, so a whole review gets shorter only by the time saved here. That depends on the size of the pictures and on how much changed.
+When one of these values is different, the operation fails and names the layer or the variable. It does not overwrite the value that the person set. Read the page again before the next edit.
 
-## Same result
+What happens to the other edits of the run:
 
-Similarity, marked areas, counts and the heat map are equal to 4.4.3 to the last digit. 4.4.3 and 4.4.4 gave the same result in more than 46,000 comparisons of random pictures, with and without Pillow. They also agreed on 61 pairs of real Chrome screenshots at phone and desktop sizes, and 4.4.4 was not slower on any of them. The tests now also compare the result with a plain count of every pixel.
+| Operation | After such a conflict |
+| --- | --- |
+| Prototype flow | It takes its other clicks and its new starting point back, and keeps the changed click. A run that added or changed no click and added no starting point leaves everything as it is. |
+| Web page import | When only a prototype link or the starting point changed, everything stays. When someone changed or moved an imported frame, that frame stays, and the import removes the other frames, styles and variables that it created. |
+| All others | Everything stays on the page. |
+
+An edit that has nothing to do with the run, such as a moved frame or a new layer beside it, does not cause a conflict. The web import is the exception: it also fails when someone moves an imported frame.
+
+Two more corrections:
+
+- When a prototype flow is taken back, the starting point that it added now goes too, unless someone renamed it.
+- A graph review board that stayed on the page is no longer reported as `rolled-back`.
 
 ## What was tested
 
 Every check of the repository passes on the released commit: the unit tests, the browser tests, the tests with Codex and Claude Code, and the coverage limits. Most of them use a simulated Figma.
 
+The operations were also tried in a real Figma Design file on macOS:
+
+- **Nobody else edits:** theme, adoption, prototype flow, platform review, refactor, graph review board and web import reported no false conflict.
+- **Someone edits during the last read:** theme, adoption, prototype flow, platform review, refactor and graph review board reported the conflict. The read is too short to hit by hand, so this was tried with a test copy that waits 3 seconds there. That wait is not in the release.
+
 ## Known limits
 
-- The pictures in the table are examples from this repository and generated pictures. No screenshot of a real device and no picture from a real Figma file was measured.
-- A picture with many different tiles needs up to about 4 MB more memory.
-- Masks that hide most columns of every tile, such as many thin stripes, can take 1.5 to 1.8 times as long as before. Masks for system bars, text and list rows are faster than before.
-- The [limits of 4.4.3](https://github.com/jonsoku-dev/draftmaru/blob/v4.4.3/RELEASE_NOTES.md#known-limits) for changes that someone makes during an edit still apply.
+- For the web import, the component lab and component families, only tests with a simulated Figma show that the conflict is reported. In a real file, one try with the web import reported success, and it is not known whether the change came during the last read.
+- One of seven tries with the graph review board gave no result within 120 seconds and ended as `uncertain`, although the board was drawn. The cause is not known. When this happens, read the page before you run it again.
+- Placing assets does not have this check yet. A change that someone makes at the end of that run can still be reported as `ok`.
+- A change that someone makes while an operation is still writing, or after its last check, is not covered.
 - Nobody has run this version on a real Windows computer.
