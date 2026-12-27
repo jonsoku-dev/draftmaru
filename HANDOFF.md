@@ -1,10 +1,21 @@
-# Draftmaru 4.4.3 handoff
+# Draftmaru 4.4.4 handoff
 
 Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
 
-## Local candidate
+## 4.4.4
 
-The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `git log --reverse --oneline v4.4.2..HEAD` to check the sequence.
+4.4.4 changes only the picture layer of the device comparison, in `tools/device_diff_imaging.py`. It scores equal tiles once. The [release notes](RELEASE_NOTES.md) have the figures and the limits. Rules for later work on it:
+
+- The result must stay equal to the plain count in `tests/test_design_device_diff.py`, with and without Pillow.
+- Measure a pair where only a narrow vertical strip changed, such as a scroll bar. The first version was up to 2.2 times slower there, and the other pairs did not show it.
+- Go and Rust helpers were compared on the local branch `research/port-tiles-8e9e397a` and not taken. On the measured pairs they save at most about 0.12 s per comparison (390 × 844 pixels), and they need a binary for each system. Do not merge that branch, because a release packs the whole Git tree.
+- Not verified: a screenshot of a real device, a picture from a real Figma file, and Windows.
+
+Everything below up to [resources and cleanup](#resources-and-cleanup) is the record of 4.4.3, which was released on 2026-12-27.
+
+## 4.4.3 candidate
+
+The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `git log --reverse --oneline v4.4.2..v4.4.3` to check the sequence.
 
 | Task | Depends on | What to check |
 | --- | --- | --- |
@@ -13,7 +24,7 @@ The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `gi
 | C | B | `e1110461` directs standalone text to canvas operations. Confirm that refusal leaves the workspace unchanged and that a scoped text edit prepares. |
 | D | C | `8552b10d` checks each font once per text layer. A font that disappears before the next layer must stop the batch before any write. |
 | E | D | The commit "Check the owner of a text again" makes an exact edit stop when its target moved to another main component, or changed, during the last reads. Try it in a disposable Design file: move the text while the edit runs. |
-| F | E | Check the final commit, then review [the release notes](RELEASE_NOTES.md). The user asked for the push on 2026-12-27. Installation is a separate decision. |
+| F | E | Check the final commit, then review [the release notes](https://github.com/jonsoku-dev/draftmaru/blob/v4.4.3/RELEASE_NOTES.md). The user asked for the push on 2026-12-27. Installation is a separate decision. |
 
 ## Baseline and verification
 
