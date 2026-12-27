@@ -13,7 +13,7 @@ The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `gi
 | C | B | `e1110461` directs standalone text to canvas operations. Confirm that refusal leaves the workspace unchanged and that a scoped text edit prepares. |
 | D | C | `8552b10d` checks each font once per text layer. A font that disappears before the next layer must stop the batch before any write. |
 | E | D | The commit "Check the owner of a text again" makes an exact edit stop when its target moved to another main component, or changed, during the last reads. Try it in a disposable Design file: move the text while the edit runs. |
-| F | E | Check the final commit, then review [the release notes](RELEASE_NOTES.md). Publication and installation require a separate decision. |
+| F | E | Check the final commit, then review [the release notes](RELEASE_NOTES.md). The user asked for the push on 2026-12-27. Installation is a separate decision. |
 
 ## Baseline and verification
 
@@ -79,11 +79,25 @@ These checks ran on 2026-12-27 from 02:06 to 02:18 UTC in Figma Desktop on macOS
 
 The last row is the case that `11ea485c` to `757a290c` change. Only the simulated tests prove it. The read gives other changes a chance to arrive only when it waits, for example for the bytes of an image that Draftmaru imported (`rasterAsset`). A page with many of those images is the next thing to try.
 
-Still not verified:
+### Conversations in both hosts, at `69db817b`
 
-- The case above in a real file
-- An exact edit that starts from a conversation in Codex, and one from Claude Code
-- `tools/check.py` as one run, unless the report of a later run says so
+`69db817b` adds only this document to `956eb92a`. `tools/check.py` passed on it as one run: 14 light checks, 432 of 432 unit test files, 24 of 24 end-to-end files, and coverage of 91.4 % for Python and 84.9 % for JavaScript.
+
+On 2026-12-27 from 02:34 to 02:41 UTC, one conversation in Claude Code 2.1.348 and one in Codex CLI 0.180.0 did each task in a disposable Design file.
+
+| Task | Claude Code | Codex |
+| --- | --- | --- |
+| Exact edit of text in a local main component, 18 to 24 | Passed | Passed |
+| Exact edit of a standalone text, then the command that the refusal names, 18 to 22 | Passed | Passed |
+
+Two earlier tries in Claude Code stopped before any edit, because the prompt did not explain the review mode:
+
+- In review mode, `plugin_startup.py require` refuses a tool after `--` (`review-use-scoped-workspace-only`). Run it alone, then run the tools directly.
+- Name the folder of the installed copy in the prompt. The model otherwise used the checkout around the test workspace, and the startup check blocked it (`development-checkout`).
+
+Codex read the skill from `.agents/skills` in the test project, not from an installed plugin, because the separate Codex home has no sign-in.
+
+Still not verified: a text that moves after the write in a real file, and an exact edit from a normally installed 4.4.3.
 
 ### Resources and cleanup
 
