@@ -6,11 +6,11 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## 4.4.3 · 2026-12-27
 
-An exact edit (`native-edit`) that cannot change a layer now names the command that can. It also no longer reports success for a text that someone moved to another component while the edit was still reading the page.
+When a layer or a field is not one that the exact edit (`native-edit`) can change, the refusal now names the command that can. It also no longer reports success for a text that someone moved to another component while the edit was still reading the page.
 
 - Areas: panel · skills · tools · docs · tests
 - Changes:
-  - **Fixed** a dead end of the exact edit. It changes the font size, font family, color, side padding and corner radius of a local main component and of the text in it. For any other layer, such as a normal frame, an instance or a text directly on the page, it stopped without a way forward, and `claude-haiku-5-5` gave up there in the [model benchmark](docs/model-benchmark.md). The refusal now names `tools/design_ops.py run`. A refused plan changes nothing in Figma.
+  - **Fixed** a dead end of the exact edit. It changes the font size, font family, color, side padding and corner radius of a local main component and of the text in it. For any other layer, such as a normal frame, an instance or a text directly on the page, it stopped without a way forward. `claude-haiku-5-5` gave up there in one of its two editing runs of the [model benchmark](docs/model-benchmark.md). The refusal now names `tools/design_ops.py run`. A refused plan changes nothing in Figma. A refusal for another reason, such as a color that comes from a style or a text with mixed fonts, still names no command.
   - **Fixed** the message for a text plan without the ID of its component. It now says to set `main_id` for text inside a local main component, to leave it out for fields of the component itself, and to use `tools/design_ops.py run` for other text. A field that the exact edit does not support, such as the words of a text, gets the list of supported fields.
   - **Fixed** a false success. When someone moved a text to another main component during the last read of the page, the edit reported it as applied. It now checks the component and the value of each text again after that read. When one no longer fits, it stops, restores its other edits and reports the conflict.
   - **Added** details to that conflict. It leaves the moved text alone, shows the value that the text has at that moment, and names the variable or style link that the edit removed. It says that the text can still have the new value, so read the page again before the next edit.
@@ -18,7 +18,7 @@ An exact edit (`native-edit`) that cannot change a layer now names the command t
   - **Metrics delta** for 32 text edits with a simulated 2,048-font catalog was 2.056 ms to 1.417 ms median including readback. See [measurement scope](RELEASE_NOTES.md#font-validation).
   - **Changed** the skill and the [guide](docs/guide.md) to say which edits belong to `native-edit` and which to `design_ops.py`.
   - **Changed** the [model benchmark](docs/model-benchmark.md) to 48 runs on 4.4.2, and corrected in the entry of 4.4.2 below how often `gpt-6-luna` finds Draftmaru.
-  - **Added** 11 tests: refused layers, plans with a wrong ID or field, a font that disappears, text that moves before, during and after the write, and a result folder that another run makes first.
+  - **Added** 12 tests: refused layers, plans with a wrong ID or field, a font that disappears, text that moves before the write, during the read after it and during a rollback, and a result folder that another run makes first.
 - If you patched your copy: None. The plan format did not change. If your code compares the text of a refusal, note that the messages in `figma-bridge/native_edit.js` and `tools/native_edit.py` have new words, and that a conflict can have the new field `removed_links`.
 
 ## 4.4.2 · 2026-12-26

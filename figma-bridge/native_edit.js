@@ -324,17 +324,17 @@ async function nativeEditRestore(job,figma,plan) {
   if(variable){variable.setValueForMode(edit.mode_id,nativeEditClone(before));return;}
   if(before.fills){node.fills=nativeEditClone(before.fills);return;}
   if(edit.field.startsWith('font')){
-    if(node.textStyleId!==before.styleId){if(!before.styleId)throw Error('Cannot safely restore a detached source text style');await node.setTextStyleIdAsync(before.styleId);if(figma.fileKey!==plan.file_key)throw Error('File changed during rollback await');nativeEditOwner(node,plan,edit.main_id);const assigned=nativeEditRaw(job);if(!nativeEditEqual(assigned.profile,job.styleBefore.profile)||!nativeEditEqual(assigned.bindings,job.styleBefore.bindings)||assigned.styleId!==before.styleId)throw Error('Source style changed during rollback await');}
+    if(node.textStyleId!==before.styleId){if(!before.styleId)throw Error('Cannot safely restore a detached source text style');await node.setTextStyleIdAsync(before.styleId);if(figma.fileKey!==plan.file_key)throw Error('File changed during rollback await');nativeEditStillOwned(job,plan);const assigned=nativeEditRaw(job);if(!nativeEditEqual(assigned.profile,job.styleBefore.profile)||!nativeEditEqual(assigned.bindings,job.styleBefore.bindings)||assigned.styleId!==before.styleId)throw Error('Source style changed during rollback await');}
     for(const [key,value]of Object.entries(before.profile))node[key]=nativeEditClone(value);
     for(const key of nativeEditTextBindings)node.setRangeBoundVariable(0,node.characters.length,key,before.bindings[key]?job.bindingVariables.get(before.bindings[key].id):null);
   }else{node[edit.field==='borderRadius'?'cornerRadius':edit.field]=before.value;for(const[key,binding]of Object.entries(before.bindings))node.setBoundVariable(key,binding?job.bindingVariables.get(binding.id):null);}
 }
-const nativeEditMoved='The layer is no longer in its main component on this page. It was not restored and can still have the new value. Read the page again before another edit';
+const nativeEditMoved='The layer is no longer in its main component on this page. It was not fully restored and can still have the new value. Read the page again before another edit';
 function nativeEditStillOwned(job,plan) {
   if(job.node)try{nativeEditOwner(job.node,plan,job.edit.main_id);}catch(_){throw Error(nativeEditMoved);}
 }
 function nativeEditConflict(job, reason) {
-  const links = reason === nativeEditMoved && job.written ? nativeEditRemovedLinks(job) : [];
+  const links = reason === nativeEditMoved && job.written ? nativeEditRemovedLinks(job).filter(id => id !== job.node.textStyleId) : [];
   let observed = null;
   try { observed = job.variable ? nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]) : nativeEditValue(job.node, job.edit.field); }
   catch (_) {}

@@ -102,7 +102,7 @@ test('moving text to another main during discovery preserves it and rolls back o
   assert.equal(receipt.native_edit.applied,false);
   assert.deepEqual(Array.from(receipt.rollback_conflicts,row=>[row.node_id,row.field,row.before,row.after,row.observed]),
    [[h.text.id,'fontSize',14,18,18]]);
-  for(const said of [error.message,receipt.rollback_conflicts[0].reason]){assert.match(said,/was not restored and can still have the new value/);assert.doesNotMatch(said,/design_ops/);}
+  for(const said of [error.message,receipt.rollback_conflicts[0].reason]){assert.match(said,/was not fully restored and can still have the new value/);assert.doesNotMatch(said,/design_ops/);}
   assert.deepEqual(Array.from(receipt.rollback_conflicts[0].removed_links),['variable']);
   return true;
  });
@@ -123,7 +123,7 @@ test('text that moves and changes at the same time is reported with the value it
   assert.equal(receipt.rollback_conflicts.length,1);
   assert.deepEqual([row.node_id,row.field,row.before,row.after,row.observed],[h.text.id,'fontSize',14,18,22]);
   assert.equal(receipt.native_edit.operations.find(item=>item.node_id===h.text.id).observed,22);
-  for(const said of [error.message,row.reason]){assert.match(said,/no longer in its main component.*was not restored/);assert.doesNotMatch(said,/keeps the new value/);}
+  for(const said of [error.message,row.reason]){assert.match(said,/no longer in its main component.*was not fully restored/);assert.doesNotMatch(said,/keeps the new value/);}
   assert.deepEqual(Array.from(row.removed_links),['variable']);
   return true;
  });
@@ -169,6 +169,19 @@ test('font rollback restores an existing linked style and rejects changes during
   await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18},{node_id:'2:1',field:'paddingRight',before:16,after:24}])),error=>{assert.equal(error.readback.status,drift?'rollback-conflict':'rolled-back');return true;});
   assert.equal(h.text.fontSize,drift?99:14);assert.equal(h.text.textStyleId,'style');
  }
+});
+
+test('text that moves while a rollback restores its style is reported as moved, without a command or the restored style',async()=>{
+ const h=world(),style={id:'style',type:'TEXT',fontName:{family:'Inter',style:'Regular'},fontSize:14,boundVariables:{}},other={id:'8:1',type:'COMPONENT',parent:h.page};
+ h.text.textStyleId='style';h.figma.getStyleByIdAsync=async()=>style;
+ let size=14;Object.defineProperty(h.text,'fontSize',{get(){return size;},set(value){size=value;if(value===18)h.text.textStyleId='';}});
+ h.text.setTextStyleIdAsync=async id=>{h.text.textStyleId=id;size=style.fontSize;h.text.parent=other;};
+ let fail=true,right=16;Object.defineProperty(h.main,'paddingRight',{get(){return right;},set(value){if(value===24&&fail){fail=false;throw Error('second setter failed');}right=value;}});
+ await assert.rejects(()=>h.run(plan([{node_id:'3:1',main_id:'2:1',field:'fontSize',before:14,after:18},{node_id:'2:1',field:'paddingRight',before:16,after:24}])),error=>{
+  assert.equal(error.readback.status,'rollback-conflict');
+  const [conflict]=error.rollback_conflicts;assert.equal(conflict.node_id,'3:1');assert.equal(conflict.observed,14);
+  assert.match(conflict.reason,/no longer in its main component/);assert.doesNotMatch(conflict.reason,/design_ops/);
+  assert.ok(!(conflict.removed_links||[]).includes('style'));return true;});
 });
 
 test('opaque RGB values compare with actual getter RGBA without widening paint scope',async()=>{

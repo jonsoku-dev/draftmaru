@@ -90,6 +90,8 @@ On 2026-12-27 from 02:34 to 02:41 UTC, one conversation in Claude Code 2.1.348 a
 | Exact edit of text in a local main component, 18 to 24 | Passed | Passed |
 | Exact edit of a standalone text, then the command that the refusal names, 18 to 22 | Passed | Passed |
 
+A review after these conversations changed one message: a text that moves while a rollback restores its style is now reported as moved. That path ran in the test harness only.
+
 Two earlier tries in Claude Code stopped before any edit, because the prompt did not explain the review mode:
 
 - In review mode, `plugin_startup.py require` refuses a tool after `--` (`review-use-scoped-workspace-only`). Run it alone, then run the tools directly.
@@ -120,7 +122,8 @@ These operations also read the page after their last write and then report succe
 | Operation | Where | Seen |
 | --- | --- | --- |
 | Refactor | The end of `nativeRefactorRun` in `figma-bridge/native_refactor.js` | In the test harness |
-| Theme, adoption, prototype flow | `finish` in `runNativeEdit`, `figma-bridge/native_edit.js` | Theme in the test harness, the others by reading the code |
+| Theme, adoption, prototype flow, platform review, component lab | `finish` in `runNativeEdit`, `figma-bridge/native_edit.js` | Theme in the test harness, the others by reading the code |
+| Graph review board | The `graph_review` branch of `runNativeEdit`, `figma-bridge/native_edit.js` | By reading the code |
 | Component families | The end of `nativeFamilyProvisionRun` in `figma-bridge/native_provision.js` | In the test harness |
 
 Do not add the check of the page bindings to a variable edit after its last read. It would undo a correct edit when someone binds another variable in that moment.
