@@ -268,6 +268,20 @@ async function runTests() {
   const nested = await overlay.placeDeviceOverlay(figmaApi, page, { targetFrameId: '10:20' });
   assert.deepEqual({ x: nested.bounds.x, y: nested.bounds.y }, { x: 5040 + 390 + 64, y: 3080 });
 
+  // A layer that a person put on the overlay stays on the page when the overlay is replaced or cleared.
+  for (const act of [() => overlay.placeDeviceOverlay(figmaApi, page, { targetFrameId: '10:20' }), () => overlay.dispatchV2DynamicPlan(figmaApi, page, { kind: 'device-overlay', payload: { action: 'clear', targetFrameId: '10:20' } })]) {
+    const now = await overlay.placeDeviceOverlay(figmaApi, page, { targetFrameId: '10:20', issues: [{ code: 'diff', bounds: [0, 0, 20, 20] }] });
+    const container = page.children.find(child => child.id === now.overlayNodeId);
+    const note = Object.assign(figmaApi.createRectangle(), { name: 'My note', x: 12, y: 80 });
+    container.appendChild(note);
+    const count = page.children.length;
+    await act();
+    assert.ok(!page.children.includes(container));
+    assert.deepEqual([note.parent === page, note.x, note.y], [true, container.x + 12, container.y + 80]);
+    assert.equal(page.children.length, act.toString().includes('clear') ? count : count + 1, 'only the note moves out');
+    note.remove();
+  }
+
   // 10. The color of a layer is its top visible fill, which Figma lists last.
   const solid = (r, more) => ({ type: 'SOLID', color: { r, g: 0, b: 0 }, ...more });
   targetFrame.fills = [solid(0.1), solid(1), solid(0.5, { visible: false })];

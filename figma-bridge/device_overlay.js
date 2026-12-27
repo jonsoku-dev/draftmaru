@@ -145,6 +145,19 @@ function _findTargetOnPage(page, targetFrameId) {
   return null;
 }
 
+// A layer that a person put on the overlay moves to the page, where it keeps its place.
+function _removeOverlay(page, overlay) {
+  (overlay.children || []).slice().forEach(function (child) {
+    if (/^(Verification Header$|Captured Device Surface$|Issue Box #\d+ \(|Pin #\d+$)/.test(child.name)) return;
+    var x = overlay.x + child.x;
+    var y = overlay.y + child.y;
+    page.appendChild(child);
+    child.x = x;
+    child.y = y;
+  });
+  overlay.remove();
+}
+
 async function clearDeviceOverlay(figmaApi, page, targetFrameId) {
   if (!page) {
     return { schema: SCHEMA_DEVICE_OVERLAY, action: 'clear', removed: 0, targetFrameDigest: null, source_frame_immutable: true };
@@ -158,7 +171,7 @@ async function clearDeviceOverlay(figmaApi, page, targetFrameId) {
   var removed = 0;
   for (var i = 0; i < matches.length; i++) {
     if (typeof matches[i].remove === 'function') {
-      matches[i].remove();
+      _removeOverlay(page, matches[i]);
       removed++;
     }
   }
@@ -212,7 +225,7 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
   var removed = 0;
   for (var i = 0; i < prior.length; i++) {
     if (typeof prior[i].remove === 'function') {
-      prior[i].remove();
+      _removeOverlay(page, prior[i]);
       removed++;
     }
   }
