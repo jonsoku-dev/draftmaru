@@ -25,7 +25,7 @@ The base is `v4.4.2` at `8e9e397a`. Keep the following commits together. Use `gi
 | Full stages at `1ccb48a4`, as Codex recorded them | 432 of 432 unit test files, 24 of 24 end-to-end files and the coverage gate passed in an isolated copy. This does not count for later commits. |
 | `11ea485c` | All 432 unit test files and 24 end-to-end files passed, one at a time in a worktree, because the computer was short of memory. One unit test file passed only after the panel packages were there. No coverage was measured. |
 | `f7019437` | It changes the message and the lost link in the conflict of a moved text. Only the 61 test files near it ran. |
-| The commit after `f7019437` | It corrects the message for a text that moves and changes at the same time, and adds a test. When it was committed, no test had run on it, not even the new one, and the hash in the API baseline had been replaced without the generator. See [Checks at `757a290c`](#checks-at-757a290c) for the four later runs. The full `tools/check.py` with the coverage gate is still open. |
+| The commit after `f7019437` | It corrects the message for a text that moves and changes at the same time, and adds a test. When it was committed, no test had run on it, not even the new one, and the hash in the API baseline had been replaced without the generator. See [Checks at `757a290c`](#checks-at-757a290c) for the four later runs. For the full set of test files, see [Checks at `956eb92a`](#checks-at-956eb92a). |
 | Simulated only | The test of a change during the expert read calls the bridge directly. `tools/native_edit.py` refuses `include_expert_readback`, so no host can send that plan. No test here proves the path from a host to a real Figma file. |
 | Additional architecture audit | The pre-existing device runner exceeds the 1,200-line limit. Its extraction is outside this patch. |
 
@@ -51,11 +51,53 @@ Not verified at `757a290c`:
 - All other unit test files, the end-to-end files, the coverage gate and the full `tools/check.py`.
 - A real Figma file, and the path from Codex and from Claude Code. These need their own check.
 
-Before the next test, look at the computer again. During these checks the memory pressure stayed at the warning level (yellow), and no new swap was written. Just before the last one, the one-minute load rose from 5.6 to 11.5 within 30 seconds. The cause is not known. Start only when:
+### Checks at `956eb92a`
 
-- the commit is the expected one, the worktree has no changes, and no other heavy test runs
-- two samples 30 seconds apart show a pressure of yellow or better, no new swap writes and a stable amount of free memory
-- the load is not rising, or the cause of the rise is known
+This commit differs from `757a290c` only in this document. The checks ran in a clean worktree at `956eb92a80408f1c0785d983db73ba8a22fcb8a0` on 2026-12-27 and finished at 01:54 UTC. They use a simulated Figma. The commit that adds this section is not covered by them.
+
+| Check | Result |
+| --- | --- |
+| 12 light checks: leaks, plugin manifests, version, code boundaries, skill dependencies, recipe helpers, both API lists, API baseline, panel graph, recipe bundle, release ZIP | Passed |
+| Unit test files | 432 of 432 passed, no file skipped |
+| End-to-end files | 24 of 24 passed, no file skipped |
+| Coverage gate | Python 91.4 %, JavaScript 84.8 %, no file over its limit |
+
+The files ran through a separate script, not as one run of `tools/check.py`. `tests/test_invariants_planners.cjs` ran without coverage, because it grew past 1.5 GiB with coverage. The coverage figures therefore leave out what only that file runs.
+
+### Real Figma at `956eb92a`
+
+These checks ran on 2026-12-27 from 02:06 to 02:18 UTC in Figma Desktop on macOS, in a disposable Design file. The candidate was installed apart from the released plugin, with the [maintainer procedure](docs/installation.md#canonical-checkout). The commands ran from a shell, not from a conversation in Codex or Claude Code.
+
+| Case | Result |
+| --- | --- |
+| Font size of text in a local main component, 18 to 20 | Applied. The readback and a separate `look` show 20. |
+| Left padding and corner radius of a main component | Applied and confirmed by a separate `look` |
+| Exact edit of a standalone text | Refused. The message names `tools/design_ops.py run`, and the value did not change. |
+| The command from that message, on the same text | Applied, 18 to 20 |
+| Text moved to another main component before the write | Refused in three tries, and the value did not change |
+| Text moved after the write, before the last check | **Not observed.** In five tries a second Figma window moved the text while the edit ran. Each time the readback was complete before the move arrived, so the edit correctly reported success. |
+
+The last row is the case that `11ea485c` to `757a290c` change. Only the simulated tests prove it. The read gives other changes a chance to arrive only when it waits, for example for the bytes of an image that Draftmaru imported (`rasterAsset`). A page with many of those images is the next thing to try.
+
+Still not verified:
+
+- The case above in a real file
+- An exact edit that starts from a conversation in Codex, and one from Claude Code
+- `tools/check.py` as one run, unless the report of a later run says so
+
+### Resources and cleanup
+
+The earlier limits on memory pressure, swap, load and time per run no longer apply. The user removed them on 2026-12-27, because they stopped runs without need. Continue after a file that fails and collect the failures. Stop only when the commit or the worktree changes during a run.
+
+For every test or build:
+
+1. Before the start, write down the state of the computer. During the run, write down each process, port and container that you start.
+2. After success, failure or cancellation, keep the logs and results that are needed.
+3. Then stop and remove only what you clearly made and no longer need: temporary servers, browsers, workers, test containers, temporary files, and separate MCP servers that you started.
+4. Keep shared or connected MCP servers, other sessions, databases, volumes and user files. Do not stop things in bulk, prune or restart. When the owner is unclear, leave it.
+5. Check that the processes ended, and look at CPU, memory, swap and Docker again. Report briefly what you removed and what is left.
+
+Put this section into every later handover.
 
 ## Open work
 
