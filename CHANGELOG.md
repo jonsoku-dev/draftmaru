@@ -4,6 +4,19 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+Placing assets, syncing tokens and the device overlay no longer lose or hide a change that someone else makes while Draftmaru works.
+
+- Areas: panel · docs · tests
+- Changes:
+  - **Fixed** a wrong success when assets are placed. When someone changed a placed layer while the run was still checking it or placing a later item, the item was reported as `ok`. The run now fails, gives this item the status `conflict`, and names the layer and the field. The change stays.
+  - **Fixed** the removal of a placed layer after an error. It also removed a layer that someone had just edited, and a layer whose neighbor someone had only moved. An edited layer now stays, and a moved neighbor is no error.
+  - **Fixed** a lost list. When the open page changed in the middle of a batch, the error did not say which layers were already placed. The receipt now lists every item.
+  - **Fixed** a wrong success of the token sync. A variable that someone changed during the last read of the components was reported as synced, and a sync marker that someone else had written was replaced. Both are now reported as a conflict and stay.
+  - **Fixed** the device overlay. When Draftmaru replaced or cleared it, it also deleted layers that a person had put on it. These now move to the page and keep their place.
+- If you patched your copy: None
+
 ## 4.4.5 · 2026-12-27
 
 When someone changes the page while an operation reads it at the end, the operation now says so. Before, it reported the changed value as applied.

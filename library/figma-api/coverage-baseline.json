@@ -8377,7 +8377,7 @@
     },
     {
       "path": "figma-bridge/asset_place.js",
-      "sha256": "e40f7bd24c217721b2adad191547a8428a97f242b1b8a0d2afafa3af494a7b06"
+      "sha256": "929efe652e4c120f2cfc3d613aef7d16d8dc98af7f0304cba79b9574427b17e6"
     },
     {
       "path": "figma-bridge/audit_log.js",
@@ -8425,7 +8425,7 @@
     },
     {
       "path": "figma-bridge/device_overlay.js",
-      "sha256": "8f280a168472b46eedddf8ed63e254f0145df2378ac1b70e1693814857c6684f"
+      "sha256": "959aa99fda723d0df81b904595def9f745f3a34c19d6db9f112e98417d1d1898"
     },
     {
       "path": "figma-bridge/direction_review.js",
@@ -8437,7 +8437,7 @@
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
-      "sha256": "ff51b159cd71b168a631afc314a658ce6eed8234275d2aad388a06b741e3681c"
+      "sha256": "fd86ca815e4a40b386ee836057fb3725c63be5a4058728c9847ee87aab0ea115"
     },
     {
       "path": "figma-bridge/native_annotations.js",

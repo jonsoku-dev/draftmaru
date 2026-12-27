@@ -56,6 +56,8 @@ Run `mode: "export"` with `--operation read`. Each of the 1–32 `items` has the
    - `properties` takes exact native property names with TEXT strings or BOOLEAN values.
 4. Run the plan with `--operation apply`. Check the returned node ID, link, position, main component, and property values.
 
+When someone changes a value that the run wrote while a later item is still being placed or checked, the run fails and keeps the change. The receipt still lists every item under `items`, and `rollback_conflicts` names the layer and the field. That item has the status `conflict`. Inspect the layer before you place it again. An edit beside it, such as a moved neighbor or a new name, does not count. If the open page changes in the middle of a batch, the run fails too, and `items` says which layers are already placed.
+
 When you replace an instance, the tool compares its ID, layout, sibling order, and overrides with the earlier state. The item fails if the target no longer matches `before` or if an override cannot be confirmed. The checks are in [`asset_place.js`](../figma-bridge/asset_place.js).
 
 ## Supported formats

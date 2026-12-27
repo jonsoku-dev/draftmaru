@@ -169,4 +169,6 @@ Put this section into every later handover.
 
 ## Open work
 
-- The placement of assets (`figma-bridge/asset_place.js`) has the same gap. A change of the instance properties during its last wait, or of an earlier item while later items of the batch run, is reported as `ok`. Its error path removes the placed layer, so a check there needs a way out that keeps the layer.
+The branch `fix/after-4.4.5` closes the gap of the asset placement, and also fixes the token sync and the device overlay. It is not released, and only simulated tests cover it. In `asset_place.js`, take every check of the layout before the first wait after a write, and note the written values there. From that moment on, an edit of another person must stay.
+
+[Issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6) lists 11 more defects with their causes, fixes and tests, and the order to fix them.
