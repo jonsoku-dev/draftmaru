@@ -198,7 +198,7 @@ def pdf_size(data):
     if not table or xref >= ending.start():
         raise ValueError('PDF requires a traditional cross-reference table')
     cursor = xref + table.end()
-    pages = []
+    pages, objects = [], {}
     for index in range(int(table[1])):
         entry = re.match(rb'(\d{10}) (\d{5}) ([nf])[^\S\r\n]*[\r\n]+', data[cursor:cursor + 24])
         if not entry:
@@ -214,16 +214,21 @@ def pdf_size(data):
         end = re.compile(rb'\b(?:endobj|stream)\b').search(data, start, xref)
         if not end:
             raise ValueError('Malformed PDF object')
-        dictionary = data[start:end.start()]
+        dictionary = objects[index] = data[start:end.start()]
         if re.search(rb'/Type\s*/Page\b', dictionary):
             pages.append(dictionary)
     if not re.match(rb'trailer\s*<<', data[cursor:]) or len(pages) != 1:
         raise ValueError('PDF requires one directly sized page')
-    page = pages[0]
-    # shortcut: native single-page exports with direct boxes, use a PDF parser if inherited boxes are needed.
+    # A page takes its boxes and its rotation from the page tree above when it has none of its own.
+    page, above, seen = pages[0], pages[0], set()
+    while (parent := re.search(rb'/Parent\s+(\d+)\s+\d+\s+R\b', above)) and (number := int(parent[1])) in objects and number not in seen:
+        seen.add(number)
+        above = objects[number]
+        page += b''.join(found[0] for key in (b'CropBox', b'MediaBox', b'Rotate') if b'/' + key not in page
+                         and (found := re.search(rb'/' + key + rb'\s*(?:\[[^\]]*\]|-?\d+)', above)))
     box = 'CropBox' if b'/CropBox' in page else 'MediaBox'
     coordinates = re.findall(fr'/{box}\s*\[\s*({NUMBER})\s+({NUMBER})\s+({NUMBER})\s+({NUMBER})\s*\]'.encode(), page)
-    if len(coordinates) != 1 or re.search(rb'/(?:Rotate|UserUnit)\b', page):
+    if len(coordinates) != 1 or re.search(rb'/(?:Rotate(?!\s+0\b)|UserUnit)\b', page):
         raise ValueError('Unsupported PDF page box, rotation or units')
     left, bottom, right, top = map(float, coordinates[0])
     return [right - left, top - bottom], 'pt'

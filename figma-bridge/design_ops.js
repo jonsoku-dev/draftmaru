@@ -855,15 +855,21 @@ async function runDesignOps(figmaApi, page, plan) {
   const close = status => {
     try { designOpsWriteReceipt(page, plan.plan_id, status); figmaApi.commitUndo(); } catch (error) { designOpsWarn(ctx, 'receipt-failed', page.id, String(error.message || error)); }
   };
-  for (const {op, index} of ctx.rows) {
+  const onlyUndo = row => !!row && specs[row.op.op].inverse === 'undo';
+  for (const [at, {op, index}] of ctx.rows.entries()) {
     ctx.step += 1;
     ctx.now = {op, index};
     try {
       if (expired()) throw designOpsError('deadline-exceeded', `The plan expired after ${result.applied} operations`);
-      if (specs[op.op].inverse === 'undo') { await designOpsWitnessOp(ctx, op); designOpsNeedUndo(ctx, op.op); }
+      if (onlyUndo(ctx.rows[at])) {
+        if (!onlyUndo(ctx.rows[at - 1])) await designOpsFindEdits(ctx);
+        await designOpsWitnessOp(ctx, op);
+        designOpsNeedUndo(ctx, op.op);
+      }
       await handlers[op.op](ctx, op);
       result.applied += 1;
       await designOpsStamp(ctx);
+      if (ctx.undoStep === ctx.step && !onlyUndo(ctx.rows[at + 1])) await designOpsStampOlder(ctx);
     } catch (error) { result.failed = designOpsFailure(error, index, op); await designOpsStamp(ctx); break; }
   }
   if (!result.failed) try { designOpsSettle(ctx); designOpsWriteKeyIndex(ctx); } catch (error) { result.failed = designOpsFailure(error, null, null); }

@@ -250,6 +250,32 @@ test('a stopped capture ends with its signal and removes the browser and the pro
   }
 });
 
+test('a stop signal removes every browser that is open, and the last one that closes gives the signal back', { skip: process.platform === 'win32' }, async () => {
+  const fake = await makeFakeBrowser({ defaultMode: 'ok' });
+  try {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `import { withChromiumPage } from ${JSON.stringify(CHROMIUM_PIPE_URL)};
+      const open = ready => withChromiumPage(${JSON.stringify(fake.binary)}, () => new Promise(done => { ready(done); setInterval(() => {}, 1000); }));
+      const closing = await new Promise(ready => open(ready)); closing();
+      for (let left = 3; left; left -= 1) await new Promise(ready => open(ready));
+      console.log('open', process.listenerCount('SIGTERM'));`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const exit = once(child, 'exit'), [line] = await once(child.stdout, 'data');
+    assert.equal(String(line), 'open 1\n');
+    child.kill('SIGTERM');
+    assert.deepEqual(await exit, [null, 'SIGTERM']);
+    const invocations = fake.readInvocations();
+    assert.equal(invocations.length, 4);
+    try { await assertCleanTeardown(invocations); }
+    finally { for (const row of invocations) await fsp.rm(row.userDataDir, { recursive: true, force: true }); }
+  } finally {
+    await fake.cleanup();
+  }
+});
+
+test('on Linux a long temporary folder makes room for the socket of the browser', async () => {
+  const { profileFolder } = await import(CHROMIUM_PIPE_URL), long = '/' + 'x'.repeat(60);
+  assert.deepEqual([profileFolder('/tmp/a', 'linux'), profileFolder(long, 'linux'), profileFolder(long, 'darwin')], ['/tmp/a', '/tmp', long]);
+});
+
 test('(a) retries once when first startup hangs, runs body once, logs one stderr line, and cleans up', async () => {
   const { withChromiumPage } = await import(CHROMIUM_PIPE_URL);
   const fake = await makeFakeBrowser({

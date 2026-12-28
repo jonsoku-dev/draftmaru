@@ -37,12 +37,12 @@ def png():
             + chunk(b'IDAT', zlib.compress(b'\0' * 8)) + chunk(b'IEND', b''))
 
 
-def pdf():
+def pdf(page=b'/MediaBox [10 5 90 65]', pages=b''):
     raw = b'%PDF-1.4\n'
     offsets = [0]
     for index, obj in enumerate((b'<< /Type /Catalog /Pages 2 0 R >>',
-                b'<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-                b'<< /Type /Page /Parent 2 0 R /MediaBox [10 5 90 65] >>'), 1):
+                b'<< /Type /Pages /Count 1 /Kids [3 0 R] ' + pages + b' >>',
+                b'<< /Type /Page /Parent 2 0 R ' + page + b' >>'), 1):
         offsets.append(len(raw))
         raw += f'{index} 0 obj\n'.encode() + obj + b'\nendobj\n'
     xref = len(raw)
@@ -63,6 +63,15 @@ class AssetBytes(unittest.TestCase):
                 self.assertEqual(tuple(asset_io.measure(data, label).values()), expected)
                 with self.assertRaises(ValueError):
                     asset_io.measure(data[:len(data)//2], label)
+
+    def test_a_pdf_page_takes_its_boxes_and_rotation_from_the_page_tree(self):
+        for page, pages, expected in ((b'', b'/MediaBox [0 0 30 20]', (30, 20, 'pt')), (b'/MediaBox [0 0 30 20]', b'/CropBox [0 0 10 5]', (10, 5, 'pt')),
+                                      (b'/MediaBox [0 0 30 20]', b'/MediaBox [0 0 1 1] /Rotate 0', (30, 20, 'pt'))):
+            with self.subTest(page=page, pages=pages):
+                self.assertEqual(tuple(asset_io.measure(pdf(page, pages), 'PDF').values()), expected)
+        for page, pages in ((b'/MediaBox [0 0 30 20]', b'/Rotate 90'), (b'', b'')):
+            with self.subTest(page=page, pages=pages), self.assertRaisesRegex(ValueError, 'Unsupported PDF'):
+                asset_io.measure(pdf(page, pages), 'PDF')
 
     def test_native_style_svg_preserves_local_clip_gradient_mask_and_blur(self):
         raw = b'''<?xml version="1.0" encoding="UTF-8"?>

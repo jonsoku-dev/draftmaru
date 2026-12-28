@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -93,6 +94,13 @@ class SafeNodeTests(unittest.TestCase):
             for (const fd of [3, 4, 5, 6]) try { require('fs').writeSync(fd, 'forged'); } catch {} process.exitCode = 7"""
                                , 'two words'], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (7, 'two words true\n', 'problem\n'))
+
+    def test_the_launcher_leaves_a_temporary_folder_that_starts_no_programs(self):
+        first = tempfile.gettempdir()
+        for blocked, expected in (((), first), ((first,), '/var/tmp'), ((first, '/var/tmp', os.path.expanduser('~/.cache')), None)):
+            with self.subTest(blocked), patch.object(os, 'ST_NOEXEC', 8, create=True), patch.object(os, 'access', return_value=True), \
+                    patch.object(os, 'statvfs', side_effect=lambda folder: types.SimpleNamespace(f_flag=8 if folder in blocked else 0)):
+                self.assertEqual(safe_node_tests._control_folder(), expected)
 
     def test_diagnostic_limit(self):
         with self.assertRaises(safe_node_tests.TestRunError):

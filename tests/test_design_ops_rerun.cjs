@@ -230,6 +230,21 @@ test('a kit that runs on a second page uses the components, variables and styles
   assert.deepEqual([parts(second), parts(f.page) > made, f.page.findAll(node => node.name === 'Button' && node.type === 'COMPONENT_SET').length], [0, true, 1]);
 });
 
+test('an edit before or after an operation that only the undo of Figma reverts is kept', async () => {
+  for (const [name, edit, read] of [['text', f => { f.title.characters = 'By hand'; }, f => f.title.characters], ['relativeTransform', f => { f.box.x = 70; }, f => f.box.x]]) for (const when of ['before', 'after']) {
+    const f = await file(), gone = f.figma.createRectangle();
+    f.box.x = 10;
+    f.fake.clearUndo();
+    during(f.fake, when === 'before' ? 'set_opacity' : 'set_visible', () => edit(f));
+    const result = await runOps(f.fake, [{op: 'set', target: f.title.id, props: {characters: 'Batch'}}, {op: 'set', target: f.box.id, props: {x: 50}}, {op: 'set', target: f.wall.id, props: {opacity: 0.3}},
+      {op: 'flatten', targets: [gone.id], as: 'flat'}, {op: 'set', target: f.wall.id, props: {visible: false}}, BROKEN(f.title.id)]);
+    assert.deepEqual([result.status, read(f), f.wall.opacity, f.wall.visible, f.fake.calls.triggerUndo], ['rollback-conflict', name === 'text' ? 'By hand' : 70, 1, true, 0], `${name} ${when} ${JSON.stringify(result.rollback)}`);
+    assert.ok(result.rollback.conflicts.some(row => row.what === name && /someone else changed it/.test(row.message)), `${name} ${when}`);
+    // What the batch wrote and nobody touched goes back.
+    assert.deepEqual([f.title.characters, f.box.x].filter(value => value === 'Batch' || value === 50), [], `${name} ${when}`);
+  }
+});
+
 /* The rows that say what stays after a rollback that could not use the undo of Figma. */
 const stays = result => result.rollback.conflicts.map(row => row.what);
 

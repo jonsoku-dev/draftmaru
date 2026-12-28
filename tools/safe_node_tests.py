@@ -131,7 +131,7 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
 
 # On Linux, the Codex sandbox refuses the calls that tell Node what a socket is. Node gives a test file sockets for its output, and then
 # drops all of it without an error. This starts Node with pipes in their place, and passes on both outputs and the exit code.
-# shortcut: Node starts this file itself, so a temp folder that is mounted noexec blocks the run. Start it through /bin/sh when Node offers a way.
+# Node starts this file itself, so it must not lie on a drive that is mounted noexec: see `_control_folder`.
 LAUNCHER = r"""#!/bin/sh
 exec 5>&1 6>&2
 status=$({ { { "$NODE" "$@" 3>&- 4>&- 5>&- 6>&-; echo $? >&3; } 2>&4 | cat >&5; } 4>&1 | cat >&6; } 3>&1)
@@ -189,6 +189,18 @@ def _trusted(names, project):
     raise TestRunError(f'Trusted {" or ".join(names)} executable unavailable outside project', {'tests': [], 'sandbox': {}, 'error_kind': 'sandbox'})
 
 
+def _control_folder():
+    """The temporary folder, or another one when no program can be started from it."""
+    noexec = getattr(os, 'ST_NOEXEC', 0)
+    for folder in (tempfile.gettempdir(), '/var/tmp', os.path.expanduser('~/.cache')) if noexec else ():
+        try:
+            if not os.statvfs(folder).f_flag & noexec and os.access(folder, os.W_OK | os.X_OK):
+                return folder
+        except OSError:
+            continue
+    return None
+
+
 def run_tests(project, files, receipt_dir, *, timeout=60):
     """Create immutable per-file receipts; TestRunError.results retains partial evidence.
 
@@ -208,7 +220,7 @@ def run_tests(project, files, receipt_dir, *, timeout=60):
     base = [confine, *CONFINEMENT[kind](str(project)), node, '--max-old-space-size=192']
     results = {'tests': [], 'sandbox': {'argv_prefix': base, 'tool': kind, 'profile': ':read-only', 'network': 'denied',
                                       'node_read_root': str(project), 'node_write': 'denied', 'environment': ['PATH', 'LANG', 'TZ']}}
-    with tempfile.TemporaryDirectory(prefix='promotion-confinement-') as directory:
+    with tempfile.TemporaryDirectory(prefix='promotion-confinement-', dir=_control_folder()) as directory:
         control = Path(directory).resolve()
         runner = control / 'runner.cjs'
         runner.write_text(RUNNER)

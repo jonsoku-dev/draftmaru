@@ -96,8 +96,24 @@ async function closeBrowser(proc, send, profile, { graceful = true } = {}) {
       try { stream?.destroy(); } catch {}
     }
     try { await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }); }
-    finally { for (const signal of STOP_SIGNALS) process.off(signal, proc.stopCapture); }
+    finally { openBrowsers.delete(proc); if (!openBrowsers.size) for (const signal of STOP_SIGNALS) process.off(signal, stopAll); }
   }
+}
+
+// A stop signal ends Node at once, so remove every open browser and its profile first. A second signal does not wait.
+const openBrowsers = new Map();
+function stopAll(signal) {
+  for (const name of STOP_SIGNALS) process.off(name, stopAll);
+  const closing = [...openBrowsers].map(([proc, { send, profile }]) => {
+    proc.stopping = true;
+    return closeBrowser(proc, send, profile, { graceful: false }).catch(() => {});
+  });
+  Promise.all(closing).then(() => process.kill(process.pid, signal));
+}
+
+/** The folder for the profile. A socket path has at most 107 bytes on Linux, and Chromium puts a socket into the profile. */
+export function profileFolder(temporary = os.tmpdir(), platform = process.platform) {
+  return platform === 'linux' && Buffer.byteLength(path.join(temporary, 'draftmaru-chromium-XXXXXX')) > 62 ? '/tmp' : temporary;
 }
 
 export function chromiumBinary(explicit) {
@@ -109,15 +125,14 @@ export function chromiumBinary(explicit) {
 }
 
 async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs }) {
-  const profile = await mkdtemp(path.join(os.tmpdir(), 'draftmaru-chromium-'));
+  const profile = await mkdtemp(path.join(profileFolder(), 'draftmaru-chromium-'));
   // MacAppCodeSignClone hard-links the installed Chrome into a temp folder; its cleanup can kill another start.
   // The profile is thrown away, so the browser must not ask for the user's keychain.
   // On Linux, a swipe to the right goes back in the history and leaves the page under test.
   // A browser that is stopped there leaves its socket and downloads in the temp folder, so that folder is in the profile.
-  // shortcut: a socket path has at most 107 bytes, so with a long TMPDIR these files stay. Use a shorter profile name then.
   const proc = spawn(binary, ['--headless=new', '--use-mock-keychain', '--password-store=basic', '--disable-features=MacAppCodeSignClone,OverscrollHistoryNavigation',
     '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', ...(darkMode ? ['--force-dark-mode'] : []), '--user-data-dir=' + profile, 'about:blank'],
-    { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], env: process.platform === 'linux' && Buffer.byteLength(profile) <= 62 ? { ...process.env, TMPDIR: profile } : process.env });
+    { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], env: process.platform === 'linux' ? { ...process.env, TMPDIR: profile } : process.env });
   let stderrTail = '';
   proc.stderr.setEncoding('utf8');
   proc.stderr.on('error', () => {});
@@ -125,13 +140,8 @@ async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs
     stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_LIMIT);
   });
   const send = connect(proc, commandTimeoutMs);
-  // A stop signal ends Node at once, so remove the browser and its profile first. A second signal does not wait.
-  // shortcut: with several pages open at once, only the browser that closes first is sure to be removed.
-  proc.stopCapture = signal => {
-    proc.stopping = true;
-    closeBrowser(proc, send, profile, { graceful: false }).catch(() => {}).then(() => process.kill(process.pid, signal));
-  };
-  for (const signal of STOP_SIGNALS) process.once(signal, proc.stopCapture);
+  if (!openBrowsers.size) for (const signal of STOP_SIGNALS) process.on(signal, stopAll);
+  openBrowsers.set(proc, { send, profile });
   const startupSend = (method, params = {}, sessionId) => send(method, params, sessionId, startupTimeoutMs);
   try {
     const { targetId } = await startupSend('Target.createTarget', { url: 'about:blank' });

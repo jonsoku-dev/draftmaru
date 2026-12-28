@@ -153,6 +153,12 @@ async function designOpsStamp(ctx) {
   }
 }
 
+/* An operation that only Figma undo reverts also changes instances, texts and places that were saved earlier. So the edits up to then are
+   looked for before it, and the older entries get a second stamp after it. */
+async function designOpsStampOlder(ctx) {
+  for (const entry of ctx.journal) if (entry.read && entry.after && entry.step < ctx.step && !ctx.created.has(entry.target)) entry.late = {step: ctx.step, row: await designOpsReadEntry(entry)};
+}
+
 /* From here on only the undo of Figma can take the current operation back; the report names it when that is not possible. */
 function designOpsNeedUndo(ctx, why) {
   ctx.undoStep = ctx.step;
@@ -218,15 +224,14 @@ async function designOpsFindEdits(ctx) {
     const entry = ctx.journal[at], {after, step} = entry;
     // Later writes to a new layer are not saved, so they cannot be told from those of others.
     if (!entry.read || !after || ctx.created.has(entry.target)) continue;
-    // shortcut: an operation that only Figma undo reverts also changes instances, texts and places that were saved earlier, so an edit
-    // of those is not noticed; stamp every entry after such an operation when that is worth the time.
-    const unsure = step < ctx.undoStep;
+    // An operation that only Figma undo reverts can have changed these since the first stamp; the second stamp counts then.
+    const unsure = step < ctx.undoStep, late = unsure && entry.late && entry.late.step === ctx.undoStep ? entry.late.row : null;
     let now;
-    const test = async (id, field, prior, stamped, current, skip, shape = value => value) => {
-      const key = `${id} ${field}`, newer = next.get(key);
+    const test = async (id, field, prior, first, second, current, skip, moved, shape = value => value) => {
+      const key = `${id} ${field}`, newer = next.get(key), stamped = moved ? second : first;
       next.set(key, {step, value: prior});
       // Two entries of one operation: only the end of the operation was stamped.
-      if (skip || (newer && newer.step === step)) return;
+      if (skip || (newer && (newer.step === step || (moved && newer.step <= ctx.undoStep)))) return;
       const found = newer ? newer.value : current(now || (now = await designOpsReadEntry(entry) || {states: []}));
       if (found === undefined || stamped === undefined || designOpsSame(shape(found), shape(prior)) || designOpsSame(shape(found), shape(stamped))) return;
       const kept = designOpsFieldKey(id, field);
@@ -234,18 +239,19 @@ async function designOpsFindEdits(ctx) {
     };
     for (const [index, [node, id, state]] of (entry.states || []).entries()) {
       // Every row but the first is a layer inside the target, saved because its size follows the target.
-      const odd = index > 0 || node.removed || (unsure && (node.type === 'INSTANCE' || id.startsWith('I') || designOpsIsText(node)));
+      const odd = index > 0 || node.removed, moved = unsure && !odd && (node.type === 'INSTANCE' || id.startsWith('I') || designOpsIsText(node));
       for (const field of Object.keys(state)) {
-        const skip = odd || designOpsIndirect(ctx, node, field, after.states[index], entry.placed[index]) || (unsure && field === 'relativeTransform');
-        await test(id, field, state[field], after.states[index][field], row => (row.states[index] || {})[field], skip);
+        const skip = odd || designOpsIndirect(ctx, node, field, after.states[index], entry.placed[index]);
+        const read = row => ((row && row.states[index]) || {})[field];
+        await test(id, field, state[field], read(after), read(late), read, skip, moved || (unsure && field === 'relativeTransform'));
       }
     }
     if (!designOpsHas(entry, 'prior')) continue;
     const [text] = entry.what === 'text' ? entry.states[0] : [];
-    const skip = entry.loose || (unsure && DESIGN_OPS_NODE_ID.test(entry.target)) || (entry.what === 'instance properties' && swapped.has(entry.target))
+    const skip = entry.loose || (entry.what === 'instance properties' && swapped.has(entry.target))
       || (text && (text.removed || (instances && text.id.startsWith('I')) || Object.keys(text.componentPropertyReferences || {}).length > 0));
     if (entry.what === 'main component') swapped.add(entry.target);
-    await test(entry.target, entry.what, entry.prior, after.value, row => row.value, skip, text && !skip ? value => designOpsWords(value, ctx.scaled.has(text.id)) : undefined);
+    await test(entry.target, entry.what, entry.prior, after.value, late ? late.value : undefined, row => row.value, skip, unsure && DESIGN_OPS_NODE_ID.test(entry.target), text && !skip ? value => designOpsWords(value, ctx.scaled.has(text.id)) : undefined);
   }
 }
 
