@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
+LIMITED = str(Path(__file__).resolve().parent / 'helpers/limited_file_size.py')
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("design_system", ROOT / "tools/design_system.py")
 module = importlib.util.module_from_spec(spec)
@@ -182,11 +183,10 @@ class DesignSystemTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == 'win32', 'a file size limit stands in for a full disk')
     def test_a_failed_write_leaves_no_folder_and_the_retry_works(self):
-        import resource
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"
             command = [sys.executable, str(ROOT / "tools/design_system.py"), "--input", str(ROOT / "examples/review-design/design.json"), "--out", str(out)]
-            failed = subprocess.run(command, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64)))
+            failed = subprocess.run([sys.executable, LIMITED, '64', *command[1:]], capture_output=True)
             self.assertEqual((failed.returncode, out.exists()), (1, False), failed.stderr)
             self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
 

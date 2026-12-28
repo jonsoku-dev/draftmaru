@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+LIMITED = str(Path(__file__).resolve().parent / 'helpers/limited_file_size.py')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
@@ -619,10 +620,9 @@ class FamilyProvisionRefusalTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == 'win32', 'a file size limit stands in for a full disk')
     def test_a_failed_write_leaves_no_plan_and_the_retry_works(self):
-        import resource
         command = [sys.executable, '-B', family_provision.__file__, 'prepare', '--graph', self.design, '--readback', self.readback,
                    '--file-key', 'sample_file_01', '--page-id', '10:1', '--out', self.out]
-        failed = subprocess.run(command, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64)))
+        failed = subprocess.run([sys.executable, '-B', LIMITED, '64', *command[2:]], capture_output=True)
         self.assertEqual((failed.returncode, self.out.exists()), (1, False), failed.stdout)
         self.prepare()
         self.assertEqual(self.out.stat().st_mode & 0o777, 0o600)

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 
+LIMITED = str(Path(__file__).resolve().parent / 'helpers/limited_file_size.py')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import design_graph
@@ -208,11 +209,8 @@ class DesignGraphTests(unittest.TestCase):
         self.run_augment()
         out = self.base / 'out.json'
         args = ['--graph', str(self.base / 'graph.json'), '--design', str(self.base / 'design.json'), '--out', str(out)]
-        limited = ('import resource, runpy, signal, sys; signal.signal(signal.SIGXFSZ, signal.SIG_IGN); '
-                   'resource.setrlimit(resource.RLIMIT_FSIZE, (1024, resource.getrlimit(resource.RLIMIT_FSIZE)[1])); '
-                   'sys.argv.pop(0); sys.path.insert(0, sys.argv[1]); sys.argv.pop(1); runpy.run_path(sys.argv[0], run_name="__main__")')
         script = str(ROOT / 'tools/design_graph.py')
-        failed = subprocess.run([sys.executable, '-c', limited, script, str(ROOT / 'tools'), *args], capture_output=True, text=True)
+        failed = subprocess.run([sys.executable, LIMITED, '1024', script, *args], capture_output=True, text=True)
         self.assertEqual((failed.returncode, 'File too large' in failed.stderr, out.exists()), (1, True, False), failed.stderr)
         retry = subprocess.run([sys.executable, script, *args], capture_output=True, text=True)
         self.assertEqual(retry.returncode, 0, retry.stderr)

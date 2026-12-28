@@ -7,7 +7,6 @@ import io
 import json
 from pathlib import Path
 import random
-import resource
 import struct
 import subprocess
 import sys
@@ -18,6 +17,7 @@ import zlib
 
 from PIL import Image, ImageCms
 
+LIMITED = str(Path(__file__).resolve().parent / 'helpers/limited_file_size.py')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import web_design
@@ -383,7 +383,7 @@ class BindTest(unittest.TestCase):
         written = lambda: sorted(path.name.split('-')[0] for path in self.root.rglob('*') if path.is_file())
         # A limit of the file size stands in for a full disk: first the picture does not fit, then the graph.
         for size, kept in ((500, ['capture.json']), (len(picture), ['capture.json', 'inline'])):
-            done = subprocess.run(command, capture_output=True, text=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (size, size)))
+            done = subprocess.run([sys.executable, '-B', LIMITED, str(size), *command[2:]], capture_output=True, text=True)
             self.assertEqual((done.returncode, 'File too large' in done.stderr, written()), (2, True, kept))
         subprocess.run(command, capture_output=True, check=True)
         self.assertEqual(written(), ['capture.json', 'graph.json', 'inline'])

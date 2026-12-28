@@ -57,24 +57,34 @@ class RunnerTest(unittest.TestCase):
 
     def test_a_file_that_hangs_ends_with_its_processes_and_shows_where_it_waits(self):
         for name, detached in (('hangs', False), ('leaves', True)):  # A detached child keeps the output open.
-            (self.root / f'tests/test_{name}.py').write_text(CASE % f"""import json, os, subprocess
+            (self.root / f'tests/test_{name}.py').write_text(CASE % f"""import json, os, subprocess, tempfile
         print('waiting in {name}', flush=True)
         child = subprocess.Popen(['sleep', '60'], start_new_session={detached})
         with open({str(self.root / name)!r}, 'w') as facts:
-            json.dump([os.getpid(), child.pid, os.environ['XDG_CONFIG_HOME']], facts)
+            json.dump([os.getpid(), child.pid, os.environ['XDG_CONFIG_HOME'], tempfile.mkdtemp()], facts)
         child.wait()""")
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch.object(run_tests, 'FILE_SECONDS', 5), mock.patch.object(run_tests, 'STOP_SECONDS', 2, create=True):
             self.assertEqual(run_tests.main([]), 1)
         for name in ('hangs', 'leaves'):
-            test, child, folder = json.loads((self.root / name).read_text())
+            test, child, *folders = json.loads((self.root / name).read_text())
             if name == 'leaves':
                 os.kill(child, signal.SIGKILL)
             with self.subTest(name=name):
                 self.assertRegex(output.getvalue(), rf'waiting in {name}\n(.*\n)*?Stopped after 5 seconds')
                 with self.assertRaises(ProcessLookupError):
                     os.kill(test, signal.SIGKILL)
-                self.assertFalse(Path(folder).exists())
+                self.assertEqual([folder for folder in folders if Path(folder).exists()], [])
+
+    @unittest.skipUnless(hasattr(signal, 'SIGHUP'), 'Windows has no SIGHUP')
+    def test_a_test_gets_the_usual_signals_when_the_run_ignores_them(self):
+        (self.root / 'tests/test_signals.py').write_text(CASE % '''import signal
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_DFL)
+        self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)''')
+        code = ('import pathlib, signal, run_tests; signal.signal(signal.SIGHUP, signal.SIG_IGN); signal.signal(signal.SIGINT, signal.SIG_IGN); '
+                f'run_tests.ROOT = pathlib.Path({str(self.root)!r}); raise SystemExit(run_tests.main([]))')
+        done = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_an_interrupted_run_starts_nothing_more_and_ends_at_once(self):
         for number in range(6):

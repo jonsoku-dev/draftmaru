@@ -181,6 +181,51 @@ class StopTest(unittest.TestCase):
             with self.subTest(signal=number.name), tempfile.TemporaryDirectory() as folder:
                 self.stop(Path(folder).resolve(), number, os.killpg if group else os.kill)
 
+    @unittest.skipIf(os.name == 'nt', 'Windows has no signal mask')
+    def test_a_stop_while_git_makes_the_copy_leaves_no_folder_and_no_worktree(self):
+        for send in (os.kill, os.killpg):
+            with self.subTest(send=send.__name__), tempfile.TemporaryDirectory() as folder:
+                root, temporary, started = Path(folder).resolve() / 'root', Path(folder).resolve() / 'temporary', Path(folder).resolve() / 'started'
+                temporary.mkdir()
+                git = ['git', '-C', str(root), '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'core.hooksPath=/dev/null']
+                subprocess.run(['git', 'init', '-q', str(root)], check=True)
+                subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'First'], check=True)
+                hook = root / '.git/hooks/post-checkout'
+                hook.parent.mkdir(exist_ok=True)
+                hook.write_text(f'#!/bin/sh\ntouch "{started}"\nsleep 1\n')
+                hook.chmod(0o755)
+                code = (f'import check, pathlib, time; check.ROOT = pathlib.Path({str(root)!r}); check.test_env.clean_up_when_stopped()\n'
+                        'with check.clean_copy("HEAD"):\n    time.sleep(30)')
+                process = subprocess.Popen([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', start_new_session=True, stderr=subprocess.DEVNULL,
+                                           env={**os.environ, 'TMPDIR': str(temporary), 'GIT_CONFIG_GLOBAL': os.devnull})
+                try:
+                    end = time.monotonic() + 30
+                    while not started.exists():
+                        self.assertLess(time.monotonic(), end, 'Git did not start')
+                        time.sleep(0.02)
+                    send(process.pid, signal.SIGTERM)
+                    self.assertEqual(process.wait(20), 128 + signal.SIGTERM)
+                finally:
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                self.assertEqual(list(temporary.iterdir()), [])
+                listed = subprocess.run([*git, 'worktree', 'list'], capture_output=True, text=True, check=True).stdout
+                self.assertEqual(len(listed.splitlines()), 1, listed)
+
+    @unittest.skipUnless(os.name == 'posix' and importlib.util.find_spec('coverage'), 'requirements-coverage.txt is not installed')
+    def test_a_test_of_a_full_disk_leaves_coverage_data_that_can_be_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script, rc = Path(folder) / 'script.py', Path(folder) / 'rc'
+            script.write_text(f'open({str(Path(folder) / "out")!r}, "wb").write(b"x" * 100)\n')
+            rc.write_text(f'[run]\nparallel = true\nsigterm = true\ndata_file = {folder}/data\n')
+            run = lambda *args: subprocess.run([sys.executable, '-m', 'coverage', args[0], f'--rcfile={rc}', *args[1:]], capture_output=True, text=True)
+            limited = run('run', str(ROOT / 'tests/helpers/limited_file_size.py'), '64', str(script))
+            self.assertIn('File too large', limited.stderr)
+            self.assertEqual(limited.returncode, 1)
+            combined = run('combine')
+            self.assertEqual((combined.returncode, "Couldn't use data file" in combined.stdout + combined.stderr), (0, False), combined.stdout + combined.stderr)
+
     def stop(self, folder, number, send):
         root, temporary, started = folder / 'copy', folder / 'temporary', folder / 'started'
         for path in (root / 'tests', root / 'tools', temporary):

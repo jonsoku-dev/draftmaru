@@ -46,6 +46,12 @@ def run(command, **options):
     return subprocess.CompletedProcess(command, process.returncode, output)
 
 
+def usual_signals():
+    """A test starts with the default signals, also when nohup or a script made this process ignore them."""
+    for number in STOP_SIGNALS:
+        signal.signal(number, signal.SIG_DFL)
+
+
 def warn_without_hooks():
     """Remind maintainers of the original repository to turn on the leak-check hooks; silent everywhere else."""
     try:
@@ -64,10 +70,11 @@ def main(argv):
     if not argv:
         print('Usage: test_env.py COMMAND [ARG ...]', file=sys.stderr)
         return 2
-    with private_test_config() as xdg:
-        env = {'PYTHON': sys.executable, **os.environ, 'XDG_CONFIG_HOME': xdg}  # Node tests start this Python.
+    # The temporary files of a test that is killed go with TMPDIR. Its name is short, because the path of a socket is limited to about 104 bytes.
+    with private_test_config() as xdg, tempfile.TemporaryDirectory(prefix='dm-', ignore_cleanup_errors=True) as temporary:
+        env = {'PYTHON': sys.executable, **os.environ, 'XDG_CONFIG_HOME': xdg, 'TMPDIR': temporary}  # Node tests start this Python.
         try:
-            process = subprocess.Popen(argv, env=env, start_new_session=os.name == 'posix')
+            process = subprocess.Popen(argv, env=env, start_new_session=os.name == 'posix', preexec_fn=usual_signals if os.name == 'posix' else None)
         except OSError as error:
             print(f'test_env: {error}', file=sys.stderr)
             return 127

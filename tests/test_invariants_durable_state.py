@@ -114,9 +114,10 @@ def umask(value):
 # --------------------------------------------------------------------------------------
 
 LIMITED_WRITER = r'''
-import errno, json, os, resource, sys
+import atexit, errno, json, os, resource, sys
 sys.path.insert(0, sys.argv[1])
 import private_io
+atexit.register(resource.setrlimit, resource.RLIMIT_FSIZE, resource.getrlimit(resource.RLIMIT_FSIZE))  # Coverage writes its data after this.
 resource.setrlimit(resource.RLIMIT_FSIZE, (1024, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
 outcome = {}
 for kind in ('path', 'dir_fd', 'exclusive'):

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+LIMITED = str(Path(__file__).resolve().parent / 'helpers/limited_file_size.py')
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import app_states
@@ -52,15 +53,14 @@ class AppStatesTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix', 'RLIMIT_FSIZE stands in for a full disk')
     def test_a_write_that_fails_keeps_the_earlier_export(self):
-        import resource
         target = self.root / 'target.js'
         (self.root / 'link').symlink_to(self.root)
         self.assertEqual(self.command('--out', target), (0, ''))
         text = target.read_text()
         target.chmod(0o664)
         out = self.root / 'link/target.js'  # A project can be under a link.
-        failed = subprocess.run([sys.executable, '-B', app_states.__file__, '--graph', self.graph, '--out', out, '--format', 'cjs'],
-                                capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0)))
+        failed = subprocess.run([sys.executable, '-B', LIMITED, '0', app_states.__file__, '--graph', self.graph, '--out', out, '--format', 'cjs'],
+                                capture_output=True)
         self.assertEqual(failed.returncode, 1)
         self.assertEqual(target.read_text(), text)
         self.assertEqual(self.command('--out', out, '--format', 'cjs'), (0, ''))

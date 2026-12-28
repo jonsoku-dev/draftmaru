@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -127,8 +128,17 @@ def check_copy(root, base):
 def clean_copy(commit):
     with tempfile.TemporaryDirectory(prefix='draftmaru-check-') as folder:
         copy = Path(folder).resolve() / 'copy'
-        git('worktree', 'add', '--detach', str(copy), commit)
+        # A stop while Git makes the copy would leave a locked worktree. It waits until the copy can be removed.
+        held = signal.pthread_sigmask(signal.SIG_BLOCK, test_env.STOP_SIGNALS) if os.name == 'posix' else None
         try:
+            git('worktree', 'add', '--detach', str(copy), commit)
+        except BaseException:
+            if held is not None:
+                signal.pthread_sigmask(signal.SIG_SETMASK, held)
+            raise
+        try:
+            if held is not None:
+                signal.pthread_sigmask(signal.SIG_SETMASK, held)
             yield copy
         finally:
             git('worktree', 'remove', '--force', str(copy))
