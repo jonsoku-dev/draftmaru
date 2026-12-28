@@ -65,8 +65,8 @@ def run(steps, fault, large, capture):
             rows = tree()
         amount = next(text for text in rows if re.fullmatch(r'[0-9,]+원', text))
         x, y, right, bottom = rows[amount]
-        # shortcut: the fixed eight-character sample uses a width heuristic, measure glyphs for other locales.
-        visible = (right - x) >= 3 * (bottom - y) > 0
+        # Digits and the sign of the currency are wider than three eighths of the line; a cut amount is narrower.
+        visible = (right - x) >= .375 * len(amount) * (bottom - y) > 0
         capture(dict(state=next(t for t in rows if t in ('예약 확정', '날짜 선택 중')),
                      dates=next(t for t in rows if t.startswith('3월 ')), amount=amount,
                      visible=visible, bounds=rows[amount]), adb('exec-out', 'screencap', '-p'))

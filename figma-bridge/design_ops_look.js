@@ -19,6 +19,9 @@ function designOpsSnapshotText(node) {
   const text = {characters: node.characters, align: node.textAlignHorizontal, valign: node.textAlignVertical, autoResize: node.textAutoResize};
   if (node.textTruncation === 'ENDING') text.truncation = 'ENDING';
   designOpsKeep(text, 'maxLines', node.maxLines);
+  // Where the letters are in the box: left, top, width, height. A shadow would count too.
+  const ink = node.absoluteRenderBounds, at = node.absoluteTransform;
+  if (ink && at && !node.effects.length && Math.abs(at[0][0] - 1) < 1e-6 && Math.abs(at[0][1]) < 1e-6) text.ink = [ink.x - at[0][2], ink.y - at[1][2], ink.width, ink.height].map(designOpsRound);
   text.segments = (node.characters.length ? designOpsSegments(node, DESIGN_OPS_TEXT_SEGMENT) : []).map(({characters, ...segment}) => {
     for (const name of Object.keys(DESIGN_OPS_QUIET)) if (segment[name] === DESIGN_OPS_QUIET[name]) delete segment[name];
     if (segment.listOptions && segment.listOptions.type === 'NONE') delete segment.listOptions;

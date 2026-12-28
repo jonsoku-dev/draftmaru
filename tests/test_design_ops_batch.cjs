@@ -599,6 +599,11 @@ test('variables of enabled team libraries are listed and used by their key', asy
   const {key} = seen.lists['library-variables'][0].variables[0];
   assert.equal((await runOps(f.fake, [{op: 'set', target: f.box.id, props: {bind: {width: {$var: `key:${key}`}}}}])).status, 'applied');
   assert.ok(f.fake.calls.imports.includes(key));
+  // A side that hugs or fills takes the size of its variable, and the other side keeps its sizing.
+  const row = await runOps(f.fake, [{op: 'create', type: 'FRAME', as: 'row', props: {layoutMode: 'HORIZONTAL', width: 300, height: 100}}, {op: 'create', type: 'FRAME', as: 'cell', parent: 'row',
+    props: {layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FILL'}}, {op: 'set', target: 'cell', props: {bind: {width: {$var: brand.id}}}}]);
+  const cell = await f.figma.getNodeByIdAsync(row.refs.cell.id);
+  assert.deepEqual([row.status, cell.width, cell.layoutSizingHorizontal, cell.layoutSizingVertical, cell.boundVariables.width.id], ['applied', 16, 'FIXED', 'FILL', brand.id]);
   // A plugin that was published before the permission was added.
   Object.defineProperty(f.figma, 'teamLibrary', {value: undefined});
   const old = await named('library-variables');

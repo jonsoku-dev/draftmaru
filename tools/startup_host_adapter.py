@@ -239,8 +239,8 @@ class HostAdapter:
         elif plugin is not None:
             candidates = [plugin, *plugin.parents]
         else:
-            # shortcut: Codex 0.177.4 keeps Git marketplace snapshots here and omits only a remote plugin's path;
-            # the folder counts only when it is a clone of the registered source, upgrade if Codex reports roots per plugin.
+            # Codex 0.177.4 keeps Git marketplace snapshots here and omits only a remote plugin's path;
+            # the folder counts only when it is a clone of the registered source.
             snapshot = home / '.tmp/marketplaces' / own
             try:
                 same = (Path(self.git('rev-parse', '--show-toplevel', cwd=snapshot, stage='git-marketplace-root')) == snapshot and

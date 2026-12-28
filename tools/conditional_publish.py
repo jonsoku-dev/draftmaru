@@ -174,7 +174,7 @@ def publish(parent, name, data, baseline, *, write, limit=None, new_mode=0o644, 
                     # Exchange can change ctime even if the inode and bytes match.
                     if displaced != before or signature(moved)[:-1] != signature(info)[:-1]:
                         raise PublishConflict(recovery)
-                    # shortcut: atomic saves are covered, later writes through old descriptors need retained backups.
+                    # A program that still has the old file open can write into it unseen. No system call reports that.
                     keep = False
             finally:
                 if not keep:

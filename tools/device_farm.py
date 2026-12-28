@@ -835,7 +835,7 @@ def _execute_single_run(
             while True:
                 obs = driver.observe()
                 detected_framework, normalized_nodes = _read_tree(obs, target)
-                # shortcut: a clock or an animation that moves in between also counts as an answer, until a touch can be traced in the app.
+                # A clock or an animation that moves in between also counts as an answer. The device does not say what a touch caused.
                 unchanged = before == (normalized_nodes, obs['png'])
                 if not unchanged or time.monotonic() > answer_until:
                     break

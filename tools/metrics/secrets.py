@@ -108,8 +108,8 @@ class SecretResolver:
         return findings
 
 
-# shortcut: pattern scrubbing cannot recognise unmarked secrets (a bare random string with no key, prefix or
-# known value); callers pass resolved credentials as `known`, upgrade to entropy checks if that gap matters.
+# A bare random string without a key, a prefix or a known value stays. A check of its randomness would also remove the digests and
+# IDs that the reports need. So callers pass the credentials that they read as `known`.
 _PRIVATE_KEY = re.compile(
     r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)', re.DOTALL)
 _URL = re.compile(r'\b[a-z][a-z0-9+.-]{0,31}://[^\s"\'<>]+', re.IGNORECASE)

@@ -62,7 +62,7 @@ def script_of(text):
 
 
 def text_em(text):
-    """Estimated advance width in em. shortcut: averages instead of font metrics, replace when the bridge reports line boxes."""
+    """Estimated advance width in em, from averages. Where the letters of a text really are, the bridge says in ``ink``."""
     total = 0.0
     for c in text:
         if '가' <= c <= '힣':

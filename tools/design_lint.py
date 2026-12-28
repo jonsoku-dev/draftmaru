@@ -154,6 +154,8 @@ class Lint:
     def ink_part(self, node):
         """Where the glyphs are inside a text box that may be much wider than its text."""
         w, h = node.get('w', 0), node.get('h', 0)
+        if ink := node['text'].get('ink'):
+            return max(0, ink[0]), 0, min(w, ink[0] + ink[2]) - max(0, ink[0]), h
         wide = min(w, max(text_em(line) for line in node['text']['characters'].split('\n')) * main_size(node))
         align = node['text'].get('align', 'LEFT')
         x = w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0
@@ -279,10 +281,12 @@ class Lint:
         return {'op': 'text-range', 'target': node['id'], 'ranges': [{'start': seg['start'], 'end': seg['end'], 'props': props}]}
 
     def lines(self, node, size, line, taller=0):
-        """Rendered line count: exact from an auto-height box, estimated for a fixed one. ``taller``: what the highest part of the text adds to a line of this height."""
+        """Rendered line count: exact from an auto-height box or from its letters, else estimated. ``taller``: what the highest part of the text adds to a line of this height."""
         text, h = node['text'], node.get('h', 0)
         if text.get('autoResize') in ('WIDTH_AND_HEIGHT', 'HEIGHT'):
             return max(1, round((h - taller) / line))
+        if ink := text.get('ink'):
+            return max(1, round((ink[3] - size * .9) / line) + 1)
         w = max(1, node.get('w', 1))
         return sum(max(1, math.ceil(text_em(p) * size / w)) for p in text['characters'].split('\n'))
 

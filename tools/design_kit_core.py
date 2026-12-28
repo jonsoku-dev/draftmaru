@@ -382,9 +382,6 @@ class Kit:
                     node['minHeight'] = node['maxHeight'] = node.pop('h')
                 elif not filled and all(isinstance(item, dict) for item in node.get('size', [0])):
                     (node['minWidth'], node['minHeight']) = (node['maxWidth'], node['maxHeight']) = node.pop('size')
-            # shortcut: what is left, above all instances, gets the token's value and not a binding; bind it once the bridge keeps the other side.
-            for side in {'w', 'h', 'size'} & node.keys():
-                node[side] = [self.plain(item) for item in node[side]] if side == 'size' else self.plain(node[side])
             if 'children' in node:
                 node['children'] = [walk(child, child.get('_as') or f'{name}/{child.get("_at", at)}{child["type"][:2].lower()}') for at, child in enumerate(node['children'])]
             return node

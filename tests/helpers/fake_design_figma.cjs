@@ -900,11 +900,10 @@ function createFakeFigma(options = {}) {
       const value = resolve(item.id);
       if (field === 'characters') { needText(rec, 'setBoundVariable'); setters.characters(rec, String(value)); }
       else if (field === 'width' || field === 'height') {
-        // Only the bound axis becomes fixed; the other one keeps hugging or filling.
+        // An axis that hugs or fills keeps its size, as in Figma 126.12; the binding is noted all the same.
         if (!(value >= 0.01)) fail('setBoundVariable', `Expected value >= 0.01, received ${value}`);
         const {w, h} = box(rec), axis = field === 'width' ? 'H' : 'V';
-        if (has(rec.type, 'layoutSizingHorizontal')) setSizing(rec, axis, 'FIXED');
-        size(rec, axis === 'H' ? value : w, axis === 'V' ? value : h);
+        if (!has(rec.type, 'layoutSizingHorizontal') || sizing(rec, axis) === 'FIXED') size(rec, axis === 'H' ? value : w, axis === 'V' ? value : h);
         finish(rec, field);
       }
       else writeField(rec, field, value);

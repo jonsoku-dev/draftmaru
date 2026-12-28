@@ -31,7 +31,7 @@ _LUM_R, _LUM_G, _LUM_B = ([weight * value for value in range(256)] for weight in
 _MASKED = 256
 _HEAT = [bytes(4) if delta <= _PIXEL_DELTA_THRESHOLD else bytes((239, 68, 68, min(220, 96 + (delta >> 1))))
          for delta in range(256)] + [b'\x38\xbd\xf8\x48']
-# shortcut: about 4 MiB per comparison, raise it when real screens have more different tiles.
+# Scores that are kept for equal tiles, at most about 4 MiB. Later tiles are scored again, which changes the time and not the result.
 _MAX_SCORED_TILES = 4096
 _SWAR_HI_BASE = 511
 _MAX_SWAR_CACHE = 64

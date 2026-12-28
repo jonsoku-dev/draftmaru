@@ -551,9 +551,12 @@ function designOpsReferences(ctx, node, value) {
   return result;
 }
 
-async function designOpsBind(ctx, node, field, value) {
+async function designOpsBind(ctx, node, field, value, props) {
   const variable = value === null ? null : designOpsVariable(ctx, value);
   if (variable && field === 'fontFamily') await designOpsNeedFamilies(ctx, variable, node, node.id);
+  // Figma notes the variable of a side that hugs or fills, but does not use its size. The other side keeps its sizing.
+  const sizing = variable && {width: 'layoutSizingHorizontal', height: 'layoutSizingVertical'}[field];
+  if (sizing && !props[sizing] && node[sizing] && node[sizing] !== 'FIXED') node[sizing] = 'FIXED';
   node.setBoundVariable(field, variable);
   return variable ? variable.id : null;
 }
@@ -634,7 +637,7 @@ function designOpsWriteProp(ctx, node, name, value, props) {
     })();
     case 'bind': return (async () => {
       const result = {};
-      for (const field of Object.keys(value)) result[field] = await designOpsBind(ctx, node, field, value[field]);
+      for (const field of Object.keys(value)) result[field] = await designOpsBind(ctx, node, field, value[field], props);
       return result;
     })();
     default: {

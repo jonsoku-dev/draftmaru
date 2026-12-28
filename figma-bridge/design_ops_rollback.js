@@ -82,8 +82,8 @@ async function designOpsLeftovers(ctx) {
 const DESIGN_OPS_DRAWN = ['children', 'absoluteBoundingBox', 'absoluteRenderBounds', 'relativeTransform', 'size', 'fillGeometry', 'strokeGeometry'];
 
 /* The layers of the page, the styles and the variables as they are now. A batch reads them once before it starts, when it may need Figma undo.
-   shortcut: exports the whole page, which can take seconds on a page with tens of thousands of layers; ask Figma for a list of changes
-   when the Plugin API says which ones the plugin made itself. */
+   This exports the whole page, which can take seconds on a page with tens of thousands of layers: the Plugin API does not say which
+   changes the plugin made itself. */
 async function designOpsFileState(ctx) {
   const local = designOpsLocal(ctx), items = new Map(), layers = new Map();
   const add = (list, kind, names) => { for (const item of list) items.set(item.id, {name: `${kind} "${item.name}"`, own: Object.fromEntries(names.filter(name => name in item).map(name => [name, designOpsPlain(item[name])]))}); };

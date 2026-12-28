@@ -1248,7 +1248,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     return new DOMMatrix((angle?`rotate3d(${x},${y},${z},${angle}) `:'')+`scale3d(${scale[0]},${scale[1]??scale[0]},${scale[2]??1}) `+(!s.transform||s.transform==='none'?'':s.transform));
   }
   // The back of a flip card with backface-visibility:hidden. `node` is missing for ::before and ::after.
-  // shortcut: ignores perspective, which matters only for a side that is seen almost edge-on.
+  // It leaves perspective out, which matters only for a side that is seen almost edge-on: the browser does not tell where the eye is.
   function facesAway(style, node, up) {
     // An element with display:contents has no box, so it neither has a back nor stands between a card and its sides.
     if(style.backfaceVisibility!=='hidden'||style.display==='contents')return false;

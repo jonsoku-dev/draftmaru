@@ -632,6 +632,16 @@ class Interface(unittest.TestCase):
         clip = lambda along: 'text-clipped' in found(page(box('Tilted', 200, 60, [inside(along)], x=60, y=300, rotation=30, clips=True)))
         self.assertEqual((clip(20), clip(170)), (False, True))
 
+    def test_the_letters_that_figma_measured_count_before_the_estimate(self):
+        overlap = lambda **ink: 'text-overlap' in found(page(text('illicit illicit', 14, w=200, h=20, x=40, y=40, **ink), text('Beside', 14, x=95, y=40)))
+        measured = text('illicit illicit', 14, w=200, h=20, x=40, y=40)
+        measured['text']['ink'] = [0, 4, 50, 12]
+        self.assertTrue(overlap(), 'the estimate is wider than these narrow letters')
+        self.assertFalse('text-overlap' in found(page(measured, text('Beside', 14, x=95, y=40))))
+        tall = text('One line by the estimate', 14, w=400, h=20, x=40, y=40)
+        tall['text'].update(autoResize='NONE', ink=[0, 3, 180, 53])
+        self.assertIn('text-clipped', found(page(tall)), 'the letters need three lines')
+
     def test_an_alias_takes_the_mode_of_its_own_collection(self):
         alias, modes = {'type': 'VARIABLE_ALIAS', 'id': 'VariableID:1:1'}, lambda key: [{'id': f'{key}:0', 'name': 'Light'}, {'id': f'{key}:1', 'name': 'Dark'}]
         tokens = lint.variable_tokens([

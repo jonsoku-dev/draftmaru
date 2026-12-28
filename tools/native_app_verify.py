@@ -685,7 +685,7 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
 
 def _unchanged(earlier: list[dict], action: str, nodes: list[dict] | None, digest: str) -> bool:
     """Whether a step that should change the screen left it as the step before did."""
-    # shortcut: a clock or an animation that moves in between also counts as an answer, until a touch can be traced in the app.
+    # A clock or an animation that moves in between also counts as an answer. The device does not say what a touch caused.
     return action in native_app_tree.EFFECT_ACTIONS and bool(earlier) and (earlier[-1]['nodes'], earlier[-1]['sha256']) == (nodes, digest)
 
 
