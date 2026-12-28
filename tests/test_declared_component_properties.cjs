@@ -176,14 +176,15 @@ test('snapshots verify declared live structure, preserve valid reused overrides,
   assert.throws(()=>vm.runInContext('verifyDeclaredComponentReadback(PAYLOAD,observed,{preserveInstanceOverrides:true})',context),/layer reference/);
 });
 
-test('normal import rolls back only newly created page, styles and variables on property API failure',async()=>{
+for(const mine of [false,true])test(`normal import rolls back only newly created page, styles and variables on property API failure${mine?', and keeps the layer of a person':''}`,async()=>{
   const {context,figma,Node}=fixture();
   const created={pages:[],styles:[],variables:[],collections:[]};
   const previous=new Node('PAGE');figma.currentPage=previous;
   Node.prototype.remove=function(){this.removed=true;if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);};
   Node.prototype.setBoundVariable=function(field,variable){this.boundVariables={...this.boundVariables,[field]:{type:'VARIABLE_ALIAS',id:variable.id}};};
   Node.prototype.setTextStyleIdAsync=async function(id){this.textStyleId=id;};
-  figma.loadFontAsync=async()=>{};figma.setCurrentPageAsync=async page=>{figma.currentPage=page;};
+  figma.loadFontAsync=async()=>{};figma.setCurrentPageAsync=async page=>{figma.currentPage=page;if(mine&&page!==previous)page.appendChild(note);};
+  const note=new Node('FRAME');previous.appendChild(note);
   figma.createPage=()=>{const page=new Node('PAGE');created.pages.push(page);return page;};
   figma.createFrame=()=>new Node('FRAME');
   figma.createTextStyle=()=>{const style=new Node('TEXT_STYLE');created.styles.push(style);return style;};
@@ -202,8 +203,9 @@ test('normal import rolls back only newly created page, styles and variables on 
   const space={kind:'spacing',token:'space/gap',native_type:'FLOAT',native_value:8};
   context.PAYLOAD.foundations={roles:[type,space,{kind:'color',token:'color/ink',name:'Ink',native_type:'COLOR',native_value:{r:0,g:0,b:0,a:1}}],auxiliary_type:type,auxiliary_space:space};
   Object.assign(context,{validateProductionColors(){},imports:async()=>[],text(value){return Object.assign(new Node('TEXT'),{characters:value,fontName:{family:'Arial',style:'Regular'}});}});
-  await assert.rejects(vm.runInContext('importDesign(false)',context),/Native declared component property API unavailable/);
+  await assert.rejects(vm.runInContext('importDesign(false)',context),error=>/Native declared component property API unavailable/.test(error.message)&&/without a Draftmaru mark/.test(error.message)===mine);
   assert.equal(figma.currentPage,previous);assert.equal(previous.removed,undefined);
+  if(mine){const [page]=created.pages.splice(0);assert.equal(page.removed,undefined);assert.deepEqual(page.children,[note]);assert.equal(note.removed,undefined);assert.equal(page.getPluginData('draftmaru'),'');created.pages.push({removed:true});}
   for(const values of Object.values(created)) {assert(values.length);assert(values.every(node=>node.removed),'only attempted import objects are removed');}
 });
 

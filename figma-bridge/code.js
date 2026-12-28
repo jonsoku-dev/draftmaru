@@ -1164,6 +1164,7 @@ async function importDesign(fresh) {
     for (const [index, screen] of PAYLOAD.screens.entries()) {
       const frame = figma.createFrame();
       page.appendChild(frame);
+      metadata(frame, screen.id, { kind: "screen", trace: screen.trace || [], annotation: screen.annotation || "" });
       frame.name = `${screen.id} · ${screen.title}`;
       const screenWidth = Number.isFinite(screen.width) && screen.width > 0 ? screen.width : 390;
       layout(frame, screenWidth, 24);
@@ -1182,7 +1183,6 @@ async function importDesign(fresh) {
       if (Array.isArray(screen.effects) && screen.effects.length) {
         await applyLocalEffectStyle(frame, `Elevation/Screen/${screen.id}`, screen.effects);
       }
-      metadata(frame, screen.id, { kind: "screen", trace: screen.trace || [], annotation: screen.annotation || "" });
       annotate(frame, PAYLOAD.native_handoff.required_annotations[screen.id]);
       screens.set(screen.id, frame);
       for (const [elementIndex, element] of screen.elements.entries()) {
@@ -1190,6 +1190,7 @@ async function importDesign(fresh) {
         if (element.kind === "component") {
           const main = components.get(JSON.stringify([element.component, element.variant]));
           node = main.createInstance();
+          frame.appendChild(node);
           const label = node.findOne(child => child.type === "TEXT" && !child.name?.startsWith("text:"));
           const labelKey = info(main).label_property_key;
           const explicitLabelOverrideEntry = Object.entries(PAYLOAD.components[element.component]?.properties || {}).find(([pid, p]) => p?.type === "TEXT" && p?.target === "label" && Object.prototype.hasOwnProperty.call(element.property_values || {}, pid));
@@ -1317,10 +1318,11 @@ async function importDesign(fresh) {
     // Only objects created by this attempt are removed; existing imports and user edits are never touched.
     // Someone else in the file can delete the page that was open before.
     await figma.setCurrentPageAsync(!previousPage.removed ? previousPage : figma.root.children.find(other => other.id !== page?.id) || figma.createPage());
-    if (page && !page.removed) page.remove();
+    const kept = page && !page.removed ? nativeRemoveMadePage(page, KEY) : '';
     for (const style of createdStyles) if (!style.removed) style.remove();
     for (const variable of createdVariables) if (!variable.removed) variable.remove();
     if (collection && !collection.removed) collection.remove();
+    if (kept) throw Error(`${String(error.message || error)} · ${kept}`);
     throw error;
   }
 }

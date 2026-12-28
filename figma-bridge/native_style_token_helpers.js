@@ -199,6 +199,15 @@ async function nativeApplyLocalStyle(node, value, { field, idField, setId, saved
   return { style: null, reused: false };
 }
 
+/* Removes the page that a failed run made. A top layer without a mark can belong to a person, so it stays with its page.
+   Returns what stayed, or an empty text. */
+function nativeRemoveMadePage(page, ownerKey) {
+  const made = page.children.filter(node => node.getPluginData('semanticKey'));
+  if (made.length === page.children.length) { page.remove(); return ''; }
+  for (const node of made) node.remove();
+  page.setPluginData(ownerKey, '');
+  return `The page "${page.name}" stays, because it has layers without a Draftmaru mark.`;
+}
 async function nativeApplyLocalGridStyle(figma, frame, grids, ...rest) {
   try {
     return await nativeApplyLocalStyle(frame, grids, { field: 'layoutGrids', idField: 'gridStyleId', setId: 'setGridStyleIdAsync',
