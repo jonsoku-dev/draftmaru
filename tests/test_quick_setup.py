@@ -550,6 +550,17 @@ class RunTests(unittest.TestCase):
             self.assertEqual(stop.exception.code, code)
             self.assertIn(version, str(stop.exception))
 
+    def test_a_codex_that_does_not_answer_stops_the_setup(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        codex = folder / 'codex'
+        codex.write_text('#!/bin/sh\n[ "$1" = --version ] && echo "codex-cli 9.0.0" && exit\nexec sleep 20\n')
+        codex.chmod(0o755)
+        with mock.patch.dict(os.environ, PATH=f'{folder}{os.pathsep}{os.environ["PATH"]}'), mock.patch.object(quick_setup, 'CODEX_SECONDS', 1, create=True), \
+                self.assertRaisesRegex(quick_setup.SetupStop, 'No answer within 1 seconds') as stop:
+            quick_setup.reply(['codex', 'plugin'], 'Failed.', 'install-failed')
+        self.assertEqual(stop.exception.code, 'install-failed')
+
     def test_in_wsl_figma_gets_a_windows_path_and_windows_parts_are_refused(self):
         calls = []
 

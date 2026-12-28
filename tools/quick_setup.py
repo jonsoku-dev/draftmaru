@@ -200,12 +200,19 @@ def open_page(board):
     return server
 
 
+CODEX_SECONDS = 300  # The first copy of the plugin over a slow connection takes a while.
+
+
 def say(text=''):
     print(text, flush=True)
 
 
 def run(args, **options):
-    return subprocess.run([str(arg) for arg in args], capture_output=True, text=True, **options)
+    args = [str(arg) for arg in args]
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=CODEX_SECONDS if args[0] == 'codex' else None, **options)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, '', f'No answer within {CODEX_SECONDS} seconds.')
 
 
 def in_wsl():
