@@ -104,6 +104,7 @@ Draftmaru supports Codex and Claude Code. The table names what was checked on ea
 - Releases: [versions and GitHub Releases](#versions-and-github-releases), [changelog format](#changelog-format)
 - New releases of the original: [changelog](CHANGELOG.md)
 - Embedded documentation: its version and source links follow the newest release in `CHANGELOG.md`. After you add your own release, set your repository URL in `docs/site/release-links.cjs` and [rebuild the site](docs/site/README.md).
+- To make your repository the original, from which installs are updated: [hand over to an organization](docs/handover.md)
 
 The tests of the original still pass after you change the name and version. The rest of this page is for contributors to the original, and for forks that want the same process.
 

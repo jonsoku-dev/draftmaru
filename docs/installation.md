@@ -828,6 +828,8 @@ You need no permission from the original, and you do not have to follow its vers
 
 To send an update, push the new version. Each person then follows [update or roll back](#updates).
 
+To have installs compared with your repository and updated from it, make it the original with [the handover steps](handover.md).
+
 <a id="troubleshooting"></a>
 
 ## Troubleshooting

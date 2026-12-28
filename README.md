@@ -65,6 +65,7 @@ After methods A to H, [connect Figma](docs/installation.md#register-workspace): 
 |---|---|
 | [Installation](docs/installation.md) | Install, connect Figma, update, roll back, and fix setup problems |
 | [Usage guide](docs/guide.md) | Create, review, edit, inspect and sync designs |
+| [Handover](docs/handover.md) | Make your organization's repository the original |
 | [Changelog](CHANGELOG.md) | See what changed in each version |
 | [Contributing](CONTRIBUTING.md) | Change the code, run the tests, or publish your own copy |
 | [Specifications](specs/README.md) | Look up requirements and acceptance criteria |
