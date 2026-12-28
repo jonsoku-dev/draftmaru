@@ -54,7 +54,7 @@ async function controlRequest(route, body, readResult = false) {
   let timer;
   try {
     const reply = await Promise.race([
-      controlPanelRequest({url: config.url + '/control/' + route, timeoutMs, maxBytes: responseLimit, options: {
+      controlPanelRequest({url: config.url + '/control/' + route, timeoutMs, maxBytes: responseLimit, repeatWhileBusy: route === 'native-started', options: {
         method: 'POST', headers: {'Authorization': 'Bearer ' + config.token, 'Content-Type':'application/json'}, body: encoded
       }}),
       new Promise((_, reject) => {timer = setTimeout(() => reject(Object.assign(Error('Local command request timed out'), {code: 'request-timeout'})), timeoutMs);})

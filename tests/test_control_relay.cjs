@@ -49,7 +49,7 @@ test('the panel repeats a start notice until the plugin asks for something else 
   t.mock.timers.enable({apis:['setInterval']});
   const close = relayControlRequests(() => {}, panel, async (url, init) => {sent.push([url.split('/').pop(), init.body]); return new Response('{}');});
   const ask = route => panel.dispatchEvent(Object.assign(new Event('message'), {data:{pluginMessage:{type:'workspace-control-request', ...request,
-    url:'http://localhost:43180/control/' + route}}}));
+    url:'http://localhost:43180/control/' + route, repeatWhileBusy:route === 'native-started'}}}));
   ask('poll'); t.mock.timers.tick(30_000);
   ask('native-started'); t.mock.timers.tick(30_000);
   assert.deepEqual(sent, [['poll', '{}'], ...Array(4).fill(['native-started', '{}'])]);

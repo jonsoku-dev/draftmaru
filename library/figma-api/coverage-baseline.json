@@ -8537,7 +8537,7 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "f1a738271b8deb2eb3e8ebb91915077eff3681a3853499430770ce0499156d26"
+      "sha256": "c32750e60859b25add8dd3056e7f3ab687573ae0dece32b4a71a0396148295a0"
     },
     {
       "path": "figma-bridge/workspace_host.js",
@@ -8549,7 +8549,7 @@
     },
     {
       "path": "figma-bridge/workspace_transport.js",
-      "sha256": "35ef5450c001bad900d54d21206606ff5a99e3b6d9efd0f3144528949150237d"
+      "sha256": "e7ffd53318565e5b90c2b08d5e6fb922de02bea4d1759c12d7f191f992e86eb4"
     },
     {
       "path": "library/figma-recipes/bundled/design-shapes.js",

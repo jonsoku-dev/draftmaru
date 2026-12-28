@@ -25,7 +25,7 @@ export function relayControlRequests(send, panel = window, request = fetch) {
     const message = event.data?.pluginMessage;
     if (message?.type !== 'workspace-control-request') return;
     clearInterval(alive);
-    if (String(message.url).endsWith('/control/native-started')) alive = setInterval(() => answer(message, request), aliveMs);
+    if (message.repeatWhileBusy) alive = setInterval(() => answer(message, request), aliveMs);
     send(await answer(message, request));
   };
   panel.addEventListener('message', receive);

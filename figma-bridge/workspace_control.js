@@ -38,13 +38,14 @@ function controlPrimaryTarget() {
   }
 }
 
+const CONTROL_RESEND_MS = 5000;
 // The server takes the same result only once, so a result without an answer can be sent again.
 async function controlSendResult(receipt, large) {
   for (let left = 2; ; left--) {
     try {return await controlRequest('result', receipt, large);}
     catch (error) {
       if (!left || !['server-unreachable', 'request-timeout'].includes(error?.code)) throw error;
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      await new Promise(resolve => setTimeout(resolve, CONTROL_RESEND_MS));
     }
   }
 }
