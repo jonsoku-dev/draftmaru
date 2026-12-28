@@ -40,6 +40,7 @@ def check():
             shutil.unpack_archive(root/'release.tar',folder)
         (root/'release.tar').unlink()
         def runner(argv,**opts):
+            argv=[arg for arg in argv if arg not in ('-c','features.remote_plugin=false')]
             if argv[:3]==['codex','plugin','list']:
                 record={'name':'draftmaru','marketplaceName':'draftmaru-local','pluginId':'draftmaru@draftmaru-local',
                         'installed':True,'enabled':True,'version':'1.0.0'}
