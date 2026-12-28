@@ -309,6 +309,35 @@ test('a repeated component lab does not watch the layers that a person added', a
   assert.equal((await h.run(plan)).native_edit.applied, true);
 });
 
+test('a web import that fails before its last write keeps the variables and styles of a frame that a person edited', async () => {
+  const importing = async edit => {
+    const {figma, page} = createFakeFigma({webImport: true, fonts: [FONT, {family: 'Inter', style: 'Medium'}]});
+    figma.fileKey = 'lastread';
+    const context = loadBridgeContext(['web_design'], {figma, NATIVE_EDIT_SHA256: 'a'.repeat(64), nativeEditScope: () => {}, nativeEditDiscovery: async () => ({}), setTimeout, clearTimeout});
+    const text = (characters, y) => ({id: `text-${y}`, kind: 'text', path: [], box: {x: 20, y, width: 200, height: 24}, text: {characters, fontFamily: 'Inter', fontSize: 16, fontWeight: 400, lineHeight: 24, color: '#111111'}});
+    const tab = (id, y) => ({id, kind: 'frame', path: [], box: {x: 20, y, width: 200, height: 40}, paint: {background: '#eeeeee'}});
+    const screens = [1, 2].map(at => ({id: `WEB-tabs-${at}`, title: `Tab ${at}`, layout: {width: 390, height: 400, background: '#ffffff'}, elements: [tab('tab-a', 100), tab('tab-b', 160), text(`State ${at}`, 20)]}));
+    const click = (from, to, control) => ({id: `edge-${from}`, from: `tab-${from}`, to: `tab-${to}`, trigger: 'click', controlElementId: control, observed: true, evidence: {path: 'a.png', sha256: 'd'.repeat(64)}});
+    const web_design = {schema: 'draftmaru-web-design-v1', graph_id: 'kept', graph_sha256: 'a'.repeat(64), assets: {}, web_tokens: {'--ink': {type: 'color', value: '#111111'}}, screens,
+      tabs: {frameKey: 'tabs', initialState: 'tab-1', states: screens.map((screen, index) => ({id: `tab-${index + 1}`, screenId: screen.id, index, label: `Tab ${index + 1}`, contentSha256: String(index).repeat(64), capture: {path: 's.png', sha256: 'c'.repeat(64)}})),
+        transitions: [click(1, 2, 'tab-b'), click(2, 1, 'tab-a')]}};
+    const frames = () => page.children.filter(node => node.type === 'FRAME' && node.getPluginData('draftmaru-web-design-id'));
+    const create = figma.createFrame;
+    figma.createFrame = () => {
+      if (frames().length === 2 && frames()[1].getPluginData('draftmaru-web-scene-fingerprint')) { edit?.(frames()[0]); throw Error('boom'); }
+      return create();
+    };
+    const count = async () => [frames().length, (await figma.getLocalTextStylesAsync()).length > 0, (await figma.variables.getLocalVariablesAsync()).length > 0];
+    await assert.rejects(context.webApply(figma, {schema: 'plan', file_key: 'lastread', page_id: page.id, web_design}), /boom/);
+    return {frames, count: await count()};
+  };
+  const kept = await importing(frame => { frame.name = 'Mine'; });
+  assert.deepEqual(kept.count, [1, true, true]);
+  assert.equal(kept.frames()[0].name, 'Mine');
+  assert.ok(kept.frames()[0].findAll(node => node.type === 'TEXT').every(node => node.textStyleId));
+  assert.deepEqual((await importing()).count, [0, false, false]);
+});
+
 test('the operation detail can show every one of these conflicts', () => {
   assert.ok(readbacks.length > 20);
   const read = "import json, sys; sys.path.insert(0, 'tools'); from figma_control import conflict_detail; [conflict_detail(row) for row in json.load(sys.stdin)]";

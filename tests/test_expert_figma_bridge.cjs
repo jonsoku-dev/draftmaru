@@ -775,6 +775,7 @@ function auditImport() {
     getNodeByIdAsync: async id => page.findOne(n => n.id === id) || null,
   };
   const ctx = vm.createContext({
+    NATIVE_EDIT_SHA256: 'a'.repeat(64),
     setTimeout,
     clearTimeout,
     figma,

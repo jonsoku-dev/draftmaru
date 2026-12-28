@@ -1176,6 +1176,8 @@ function webSceneValue(node, includeTextStyle = true, includeMaskState = true) {
 
 function webSceneHash(node, includeTextStyle = true, includeMaskState = true) {
   const scene = webSceneValue(node, includeTextStyle, includeMaskState);
+  // Since version 3, the place of the frame belongs to the person who arranges the page.
+  if (node.getPluginData(WEB_SCENE_VERSION) === '3') scene.x = scene.y = null;
   const source = JSON.stringify(scene);
   const states = [2166136261, 2246822519, 3266489917, 668265263];
   for (let index = 0; index < source.length; index++) {
@@ -1189,7 +1191,7 @@ function webSceneHash(node, includeTextStyle = true, includeMaskState = true) {
 
 function webSceneMatches(node) {
   const stored = node.getPluginData(WEB_SCENE_HASH);
-  if (node.getPluginData(WEB_SCENE_VERSION) === '2') {
+  if (['2', '3'].includes(node.getPluginData(WEB_SCENE_VERSION))) {
     return stored === webSceneHash(node) || stored === webSceneHash(node, false);
   }
   // Unversioned imports can still carry the current exact scene digest. This
@@ -2618,7 +2620,7 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
   root.fills = screen.layout.background ? [webSolid(screen.layout.background)] : [];
   root.setPluginData(WEB_DESIGN_KEY, `${graph.graph_id}/${screen.id}`);
   root.setPluginData(WEB_DESIGN_HASH, graph.graph_sha256);
-  root.setPluginData(WEB_SCENE_VERSION, '2');
+  root.setPluginData(WEB_SCENE_VERSION, '3');
   figma.currentPage.appendChild(root);
 
   const frameElements = screen.elements.filter(element => element.kind === 'frame');
@@ -2936,10 +2938,12 @@ async function webRead(figma, plan) {
 }
 
 function webLateChanges(figma, plan, receipts) {
-  const frame = id => figma.currentPage.children.find(node => node.id === id);
-  const links = () => webInteractionRead(figma, plan), noted = links();
+  // A person may open another page meanwhile.
+  const page = figma.currentPage, frame = id => page.children.find(node => node.id === id);
+  const links = () => webInteractionRead({ currentPage: page }, plan), noted = links();
   return nativeLateChanges([
-    ...receipts.map(({ frame_id }) => frame(frame_id)).map(node => ({ node, field: 'screen', read: () => webSceneMatches(node) })),
+    ...receipts.map(({ frame_id }) => frame(frame_id)).map(node => ({ node, field: 'screen', read: () => node.parent.id === page.id && webSceneMatches(node) })),
+    ...receipts.filter(({ reused }) => !reused).flatMap(({ frame_id }) => nativeLateTree(frame(frame_id))).filter(({ node }) => !node.getPluginData(WEB_HOTSPOT)),
     ...(noted ? [...noted.states.map(({ frame_id }, at) => ({ node: frame(frame_id), field: 'prototype', read: () => links().states[at] })),
       { node: frame(noted.flow_start_node_id), field: 'flowStartingPoints', read: () => links().flow_start }] : []),
   ]);
@@ -2997,6 +3001,7 @@ async function webApply(figma, plan) {
   let synchronousFailure = true;
   let totalPreviewBytes = 0;
   let interactionReadback = null;
+  let changed = () => [];
   let stage = "preparing the screen";
   try {
     const resourcesBefore = await webSnapshotFileResources(figma, page, plan.web_design);
@@ -3110,7 +3115,7 @@ async function webApply(figma, plan) {
       graph_sha256:plan.web_design.graph_sha256,screens:receipts};
     stage = "linking prototype states";
     interactionReadback = await webInteractionApply(figma, plan, new Set(receipts.filter(s => !s.reused).map(s => s.frame_id)));
-    const changed = webLateChanges(figma, plan, receipts);
+    changed = webLateChanges(figma, plan, receipts);
     stage = "reading native nodes";
     const readback = await webBounded(nativeEditDiscovery(figma, plan), 30_000, 'Timed out during actual native discovery');
     nativeEditScope(figma, plan);
@@ -3161,8 +3166,11 @@ async function webApply(figma, plan) {
     return { receipt: {...receipt, resource_audit, section_node_id, ...(interactionReadback ? webInteractionReceipt(figma, plan) : {})}, readback, changed };
   } catch (error) {
     if (webInteraction(plan.web_design)) error = Error(stage + ": " + String(error.message || error));
+    const late = changed();
+    if (late.length) throw nativeLateError(figma, late, true, String(error.message || error));
     error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure);
-    for (const asset of createdAssets.reverse()) {
+    // A frame that stays needs its variables and styles.
+    if (!error.webDesignRollbackConflicts.length) for (const asset of createdAssets.reverse()) {
       try { asset?.remove?.(); } catch (_) {}
     }
     error.rollback_conflicts = error.webDesignRollbackConflicts.map(id => ({ node_id: id, reason: 'Changed after creation; preserved during rollback' }));

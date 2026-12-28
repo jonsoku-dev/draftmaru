@@ -133,15 +133,16 @@ function harness(discovery = async () => ({ schema: 'draftmaru-graph-native-disc
     async listAvailableFontsAsync() { fontListReads++; return fonts; },
     async loadFontAsync(font) { fontLoads++; loadedFonts.add(fontKey(font)); },
   };
-  const context = vm.createContext({ figma, nativeEditScope: () => {}, nativeEditDiscovery: discovery, NATIVE_EDIT_SHA256: 'a'.repeat(64), setTimeout, clearTimeout });
+  const context = vm.createContext({ figma, nativeEditScope: () => result.scope?.(), nativeEditDiscovery: discovery, NATIVE_EDIT_SHA256: 'a'.repeat(64), setTimeout, clearTimeout });
   vm.runInContext(source, context);
-  return { figma, page, fonts, images, videos, imageSizeReads, timeline,
+  const result = { figma, page, fonts, images, videos, imageSizeReads, timeline,
     apply: plan => context.webApply(figma, plan),
     read: plan => context.webRead(figma, plan),
     sceneHash: (node, includeTextStyle = true) => context.webSceneHash(node, includeTextStyle),
     sceneHashLegacy: (node, includeTextStyle = true) => context.webSceneHash(node, includeTextStyle, false),
     counts: () => ({ fontListReads, fontLoads }),
     corruptInstances: value => { corruptInstanceLineHeight = value; } };
+  return result;
 }
 
 function plan() {
@@ -783,7 +784,7 @@ test('v0.30 scene fingerprint compatibility rejects legacy or newly edited mask 
   const currentPlan = plan();
   await current.apply(currentPlan);
   const root = current.page.children[0];
-  assert.equal(root.getPluginData('draftmaru-web-scene-version'), '2');
+  assert.equal(root.getPluginData('draftmaru-web-scene-version'), '3');
   root.maskType = 'VECTOR';
   assert.equal((await current.read(currentPlan)).screens[0].status, 'changed');
   root.setPluginData('draftmaru-web-scene-version', '');
@@ -1583,4 +1584,59 @@ test('a tab link that a person changes during the last read is reported and kept
   assert.equal(result.changed().length, 0);
   clean.page.flowStartingPoints = [];
   assert.deepEqual(JSON.parse(JSON.stringify(result.changed().map(row => row.field))), ['flowStartingPoints']);
+});
+
+function importWhile(during) {
+  const h = harness(async () => { await during(h, h.page.children.filter(node => node.type === 'FRAME')); return { schema: 'draftmaru-graph-native-discovery-v1' }; });
+  return h;
+}
+const conflictRows = rows => JSON.parse(JSON.stringify(rows.map(row => [row.node_id, row.field])));
+
+test('an imported frame that a person changes during the last read keeps every frame', async () => {
+  for (const edit of [
+    (h, [first]) => { first.findAll(node => node.type === 'TEXT')[0].characters = 'Mine'; },
+    (h, [first]) => { const section = new MockNode('SECTION'); h.page.appendChild(section); section.appendChild(first); },
+  ]) {
+    let frames;
+    const h = importWhile((h, found) => { frames = found; edit(h, found); });
+    await assert.rejects(h.apply(tabsPlan()), error => /nothing was undone/.test(error.message)
+      && conflictRows(error.rollback_conflicts).some(([id, field]) => id === frames[0].id && field === 'screen'));
+    assert.equal(frames.length, 2);
+    assert.ok(frames.every(frame => frame.parent));
+  }
+});
+
+test('another page that a person opens during the last read is no edit of the import', async () => {
+  const h = importWhile(h => { h.figma.currentPage = new MockNode('PAGE'); });
+  h.scope = () => { if (h.figma.currentPage !== h.page) throw Error('page changed'); };
+  await assert.rejects(h.apply(tabsPlan()), error => /page changed/.test(error.message) && !error.rollback_conflicts.length);
+  assert.equal(h.page.children.filter(node => node.type === 'FRAME').length, 0);
+});
+
+test('a person may move an imported frame during the import and before a repeat', async () => {
+  const h = importWhile((h, [first]) => { first.x += 900; first.y -= 40; });
+  const result = await h.apply(journeyPlan());
+  assert.deepEqual(conflictRows(result.changed()), []);
+  const frames = h.page.children.filter(node => node.type === 'FRAME');
+  assert.equal(frames.length, 2);
+  frames[1].x += 77;
+  const again = await h.apply(journeyPlan());
+  assert.deepEqual([...again.receipt.screens].map(screen => screen.reused), [true, true]);
+  assert.deepEqual([...(await h.read(journeyPlan())).screens].map(screen => screen.status), ['current', 'current']);
+
+  // A frame of an older version counts its place, as before.
+  frames[0].setPluginData('draftmaru-web-scene-version', '2');
+  frames[0].setPluginData('draftmaru-web-scene-fingerprint', h.sceneHash(frames[0]));
+  assert.equal((await h.read(journeyPlan())).screens[0].status, 'current');
+  frames[0].x += 1;
+  assert.equal((await h.read(journeyPlan())).screens[0].status, 'changed');
+});
+
+test('blend mode, spacing, size limits and variable modes that change during the last read are reported', async () => {
+  for (const [field, value] of [['blendMode', 'MULTIPLY'], ['itemSpacing', 24], ['minWidth', 80], ['explicitVariableModes', { tokens: 'dark' }]]) {
+    let layer;
+    const h = importWhile((h, [first]) => { layer = first.children[0]; layer[field] = value; });
+    assert.deepEqual(conflictRows((await h.apply(tabsPlan())).changed()), [[layer.id, 'layer']], field);
+  }
+  assert.deepEqual(conflictRows((await harness().apply(tabsPlan())).changed()), []);
 });
