@@ -195,17 +195,18 @@ for(const mine of [false,true])test(`normal import rolls back only newly created
     setBoundVariableForPaint:(paint,field,variable)=>({...paint,boundVariables:{[field]:{type:'VARIABLE_ALIAS',id:variable.id}}}),
   };
   const original=figma.combineAsVariants;
-  figma.combineAsVariants=(...args)=>{const set=original(...args);set.addComponentProperty=undefined;return set;};
+  figma.combineAsVariants=(...args)=>{const set=original(...args);set.addComponentProperty=undefined;if(mine)args[1].appendChild(inner);return set;};
+  const inner=Object.assign(new Node('FRAME'),{absoluteTransform:[[1,0,30],[0,1,40]]});inner.setPluginData('semanticKey','copied');
   context.PX_PER_REM=16;
   context.PAYLOAD.source_sha256='0'.repeat(64);context.PAYLOAD.selected_direction={};
   context.PAYLOAD.variable_values={'color.ink':['COLOR',{r:0,g:0,b:0,a:1}],'color.surface':['COLOR',{r:1,g:1,b:1,a:1}],'space.gap':['FLOAT',8],'font.body':['STRING','Arial'],'font.size':['FLOAT',16]};
   const type={kind:'typography',token:'font/size',native_type:'FLOAT',native_value:16};
   const space={kind:'spacing',token:'space/gap',native_type:'FLOAT',native_value:8};
   context.PAYLOAD.foundations={roles:[type,space,{kind:'color',token:'color/ink',name:'Ink',native_type:'COLOR',native_value:{r:0,g:0,b:0,a:1}}],auxiliary_type:type,auxiliary_space:space};
-  Object.assign(context,{validateProductionColors(){},imports:async()=>[],text(value){return Object.assign(new Node('TEXT'),{characters:value,fontName:{family:'Arial',style:'Regular'}});}});
-  await assert.rejects(vm.runInContext('importDesign(false)',context),error=>/Native declared component property API unavailable/.test(error.message)&&/without a Draftmaru mark/.test(error.message)===mine);
+  Object.assign(context,{validateProductionColors(){},imports:async()=>[],text(value){return context.nativeDrew(Object.assign(new Node('TEXT'),{characters:value,fontName:{family:'Arial',style:'Regular'}}));}});
+  await assert.rejects(vm.runInContext('importDesign(false)',context),error=>/Native declared component property API unavailable/.test(error.message)&&/layers that Draftmaru did not draw/.test(error.message)===mine);
   assert.equal(figma.currentPage,previous);assert.equal(previous.removed,undefined);
-  if(mine){const [page]=created.pages.splice(0);assert.equal(page.removed,undefined);assert.deepEqual(page.children,[note]);assert.equal(note.removed,undefined);assert.equal(page.getPluginData('draftmaru'),'');created.pages.push({removed:true});}
+  if(mine){const [page]=created.pages.splice(0);assert.equal(page.removed,undefined);assert.deepEqual(page.children,[note,inner]);assert.deepEqual([inner.removed,inner.x,inner.y],[undefined,30,40]);assert.equal(note.removed,undefined);assert.equal(page.getPluginData('draftmaru'),'');created.pages.push({removed:true});}
   for(const values of Object.values(created)) {assert(values.length);assert(values.every(node=>node.removed),'only attempted import objects are removed');}
 });
 

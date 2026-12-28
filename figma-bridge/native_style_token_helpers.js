@@ -199,14 +199,32 @@ async function nativeApplyLocalStyle(node, value, { field, idField, setId, saved
   return { style: null, reused: false };
 }
 
-/* Removes the page that a failed run made. A top layer without a mark can belong to a person, so it stays with its page.
-   Returns what stayed, or an empty text. */
+/* The layers that the run of this plugin has drawn itself. Everything else on its page belongs to a person. */
+const nativeDrawn = new Set();
+function nativeDrew(node, inside = false) {
+  for (const { id } of [node, ...(inside ? node.findAll(() => true) : [])]) nativeDrawn.add(id);
+  return node;
+}
+/* Removes the page that a failed run made. What a person put on it stays with the page.
+   A layer inside a drawn frame moves to the page and keeps its place. Returns what stayed, or an empty text. */
 function nativeRemoveMadePage(page, ownerKey) {
-  const made = page.children.filter(node => node.getPluginData('semanticKey'));
-  if (made.length === page.children.length) { page.remove(); return ''; }
-  for (const node of made) node.remove();
+  const drawn = page.children.filter(node => nativeDrawn.has(node.id));
+  const inside = [];
+  const look = node => {
+    if (!nativeDrawn.has(node.id)) inside.push(node);
+    else if (node.type !== 'INSTANCE') (node.children || []).forEach(look);
+  };
+  drawn.forEach(look);
+  if (drawn.length === page.children.length && !inside.length) { page.remove(); return ''; }
+  for (const node of inside) {
+    const [[, , x], [, , y]] = node.absoluteTransform;
+    page.appendChild(node);
+    node.x = x;
+    node.y = y;
+  }
+  for (const node of drawn) node.remove();
   page.setPluginData(ownerKey, '');
-  return `The page "${page.name}" stays, because it has layers without a Draftmaru mark.`;
+  return `The page "${page.name}" stays, because it has layers that Draftmaru did not draw.`;
 }
 async function nativeApplyLocalGridStyle(figma, frame, grids, ...rest) {
   try {

@@ -286,10 +286,12 @@ function markImportedInstanceSlots(instance, identity) {
 function bindDeclaredComponentProperties(components, definitions) {
   const done = new Set();
   const resolve = ref => components.get(JSON.stringify([ref.component, ref.variant]));
+  // The component recipe uses this function without the import, and it never removes a page.
+  const drew = typeof nativeDrew === "function" ? nativeDrew : node => node;
   const createOwnedTextNode = value => {
     const helper = /** @type {any} */ (globalThis).text;
     if (typeof helper === "function") return helper(value);
-    const node = figma.createText();
+    const node = drew(figma.createText());
     node.characters = value;
     return node;
   };
@@ -329,7 +331,7 @@ function bindDeclaredComponentProperties(components, definitions) {
       const textSlots = new Map(variants.map(main => [main, new Map()]));
       // Create real nested instances and named text children before assigning references.
       for (const prop of Object.values(properties)) if (prop.type === "INSTANCE_SWAP") for (const main of variants) {
-        const slot = resolve(prop.default_value).createInstance();
+        const slot = drew(resolve(prop.default_value).createInstance());
         main.appendChild(slot); slot.name = "slot:" + prop.target;
         markComponentSlot(slot, info(main).semantic_id + "/slot:" + prop.target, prop.target);
         slots.get(main).set(prop.target, slot);

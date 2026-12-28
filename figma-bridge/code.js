@@ -204,7 +204,7 @@ function layout(node, width, padding = 16) {
   node.itemSpacing = IMPORT_LAYOUT.frameGap;
 }
 function text(value, heading = false) {
-  const node = figma.createText();
+  const node = nativeDrew(figma.createText());
   node.fontName = authoredFont;
   const typeRole = PAYLOAD.foundations?.auxiliary_type;
   node.fontSize = typeRole ? typeRole.native_value : heading ? IMPORT_LAYOUT.fallbackHeading : IMPORT_LAYOUT.fallbackBody;
@@ -748,10 +748,12 @@ function markImportedInstanceSlots(instance, identity) {
 function bindDeclaredComponentProperties(components, definitions) {
   const done = new Set();
   const resolve = ref => components.get(JSON.stringify([ref.component, ref.variant]));
+  // The component recipe uses this function without the import, and it never removes a page.
+  const drew = typeof nativeDrew === "function" ? nativeDrew : node => node;
   const createOwnedTextNode = value => {
     const helper = /** @type {any} */ (globalThis).text;
     if (typeof helper === "function") return helper(value);
-    const node = figma.createText();
+    const node = drew(figma.createText());
     node.characters = value;
     return node;
   };
@@ -791,7 +793,7 @@ function bindDeclaredComponentProperties(components, definitions) {
       const textSlots = new Map(variants.map(main => [main, new Map()]));
       // Create real nested instances and named text children before assigning references.
       for (const prop of Object.values(properties)) if (prop.type === "INSTANCE_SWAP") for (const main of variants) {
-        const slot = resolve(prop.default_value).createInstance();
+        const slot = drew(resolve(prop.default_value).createInstance());
         main.appendChild(slot); slot.name = "slot:" + prop.target;
         markComponentSlot(slot, info(main).semantic_id + "/slot:" + prop.target, prop.target);
         slots.get(main).set(prop.target, slot);
@@ -1078,7 +1080,7 @@ async function importDesign(fresh) {
       }
       for (const child of node.children || []) await decorate(child);
     }
-    const library = figma.createFrame();
+    const library = nativeDrew(figma.createFrame());
     page.appendChild(library);
     library.name = "Reusable components";
     library.x = -480;
@@ -1096,7 +1098,7 @@ async function importDesign(fresh) {
       for (const group of groups) {
         const variants = [];
         for (const [variant, props] of group.variants) {
-          const node = figma.createComponent();
+          const node = nativeDrew(figma.createComponent());
           library.appendChild(node);
           node.name = `${name}/${variant}`;
           layout(node, 320);
@@ -1137,7 +1139,7 @@ async function importDesign(fresh) {
                 ? group.variantNames[variant]
                 : (group.preformatted ? variant : `${group.axis}=${variant}`);
             }
-            const set = figma.combineAsVariants(variants.map(([, node]) => node), library);
+            const set = nativeDrew(figma.combineAsVariants(variants.map(([, node]) => node), library));
             set.name = multiple ? `${name}/${group.axis}` : name;
             // Figma gives a new variant set a 5px corner radius; leave no unbound rendered radius on the container.
             if ('cornerRadius' in set) set.cornerRadius = 0;
@@ -1162,7 +1164,7 @@ async function importDesign(fresh) {
     const links = [];
     const gridStyles = new Map();
     for (const [index, screen] of PAYLOAD.screens.entries()) {
-      const frame = figma.createFrame();
+      const frame = nativeDrew(figma.createFrame());
       page.appendChild(frame);
       metadata(frame, screen.id, { kind: "screen", trace: screen.trace || [], annotation: screen.annotation || "" });
       frame.name = `${screen.id} · ${screen.title}`;
@@ -1189,7 +1191,7 @@ async function importDesign(fresh) {
         let node;
         if (element.kind === "component") {
           const main = components.get(JSON.stringify([element.component, element.variant]));
-          node = main.createInstance();
+          node = nativeDrew(main.createInstance());
           frame.appendChild(node);
           const label = node.findOne(child => child.type === "TEXT" && !child.name?.startsWith("text:"));
           const labelKey = info(main).label_property_key;
@@ -1233,7 +1235,7 @@ async function importDesign(fresh) {
       type:{token:type.token,value:type.native_value}, space:{token:space.token,value:space.native_value},
       ink:{token:ink.token,value:ink.native_value},
       samples:PAYLOAD.foundations.samples.map(sample => ({...sample, mainComponentId:components.get(JSON.stringify([sample.component,sample.variant])).id}))}, (api,target,contract)=>ensureSemanticTokens(api,target,{...contract,strictValues:true,...(Array.isArray(PAYLOAD.token_modes)&&PAYLOAD.token_modes.length?{modes:PAYLOAD.token_modes}:{})}));
-    const paletteNode = await figma.getNodeByIdAsync(palette.libraryId);
+    const paletteNode = nativeDrew(await figma.getNodeByIdAsync(palette.libraryId), true);
     metadata(paletteNode,"foundation-palette");
     for (const sample of palette.samples) {
       const key = sample.instanceKey;
@@ -1245,7 +1247,7 @@ async function importDesign(fresh) {
     }
     // Every declared role has a visible, bound specimen, including numeric roles.
     for (const role of roles) {
-      const specimen = role.kind === "typography" ? text(role.name) : figma.createFrame();
+      const specimen = role.kind === "typography" ? text(role.name) : nativeDrew(figma.createFrame());
       paletteNode.appendChild(specimen);
       if (role.kind !== "typography") {
         layout(specimen,320); specimen.fills=[];
@@ -1262,7 +1264,7 @@ async function importDesign(fresh) {
     paletteNode.x = library.x - paletteNode.width - 48;
     if (typeof figma.createSection === "function") {
       try {
-        const systemSection = figma.createSection();
+        const systemSection = nativeDrew(figma.createSection());
         page.appendChild(systemSection);
         systemSection.name = "Design System · Foundations & Components";
         metadata(systemSection, "design-system-section");
@@ -1291,6 +1293,7 @@ async function importDesign(fresh) {
         if(matches.length!==1) throw new Error(`Missing actual annotation target: ${entry.target_key}`);
         return {key:entry.key,targetId:matches[0].id,...(entry.specification?{specification:entry.specification}:{label:entry.label})};
       })});
+    const designBoardNode = nativeDrew(await figma.getNodeByIdAsync(designBoard.boardId), true);
     if (PAYLOAD.specifications) {
       const notes = Object.entries(PAYLOAD.specifications).map(([key,specification])=>{
         const matches=noteTargets.filter(node=>info(node).semantic_id===key);
@@ -1302,7 +1305,6 @@ async function importDesign(fresh) {
       });
       await ensureNativeAnnotations(figma,page,{presentation:'readable-specs',sourceHash:PAYLOAD.source_sha256,annotations:notes});
     }
-    const designBoardNode = await figma.getNodeByIdAsync(designBoard.boardId);
     designBoardNode.fills = [];
     for (const field of ["paddingTop","paddingRight","paddingBottom","paddingLeft","itemSpacing"]) {
       designBoardNode[field] = space.native_value;

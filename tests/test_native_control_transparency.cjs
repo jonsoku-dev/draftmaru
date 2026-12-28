@@ -10,7 +10,7 @@ async function create(style){
  function layout(){if(main.primaryAxisSizingMode==='AUTO')main.width=main.paddingLeft+97+18+main.paddingRight;main.children[0].x=main.paddingLeft;main.children[1].x=main.width-main.paddingRight-18;}
  Object.assign(h,{style,c:{id:'map',action_notes:{submit:{visual_variant:'Submit',action:'submit'}},action_labels:{submit:'Pick a seat'}},viewport:'desktop',visual:'Submit',library:{appendChild(){}},tag(){},layoutBindings(){},paint(n,c,name,field='fills'){assert.equal(typeof name,'string');paints.push([name,field]);n[field]=[{type:'SOLID'}];},bind(...args){bindings.push(args);},intendedDraftRole:()=>null,text:async()=>{const n={type:'TEXT',width:97,height:20};main.children.push(n);return n;},image(){},addDraftControlIcon(){main.children.push({width:18,height:18});layout();}});
  h.figma.createComponent=()=>main;
- const start=rawSource.indexOf("const key=c.id+'.'+viewport+'.component.'+visual,n=figma.createComponent()"),end=rawSource.indexOf('mains.set(',start);
+ const start=rawSource.indexOf("const key=c.id+'.'+viewport+'.component.'+visual,n=nativeDrew(figma.createComponent())"),end=rawSource.indexOf('mains.set(',start);
  await vm.runInContext('(async()=>{'+rawSource.slice(start,end)+'})()',h);
  return {h,main,paints,bindings};
 }

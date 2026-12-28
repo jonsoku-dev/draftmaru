@@ -25,7 +25,7 @@ test('importer authors every existing definition without inventing axis values o
     for (const main of mains) {main.variantProperties = Object.fromEntries([main.name.split('=')]); set.appendChild(main);}
     return set;
   }};
-  const context = vm.createContext({figma, __html__: '', PAYLOAD: compiled, library, variables: new Map(), warnings: new Set(), fonts: new Map(),
+  const context = vm.createContext({figma, nativeDrew: node => node, __html__: '', PAYLOAD: compiled, library, variables: new Map(), warnings: new Set(), fonts: new Map(),
     layout() {}, text(value) {return Object.assign(new Node('TEXT'), {characters: value});}, applyProps() {}, decorate: async () => {}});
   vm.runInContext(runtime, context);
   // Keep unrelated token styling out of this API fixture; the importer loop and label linking are real.

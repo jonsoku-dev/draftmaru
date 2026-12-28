@@ -567,6 +567,7 @@ function createCodeJsRegressionWorld(options = {}) {
   };
 
   const context = vm.createContext({
+    nativeDrew: node => node,
     figma,
     __html__: '',
     PAYLOAD: customPayload,

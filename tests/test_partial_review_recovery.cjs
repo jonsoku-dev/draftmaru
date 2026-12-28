@@ -167,14 +167,14 @@ test('malformed reservations block only the matching owned or generated-name pag
   assert.deepEqual(unrelated.writes, []);
 });
 
-test('a failed review removes its page, unless a layer without a Draftmaru mark is on it', async () => {
+test('a failed review removes its page, unless someone put a layer on it', async () => {
   for (const mine of [false, true]) {
     const h = harness([]), made = page('made'), note = {id: 'note', getPluginData: () => '', remove() { throw Error('the layer of a person was removed'); }};
     makeDraftAdmissionReady(h);
     h.context.figma.createPage = () => made;
     h.context.figma.setCurrentPageAsync = async next => { h.context.figma.currentPage = next; if (mine && next === made) made.children.push(note); };
     h.context.figma.variables = {};
-    await assert.rejects(h.context.makeDraft(), error => /without a Draftmaru mark/.test(error.message) === mine);
+    await assert.rejects(h.context.makeDraft(), error => /layers that Draftmaru did not draw/.test(error.message) === mine);
     assert.equal(made.writes.some(([write]) => write === 'remove'), !mine);
     if (mine) assert.equal(made.getPluginData('draftmaruDraftReviewReservation'), '');
   }
