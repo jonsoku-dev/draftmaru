@@ -530,10 +530,10 @@ test('upright letters of vertical text stay in their columns', async t => {
 });
 
 test('capitalized text starts each word as the browser does', async t => {
-  const html = '<!doctype html><title>Words</title><p style="text-transform:capitalize">sign-in (beta) for “new” users/admins, it\'s o’neil \'quoted\' 3rd and_under _so node.js 日本foo</p>';
+  const html = '<!doctype html><title>Words</title><p style="text-transform:capitalize">sign-in (beta) for “new” users/admins, it\'s o’neil \'quoted\' 3rd and_under _so node.js 日本foo</p><p style="text-transform:capitalize"><b>hel</b>lo<i> new</i> <span>wor</span><u>ld</u><br>end</p>';
   const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-capitals' });
   if (!observed) return;
-  assert.deepEqual(observed.capture.screen.elements.map(element => element.text.characters), ["Sign-In (Beta) For “New” Users/Admins, It's O’neil 'Quoted' 3rd And_under _So Node.Js 日本Foo"]);
+  assert.deepEqual(observed.capture.screen.elements.map(element => element.text.characters), ["Sign-In (Beta) For “New” Users/Admins, It's O’neil 'Quoted' 3rd And_under _So Node.Js 日本Foo", 'Hel', 'lo', ' New', 'Wor', 'ld', 'End']);
 });
 
 test('text that the browser cuts off ends with the same dots', async t => {
@@ -618,7 +618,8 @@ test('text, borders and corners of a scaled box have the size that the browser d
 test('a dialog or popover stays when the side of the flip card that opened it turns away', async t => {
   const side = 'position:absolute;inset:0;margin:0;backface-visibility:hidden', flip = 'transform:rotateY(180deg)';
   for (const [layer, open, word] of [['<dialog id="opened">Dialog text</dialog>', 'opened.showModal()', 'Dialog text'], ['<div popover id="opened">Menu text</div>', 'opened.showPopover()', 'Menu text'],
-    ['<dialog id="opened" style="backface-visibility:hidden">Dialog text</dialog>', 'opened.showModal()', 'Dialog text']]) {
+    ['<dialog id="opened" style="backface-visibility:hidden">Dialog text</dialog>', 'opened.showModal()', 'Dialog text'],
+    ['<div id="host"></div>', 'host.attachShadow({mode:"open"}).innerHTML="<dialog>Shadow text</dialog>";host.shadowRoot.firstChild.showModal()', 'Shadow text']]) {
     const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Flip</title><div style="position:relative;height:40px;width:90px;transform-style:preserve-3d"><p style="${side}">Front</p><div style="${side};${flip}"><p>Back</p>${layer}</div></div><script>${open}</script>`), { screenId: 'WEB-flip' });
     if (!observed) return;
     assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.text).map(element => element.text.characters)).sort(), [word, 'Front'].sort(), layer);

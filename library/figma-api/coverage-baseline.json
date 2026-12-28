@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 455,
+    "no-static-reference": 454,
     "qualified-static-reference": 97,
-    "unresolved-receiver-name-reference": 840
+    "unresolved-receiver-name-reference": 841
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -8261,7 +8261,7 @@
       "id": "User.sessionId#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ActiveUser.position#0",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/semantic_components.js",
-      "sha256": "97b8c249289601cf45b123b0c4d87f67649d89cda60b18d6426f0b37d4035b05"
+      "sha256": "81166f917df482118b515a3636f8f750cc1f5287c8e0a2f6025c53d33ca2148d"
     },
     {
       "path": "figma-bridge/semantic_tokens.js",
@@ -8529,7 +8529,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "63a5823072776c79a40596411d549d37f50813bed17fcc9a1f1ca41d4293b66c"
+      "sha256": "0bc5b68609756719a81dc8548b94e6676fd9319cb97197b0b970482c8b10e7e5"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
@@ -8537,7 +8537,7 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "9cc368e11f389127d586645e96ee94e7be44d3910dfd477fe99f4ae7897c6a67"
+      "sha256": "f1a738271b8deb2eb3e8ebb91915077eff3681a3853499430770ce0499156d26"
     },
     {
       "path": "figma-bridge/workspace_host.js",

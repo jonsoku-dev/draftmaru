@@ -1044,18 +1044,28 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     'primaryAxisSizingMode', 'counterAxisSizingMode'
   ];
   // Figma gives a symbol for a mixed value and does not take it back.
-  // shortcut: a text with mixed fonts, sizes or colors keeps the new ones, restore each segment when someone styles parts of a label.
   const MIXED_PARTS = {
     cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
     strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight']
   };
+  const styledParts = node => node.type === 'TEXT' && ['fontName', 'fontSize', 'fills'].some(field => typeof node[field] === 'symbol')
+    ? node.getStyledTextSegments(['fontName', 'fontSize', 'fills']) : [];
   const styleRestorer = (node, styleFields) => {
+    const parts = copy(styledParts(node));
     const fields = styleFields
       .flatMap(field => typeof node[field] === 'symbol' ? MIXED_PARTS[field] || [] : field)
       .filter(field => field in node);
     const before = fields.map(field => typeof node[field] === 'object' ? copy(node[field]) : node[field]);
     // A write cuts the link to a variable or a style, so a field that did not change stays untouched.
-    return () => fields.forEach((field, index) => { if (!equal(node[field], before[index])) node[field] = before[index]; });
+    return () => {
+      fields.forEach((field, index) => { if (!equal(node[field], before[index])) node[field] = before[index]; });
+      if (!parts.length || equal(styledParts(node), parts)) return;
+      for (const { start, end, fontName, fontSize, fills } of parts) {
+        node.setRangeFontName(start, end, fontName);
+        node.setRangeFontSize(start, end, fontSize);
+        node.setRangeFills(start, end, fills);
+      }
+    };
   };
 
   const inspectWorkbenchState = async (figma, page, validated, { strictContractMatch = true } = {}) => {
@@ -2202,6 +2212,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
             for (const node of [main, ...main.children.filter(child => child.type === 'TEXT' || child.name === 'indicator')]) {
               // Figma needs the old font again to go back to it. A font that is not on this computer only stops the way back.
               if (node.type === 'TEXT' && typeof node.fontName !== 'symbol') await figma.loadFontAsync(node.fontName).catch(() => {});
+              for (const { fontName } of styledParts(node)) await figma.loadFontAsync(fontName).catch(() => {});
               undoActions.push(styleRestorer(node, node === main ? MAIN_STYLE_FIELDS : CHILD_STYLE_FIELDS));
             }
             applyVariantVisualStyle(main, setPlan, vp, validated.workbench.font);

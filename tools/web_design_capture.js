@@ -455,8 +455,25 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     return stops.map(({position,color:hex},index)=>({position:Math.round(position*1e4)/1e4,
       color:clear(hex)?([...stops.slice(0,index).reverse(),...stops.slice(index+1)].find(stop=>!clear(stop.color))?.color||hex).slice(0,7)+'00':hex}));
   }
+  // Whether a letter in the same line of text comes right before this place, as in `<b>Hel</b>lo`.
+  function midWord(node, at) {
+    if(at)return /\p{L}$/u.test(node.textContent.slice(0,at));
+    const inline=up=>['inline','contents'].includes(getComputedStyle(up).display);
+    let block=node.parentElement;
+    while(block&&inline(block)&&block.parentElement)block=block.parentElement;
+    if(!block)return false;
+    const before=document.createTreeWalker(block,5);before.currentNode=node;
+    for(let part=before.previousNode();part&&part!==block;part=before.previousNode()){
+      if(part.nodeType===3){
+        if(!part.textContent)continue;
+        for(let up=part.parentElement;up&&up!==block;up=up.parentElement)if(!inline(up))return false;
+        return /\p{L}$/u.test(part.textContent);
+      }
+      if(part.tagName==='BR'||!inline(part))return false;
+    }
+    return false;
+  }
   function textTransform(style, characters) {
-    // shortcut: capitalize treats each run start as a word start, so `<b>Hel</b>lo` reads "Lo"; walk the parent text if that matters.
     if (style.textTransform === 'uppercase') return characters.toUpperCase();
     if (style.textTransform === 'lowercase') return characters.toLowerCase();
     if (style.textTransform === 'capitalize') return [...new Intl.Segmenter('en', {granularity: 'word'}).segment(characters)].map(({segment}) => segment.replace(/^_*\p{L}/u, start => start.toUpperCase())).join('');
@@ -509,9 +526,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     return stops&&{angle:Math.round(whole.angle*100)/100,stops:fadeStops(stops)};
   }
   const vertical=style=>/^(?:vertical|sideways)-/.test(style.writingMode||'');
-  function typography(style, characters, el, holder=el, words=null) {
+  function typography(style, characters, el, holder=el, words=null, goesOn=false) {
     if(vertical(style))limitations.add('vertical text drawn horizontally');
-    characters = textTransform(style, characters);
+    characters = goesOn?textTransform(style, 'x'+characters).slice(1):textTransform(style, characters);
     // A solid fill hides the gradient behind the letters.
     const clipped=letterGround(style,el), cssGradient=clipped?firstTextGradient(clipped.s.backgroundImage||''):null;
     const gradient=cssGradient?.startsWith('linear-gradient(')?gradientBehind(cssGradient,clipped,words):null;
@@ -1693,7 +1710,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
       if(!segment)return;
       const value=preserved?segment.characters.replace(/[\r\n]+/g,'').replace(/\u00a0/g,' '):segment.characters.replace(/\s+/g,' ');
       if(value.trim() && intersects(segment.box)){
-        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement,segment.box);
+        const run=typography(style,value,node.parentElement,node.assignedSlot||node.parentElement,segment.box,style.textTransform==='capitalize'&&midWord(node,segment.start??Math.max(0,text.indexOf(segment.characters))));
         // Range rects have no width for a collapsed wrap separator. Record only the
         // boundary, never the hidden text, so native layout need not guess at CJK breaks.
         if(lastEnd!==undefined){
@@ -1947,8 +1964,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     const away=!inTopLayer(el)&&facesAway(s,el,el.assignedSlot||el.parentElement||el.getRootNode?.().host);
     if(away&&!sharesDepth(s)){
       // A dialog or popover that was opened from this side stays visible.
-      // shortcut: one inside the shadow root of a component is missed, because querySelectorAll does not enter it.
-      const open=[...el.querySelectorAll('dialog,[popover]')].filter(inTopLayer);
+      const openIn=root=>[...root.querySelectorAll('*')].flatMap(part=>inTopLayer(part)?part:part.shadowRoot?openIn(part.shadowRoot):[]);
+      const open=[...openIn(el),...(el.shadowRoot?openIn(el.shadowRoot):[])];
       for(const layer of open)if(!open.some(other=>other!==layer&&other.contains(layer)))visit(layer,[]);
       return;
     }

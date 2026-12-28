@@ -1177,11 +1177,17 @@ test('a failed update also restores a component whose corners and sides differ',
     });
   }
   const label = main.children.find(child => child.type === 'TEXT');
-  let font = mixed;
-  Object.defineProperty(label, 'fontName', { get: () => font, set(value) { assert.equal(typeof value, 'object'); font = value; } });
+  let segments = [['Bold', 14], ['Regular', 12]].map(([style, fontSize], index) => ({ start: index, end: index + 1, fontName: { family: 'Arial', style }, fontSize, fills: label.fills }));
+  for (const [field, method] of [['fontName', 'setRangeFontName'], ['fontSize', 'setRangeFontSize'], ['fills', 'setRangeFills']]) {
+    const same = () => segments.every(part => JSON.stringify(part[field]) === JSON.stringify(segments[0][field]));
+    Object.defineProperty(label, field, { get: () => same() ? segments[0][field] : mixed,
+      set(value) { assert.notEqual(typeof value, 'symbol'); segments = segments.map(part => ({ ...part, [field]: value })); } });
+    label[method] = (start, end, value) => { segments = segments.map(part => part.start === start && part.end === end ? { ...part, [field]: value } : part); };
+  }
+  label.getStyledTextSegments = () => segments;
   const loadFont = figma.loadFontAsync;
   figma.loadFontAsync = value => { assert.equal(typeof value, 'object'); return loadFont.call(figma, value); };
-  const look = () => deepCopy([main.fills, main.strokes, main.paddingTop, ...Object.values(parts).flat().map(name => main[name]), label.fills, label.fontSize]);
+  const look = () => deepCopy([main.fills, main.strokes, main.paddingTop, ...Object.values(parts).flat().map(name => main[name]), segments]);
   const before = look();
 
   const next = deepCopy(contract);
