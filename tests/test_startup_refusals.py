@@ -753,6 +753,12 @@ class NativeWorkspace(Fixture):
         self.real.review_file = workspace.digest(b'otherfile')
         with self.refused('review-task-outside-approved-file'):
             self.real.native(self.space, False)
+        # A direction review has no file until it runs.
+        catalogue = workspace.current(self.space)
+        for row in catalogue['tasks']:
+            row['fileKey'] = None
+        with patch.object(workspace, 'current', return_value=catalogue):
+            self.assertEqual(self.real.native(self.space, False)['status'], 'files-current')
 
     def test_open_plugin_with_an_older_runtime(self):
         expected = workspace.current(self.space)['runtime']

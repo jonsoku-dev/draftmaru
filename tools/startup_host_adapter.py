@@ -1027,7 +1027,8 @@ class HostAdapter:
             expected_runtime = self._facade().workspace.runtime_info(catalogue)
             kept = []
             for row in catalogue['tasks']:
-                if self.review_file and self._facade().workspace.digest(row['fileKey'].encode()) != self.review_file:
+                # A review task has no file of its own. Its run names one, and that one is compared with the approval.
+                if self.review_file and row['fileKey'] and self._facade().workspace.digest(row['fileKey'].encode()) != self.review_file:
                     raise self._facade().ExceptionStatus('review-task-outside-approved-file')
                 if row.get('kept_for') == expected_runtime['implementation']:
                     kept.append(row['key'])  # The server refuses to run it, and other work does not depend on it.

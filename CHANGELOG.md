@@ -17,6 +17,7 @@ A web import no longer gives up while Figma still works, and an answer that come
   - **Fixed** the loss of a layer that someone put inside a new frame when an import failed. After a failed web import the frame stays with it. After a failed design import or direction review, the layer moves to the page and keeps its place. A copied layer with a Draftmaru mark also stays.
   - **Fixed** the text of a component label with several styles. When an update failed, the label got only one of them back.
   - **Fixed** the capture of web pages: a capital letter no longer appears inside a word such as `<b>Hel</b>lo`, an open dialog inside a web component is found on the back of a flip card, and an SVG picture without `.svg` in its address keeps its border.
+  - **Fixed** the start check of a maintainer review. It crashed when the workspace held a direction review, because such a task has no Figma file until it runs.
   - **Improved** the device comparison: when an Android device had several languages, the result now names those that you must add again.
   - **Improved** the web import, which digests an unchanged frame only once.
 - If you patched your copy: `figma_control.py` accepts a result after the deadline for a write that is still `uncertain`.
