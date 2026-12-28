@@ -19,7 +19,7 @@ METRIC_PROPERTIES = {
     'font-size': [('font-size', 'fontSize')],
 }
 COLOR_PROPERTIES = {'background': 'background-color', 'color': 'color', 'border-color': 'border-top-color'}
-# shortcut: these semantic IDs map the review-cards example, extend when another app is admitted.
+# The review-cards example has its own classes. Any other app marks an element with data-element-id="ID OF THE GRAPH".
 CARD_SELECTORS = {'list-search': '.search--default', 'review-card': '.review-card',
                   'review-reveal': '#reveal-button', 'review-retry': '#retry-button',
                   'review-complete': '#complete-button'}
@@ -140,8 +140,7 @@ def comparison(project, readback, page_id, result):
                 if not selector and screen['id'] == 'SCR-CARDS-LIST' and element['component'] == 'card':
                     selector = '.card--default'
                 if not selector:
-                    unknowns.append(f'{eid}: 연결된 실제 앱 요소가 없습니다')
-                    continue
+                    selector = f'[data-element-id={json.dumps(eid)}]'
                 common = {'screen': screen['id'], 'element': eid, 'selector': selector, 'token': token,
                           'text': element.get('text') if screen['id'] == 'SCR-CARDS-LIST' and element['component'] == 'card' else None,
                           'text_selector': ('input' if eid == 'list-search' else '#review-question' if eid == 'review-card' else '.card-title' if screen['id'] == 'SCR-CARDS-LIST' and element['component'] == 'card' else None) if prop in ('color', 'font-size') else None}
