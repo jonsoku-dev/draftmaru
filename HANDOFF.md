@@ -1,6 +1,21 @@
-# Draftmaru 4.4.7 handoff
+# Draftmaru 4.4.8 handoff
 
 Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
+
+## 4.4.8
+
+4.4.8 fixes what 4.4.7 left open. The [release notes](RELEASE_NOTES.md) have the limits. Rules for later work on it:
+
+- The rules for a task that Figma has started are `AC-RELAY-RUNNING-TASK` and `AC-RELAY-RETRY-STATE` in the [relay specification](specs/codex-relay/spec.md).
+- Only the late answer of the same claim may change a terminal state, only from `uncertain`, and only for a write that nobody has read back. `tests/test_operation_lifecycle_walks.py` checks this.
+- Every layer that `code.js` or `direction_review.js` creates must go through `nativeDrew`. A layer that does not is taken for one of a person, and the page of a failed import then stays.
+- `bindDeclaredComponentProperties` is also part of a recipe that has no `nativeDrew`.
+
+### Why Figma does not answer
+
+On 2026-12-28 at 11:27 the screen of the Mac was locked. An import of 1,984 layers that started at 11:32 gave no answer within 120 seconds. This run says nothing about the life signs, because its panel was built before they were added. macOS had set the Figma process to priority 4, and its processor time then stood still. The same page needed 25 to 30 seconds before, also while other windows covered Figma.
+
+This corrects 4.4.7, which named the size of the Figma page as a cause. A page with about 14,000 to 18,000 layers did not slow the imports. It is not proven that the screen was locked during the slow imports of 4.4.7.
 
 ## 4.4.7
 
@@ -20,22 +35,13 @@ On 2026-12-28 that commit was tried in Figma Desktop 126.12.8 on macOS, in a dis
 | The largest page again, after its frame was moved | Applied in 26.0 seconds. The frame was used again and kept its new place. |
 | Opacity of the new frame changed during an import of 363 layers | Reported as `rollback-conflict` with the name of the frame. The frame and the change stayed. |
 | Blend mode or place changed during an import | **Not observed.** In six tries the edit came after the import had finished, or found no frame. Only the simulated tests prove these two. |
-| No answer within 120 seconds | 5 of 14 imports ended as `uncertain`. The frame was in the file each time that this was checked, and a `read` with the same key settled all five. See the next section. |
+| No answer within 120 seconds | 5 of 14 imports ended as `uncertain`. The frame was in the file each time that this was checked, and a `read` with the same key settled all five. See [imports without an answer](#imports-without-an-answer). |
 
 Not tried: a failed import with a layer that someone added, a failed design import or direction review, and the time of an import with 4.4.6 on an empty page.
 
 ### Imports without an answer
 
-4.4.7 did not cause this. The same page of 1,983 layers, imported into a Figma page that already held 11 imported frames, kept the panel busy for about 2.5 minutes. With the code of 4.4.6 and one more frame it took 176 seconds. The limit is 120 seconds. The causes that were seen:
-
-| Imports | Cause |
-| --- | --- |
-| 1 | The import needed more than 120 seconds, because the Figma page already held many layers. The import and its last read go through the whole page several times. |
-| 2 | Figma started the plugin again during the import. `figma_workspace.py prepare` replaces the plugin files, and Figma then starts the plugin, sometimes twice. In one logged case the starts came 3 and 9 seconds after `prepare`. The second start ends an import that has already begun. |
-| 1 | Figma itself was restarted. |
-| 1 | Not known. |
-
-The plugin does not send a lost result again, because `AC-RELAY-RETRY-STATE` in the [relay specification](specs/codex-relay/spec.md) says so. That would not help here: in most cases there was no result to send.
+5 of 14 imports ended without an answer. Two of them ended because Figma started the plugin again after `figma_workspace.py prepare` had replaced its files, and one because Figma itself was restarted. The explanation that 4.4.7 gave for the others was wrong. See [why Figma does not answer](#why-figma-does-not-answer).
 
 ## 4.4.6
 

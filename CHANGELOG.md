@@ -4,6 +4,23 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+A web import no longer gives up while Figma still works, and an answer that comes late still counts.
+
+- Areas: panel · tools · docs · tests
+- Changes:
+  - **Fixed** imports that ended as `uncertain` after 120 seconds although Figma was still working. The panel now says every 10 seconds that the task runs, and the wait goes on for up to one hour.
+  - **Fixed** the loss of a late answer. macOS almost stops Figma while the screen is locked, and the wait can still end then. The answer that comes after you unlock the screen now settles the write, as long as nobody has read the page back before. The error names this cause.
+  - **Fixed** the wait after Figma started the plugin again in the middle of a task. The task now ends as `uncertain` when the new start reports, and the error says why.
+  - **Fixed** a result that was lost when the local server did not answer once. The plugin now sends it up to three times, and the server takes it once.
+  - **Fixed** the loss of a layer that someone put inside a new frame when an import failed. After a failed web import the frame stays with it. After a failed design import or direction review, the layer moves to the page and keeps its place. A copied layer with a Draftmaru mark also stays.
+  - **Fixed** the text of a component label with several styles. When an update failed, the label got only one of them back.
+  - **Fixed** the capture of web pages: a capital letter no longer appears inside a word such as `<b>Hel</b>lo`, an open dialog inside a web component is found on the back of a flip card, and an SVG picture without `.svg` in its address keeps its border.
+  - **Improved** the device comparison: when an Android device had several languages, the result now names those that you must add again.
+  - **Improved** the web import, which digests an unchanged frame only once.
+- If you patched your copy: `figma_control.py` accepts a result after the deadline for a write that is still `uncertain`.
+
 ## 4.4.7 · 2026-12-28
 
 A web import keeps what people do on the page meanwhile, and the start in Codex no longer waits for a download that Draftmaru does not need.

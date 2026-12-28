@@ -236,6 +236,8 @@ The automated checks use a fake Figma. A real file can refuse an operation becau
 
 `uncertain` means that Figma got the batch but the answer did not arrive. Do not run the document again. Run the command in `next`. The file accepts no other write until you do.
 
+macOS almost stops Figma while the screen is locked or other windows cover it. Unlock the screen and show the Figma window. If the answer arrives then, the write is settled, and `figma_control.py status` shows the result.
+
 ```sh
 python3 -B tools/design_ops.py look --reconcile PLAN_ID --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
 python3 -B tools/figma_control.py sessions --workspace WORKSPACE

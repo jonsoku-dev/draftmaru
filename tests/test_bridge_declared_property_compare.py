@@ -195,6 +195,7 @@ const figma = {
 };
 
 const context = vm.createContext({
+  nativeDrew: node => node,
   figma,
   __html__: '',
   PAYLOAD: input.payload,
