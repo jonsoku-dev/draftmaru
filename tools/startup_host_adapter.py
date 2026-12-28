@@ -17,6 +17,9 @@ import threading
 import host_versions
 import other_host_install
 
+# Codex 0.180.0 downloads its remote plugin catalog before it lists plugins. A Codex that refuses this name is asked for each marketplace instead.
+NO_REMOTE_CATALOG = ('-c', 'features.remote_plugin=false')
+
 
 def one_at_a_time(update):
     """Another chat can find the same release at the same moment. Its check waits here, and then takes what the first one installed.
@@ -189,10 +192,10 @@ class HostAdapter:
                     raise self._facade().ExceptionStatus('ambiguous-installed-package')
                 continue
             # Nothing here points to a copy in the others, so a remote one that does not answer must not hold up every start.
-            timeout = 120 if name == own or may_hold_copy(name) else 5
+            needed = name == own or may_hold_copy(name)
             try:
-                rows += self.command(['codex', 'plugin', 'list', '--marketplace', name, '--json'],
-                                     stage='codex-plugin-list', timeout=timeout).get('installed', [])
+                rows += self.command(['codex', *([] if needed else NO_REMOTE_CATALOG), 'plugin', 'list', '--marketplace', name, '--json'],
+                                     stage='codex-plugin-list', timeout=120 if needed else 5).get('installed', [])
             except self._facade().ExceptionStatus as failure:
                 if name == own or failure.diagnostic is None:
                     raise
@@ -280,7 +283,7 @@ class HostAdapter:
         if (other := other_host_install.find(self, home, config)) is not None:
             return other
         try:
-            listings = self.command(['codex', 'plugin', 'list', '--json'], stage='codex-plugin-list', timeout=15)
+            listings = self.command(['codex', *NO_REMOTE_CATALOG, 'plugin', 'list', '--json'], stage='codex-plugin-list', timeout=15)
             markets = self.command(['codex', 'plugin', 'marketplace', 'list', '--json'], stage='codex-marketplace-list', timeout=15)
         except self._facade().ExceptionStatus as error:
             # Codex fails or stalls both whole-host lists when any registered marketplace is broken.

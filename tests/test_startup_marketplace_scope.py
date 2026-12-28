@@ -14,6 +14,7 @@ import plugin_startup as startup
 
 NAME = 'draftmaru'
 LIST = ['codex', 'plugin', 'list']
+NO_CATALOG = ['-c', 'features.remote_plugin=false']
 
 
 def package(root, market, version='1.0.0'):
@@ -54,6 +55,7 @@ class Host:
 
     def __call__(self, args, **_kwargs):
         self.calls.append(args)
+        args = [arg for arg in args if arg not in NO_CATALOG]
         failed = subprocess.CompletedProcess(args, 1, b'', b'failed to load marketplace')
         if args == LIST + ['--json']:
             value = None if self.broken else {'installed': [row for market in self.markets for row in self.rows(market)]}
@@ -174,7 +176,7 @@ class MarketplaceScopeTests(unittest.TestCase):
         self.host.add('company-local')
         self.host.broken = {'unrelated-local'}
         self.assert_blocked(self.home / 'sources/company-local')
-        self.assertEqual(self.host.calls, [LIST + ['--json']])
+        self.assertEqual(self.host.calls, [['codex', *NO_CATALOG, 'plugin', 'list', '--json']])
 
 
 class RecordedHost(Host):
@@ -239,7 +241,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         self.break_unrelated()
         with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
             self.inventory(installed)
-        self.assertIn(LIST + ['--marketplace', 'second-local', '--json'], self.host.calls)
+        self.assertIn(['codex', *NO_CATALOG, 'plugin', 'list', '--marketplace', 'second-local', '--json'], self.host.calls)
 
     def test_broken_marketplace_that_may_hold_a_copy_is_named_with_a_fix(self):
         for record, cache in ((True, False), (False, True)):
@@ -263,7 +265,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         self.break_unrelated('[plugins."other-plugin@unrelated-local"]\nenabled = true\n')
         self.host.calls.clear()
         self.assertEqual(self.inventory(installed), healthy)
-        self.assertIn(LIST + ['--marketplace', 'unrelated-local', '--json'], self.host.calls)
+        self.assertIn(['codex', *NO_CATALOG, 'plugin', 'list', '--marketplace', 'unrelated-local', '--json'], self.host.calls)
 
     def test_marketplace_that_does_not_answer_is_waited_for_only_when_it_may_hold_a_copy(self):
         installed = self.host.add('company-local')
@@ -274,8 +276,8 @@ class MarketplaceFactTests(MarketplaceScopeTests):
 
         def silent(args, **options):
             if '--marketplace' in args:
-                waited[args[4]] = options['timeout']
-                if args[4] == 'unrelated-local':
+                waited[args[-2]] = options['timeout']
+                if args[-2] == 'unrelated-local':
                     raise subprocess.TimeoutExpired(args, options['timeout'])
             return self.host(args, **options)
         with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):  # Codex still loads the second copy.
@@ -379,12 +381,32 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         self.break_unrelated()
         original_call = self.host.__call__
         def timeout_whole_host(args, **kwargs):
-            if args == ['codex', 'plugin', 'list', '--json']:
+            if args == ['codex', *NO_CATALOG, 'plugin', 'list', '--json']:
                 raise subprocess.TimeoutExpired(args, kwargs.get('timeout', 15))
             return original_call(args, **kwargs)
         adapter = startup.HostAdapter(runner=timeout_whole_host, installed_root=installed)
         scoped = adapter.inventory()
         self.assertEqual(scoped, healthy)
+
+    def test_the_startup_check_does_not_wait_for_the_remote_plugin_catalog(self):
+        installed = self.host.add('company-local')
+        healthy = self.inventory(installed)
+        self.host.add('second-local', installed=False)
+        self.break_unrelated()
+        (self.home / 'plugins/cache/openai-curated-remote/other-plugin').mkdir(parents=True)
+        self.host.calls.clear()
+        waited = []
+
+        def runner(args, **kwargs):  # Codex 0.180.0 downloads the catalog for these lists before it answers.
+            if NO_CATALOG[1] not in args and (args == LIST + ['--json'] or 'openai-curated-remote' in args):
+                waited.append(args)
+                raise subprocess.TimeoutExpired(args, kwargs.get('timeout', 15))
+            return self.host(args, **kwargs)
+        self.assertEqual(startup.HostAdapter(runner=runner, installed_root=installed).inventory(), healthy)
+        self.assertEqual(waited, [])
+        # Another Codex can refuse the name of the feature, so the lists that must answer go without it.
+        for market in ('company-local', 'second-local'):
+            self.assertIn(LIST + ['--marketplace', market, '--json'], self.host.calls)
 
     def test_dev_checkout_with_whole_host_timeout_reports_development_checkout_and_domain(self):
         checkout = package(self.home / 'dev-checkout', 'draftmaru-local')

@@ -54,6 +54,7 @@ class Fixture(unittest.TestCase):
         if args[0] == 'git' and options.get('cwd') and (Path(options['cwd']) / '.git/HEAD').is_file():
             return subprocess.run(args, **options)
         if args[0] == 'codex':
+            args = [arg for arg in args if arg not in ('-c', 'features.remote_plugin=false')]
             if args[1:3] == ['plugin', 'list']:
                 return done(args, {'installed': self.rows})
             if args[1:4] == ['plugin', 'marketplace', 'list']:

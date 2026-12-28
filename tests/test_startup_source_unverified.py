@@ -97,7 +97,7 @@ class SourceUnverifiedTests(unittest.TestCase):
         for manifest in (installed / 'plugin.json', installed / '.codex-plugin/plugin.json'):
             manifest.write_text(json.dumps({'name': startup.NAME, 'version': version}))
         source = {'sourceType': 'local', 'source': str(root)}
-        answers = {('codex', 'plugin', 'list', '--json'): {'installed': [
+        answers = {('codex', '-c', 'features.remote_plugin=false', 'plugin', 'list', '--json'): {'installed': [
                        {'pluginId': startup.NAME + '@company', 'name': startup.NAME, 'marketplaceName': 'company',
                         'version': version, 'installed': True, 'enabled': True, 'marketplaceSource': source}]},
                    ('codex', 'plugin', 'marketplace', 'list', '--json'): {'marketplaces': [

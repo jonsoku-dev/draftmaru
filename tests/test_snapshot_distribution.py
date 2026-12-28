@@ -328,7 +328,7 @@ class SnapshotDistributionTests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def host_command(self, args, **options):
-        if args == ['codex', 'plugin', 'list', '--json']:
+        if args == ['codex', '-c', 'features.remote_plugin=false', 'plugin', 'list', '--json']:
             response = {'installed': [{
                 'name': startup.NAME, 'installed': True, 'enabled': True,
                 'pluginId': startup.NAME + '@company-private', 'marketplaceName': 'company-private',

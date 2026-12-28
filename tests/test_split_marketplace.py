@@ -149,7 +149,7 @@ class SplitMarketplaceTests(unittest.TestCase):
         def runner(args, **kwargs):
             if args[0] != 'codex':
                 return subprocess.run(args, **kwargs)
-            if args == ['codex', 'plugin', 'list', '--json']:
+            if args == ['codex', '-c', 'features.remote_plugin=false', 'plugin', 'list', '--json']:
                 value = {'installed': [{'name': startup.NAME, 'pluginId': startup.NAME + '@example-catalog',
                                         'marketplaceName': 'example-catalog', 'enabled': True,
                                         'version': '1.0.0', 'installed': True}]}
