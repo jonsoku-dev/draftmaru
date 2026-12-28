@@ -7,6 +7,7 @@ vm.runInThisContext(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
   'import sys; sys.path.insert(0, sys.argv[1]); from specification_contract import spec_label_prelude; sys.stdout.write(spec_label_prelude())',
   path.join(root, 'tools')], {encoding: 'utf8'}));
 const {ensureNativeAnnotations} = require('../figma-bridge/native_annotations.js');
+Object.assign(globalThis, require('../figma-bridge/native_style_token_helpers.js'));
 const {ensureDesignNoteBoard} = require('../figma-bridge/design_note_board.js');
 const {readNativeSemantics} = require('../figma-bridge/native_semantic_read.js');
 let sequence = 0;

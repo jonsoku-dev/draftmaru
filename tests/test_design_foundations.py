@@ -193,6 +193,7 @@ class DesignFoundationsTests(unittest.TestCase):
         helper = ROOT / 'figma-bridge' / 'foundation_palette.js'
         script = r"""
 const assert = require('node:assert/strict');
+Object.assign(globalThis, require(require('node:path').join(require('node:path').dirname(process.argv[1]), 'native_style_token_helpers.js')));
 const {layoutFoundationSets, createFoundationPalette} = require(process.argv[1]);
 let next = 0;
 const nodes = [];
@@ -234,7 +235,10 @@ const contract={sourceHash:'source',type:{token:'type/body',value:16},space:{tok
   assert.equal(result.samples[0].mainComponentId,main.id);
   assert.equal(result.samples[0].componentSetId,set.id);
   assert.equal(nodes.find(n=>n.id===result.libraryId).layoutMode,'VERTICAL');
-  await result.rollback();assert(rolledBack);assert(nodes.find(n=>n.id===result.libraryId).removed);
+  const palette=nodes.find(n=>n.id===result.libraryId),mine=node('RECTANGLE');
+  mine.absoluteTransform=[[1,0,40],[0,1,60]];palette.children[0].appendChild(mine);
+  await result.rollback();assert(rolledBack);assert(palette.removed);
+  assert(!mine.removed);assert.equal(mine.parent,page);assert.deepEqual([mine.x,mine.y],[40,60]);
   const before=nodes.length;
   await assert.rejects(createFoundationPalette(figma,page,contract,async()=>{throw Error('binding failure');}));
   assert(nodes.slice(before).every(n=>n.removed));

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+Object.assign(globalThis, require('../figma-bridge/native_style_token_helpers.js'));
 const {ensureSemanticComponents} = require('../figma-bridge/semantic_components.js');
 
 function world() {

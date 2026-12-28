@@ -8385,7 +8385,7 @@
     },
     {
       "path": "figma-bridge/code.js",
-      "sha256": "9ed722750d418f529bfdcbe45aaefd1e58f301eeff512593c9c01d7309a88be9"
+      "sha256": "543b06edd297627d1f9b81df3969cb031c63405d0317a7d7d6247e86ff649a43"
     },
     {
       "path": "figma-bridge/component_lab.js",
@@ -8397,7 +8397,7 @@
     },
     {
       "path": "figma-bridge/design_note_board.js",
-      "sha256": "7bf44bae80f45903aee90b5294502cc4670f3fcc063f0f2acbd417be32ab5a56"
+      "sha256": "dbd899c688404274cd982ac690e5b7c03633e099d509badfe80dec9578c3cc88"
     },
     {
       "path": "figma-bridge/design_ops.js",
@@ -8429,11 +8429,11 @@
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "1f7b489d9b9f2371a56476d1769ce080e736da4ead24904c38ecbcc9b8c584c5"
+      "sha256": "32125f8ea9160c3b6f1c9fce51fcb066b08151bee5662cebf34a0458660279cb"
     },
     {
       "path": "figma-bridge/foundation_palette.js",
-      "sha256": "f67364726383bc07efa2d63bde7a0f5d4c28ae1f94fb8a5a67968c1c487e6ab6"
+      "sha256": "575b6cab0c9200851f0df87f5852a3678d485bdc66076f7f43d6e8416972477f"
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
@@ -8481,7 +8481,7 @@
     },
     {
       "path": "figma-bridge/native_refactor.js",
-      "sha256": "b01a4034c42c58f5a59f2b64d5098346f170856d160b181e83f09f8d1bac0815"
+      "sha256": "63d824bcfa42f5b67ec0811f0740000c338b3bb3dd095a39b224c6df72f1ffdf"
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
@@ -8493,7 +8493,7 @@
     },
     {
       "path": "figma-bridge/native_style_token_helpers.js",
-      "sha256": "5e3adf20aa26efead1442b77e82d1b6c896779bc102fd34ce60c648e9a3bcb32"
+      "sha256": "34e18c20aabee41fac46662db73c63e789f0bef4f981321b0c30396d14945ad4"
     },
     {
       "path": "figma-bridge/panel_components.js",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/semantic_components.js",
-      "sha256": "81166f917df482118b515a3636f8f750cc1f5287c8e0a2f6025c53d33ca2148d"
+      "sha256": "b6490982eba624488bed3b987930f5d04aae7566dde35c9ff089e800b339c06f"
     },
     {
       "path": "figma-bridge/semantic_tokens.js",

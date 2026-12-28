@@ -11,6 +11,7 @@ class DesignNoteBoardTests(unittest.TestCase):
     def run_js(self, body):
         setup = """
 const assert=require('node:assert/strict');
+Object.assign(globalThis,require(require('node:path').join(require('node:path').dirname(HELPER),'native_style_token_helpers.js')));
 const {ensureDesignNoteBoard}=require(HELPER);
 let seq=0,failLinks=false,styles=0;
 class Node {
@@ -43,6 +44,13 @@ assert.deepEqual(note.hyperlink,{type:'NODE',value:target.id});assert(note.chara
 assert.equal(styles,2);assert.equal(note.boundVariables.fontSize.id,'source-type');
 const again=await ensureDesignNoteBoard(figma,page,contract);assert.equal(again.boardId,result.boardId);
 await again.rollback();assert(!board.removed);await result.rollback();assert(board.removed);assert.deepEqual(page.children,[target]);
+""")
+
+    def test_rollback_moves_a_layer_of_a_person_to_the_page(self):
+        self.run_js("""
+const result=await ensureDesignNoteBoard(figma,page,contract),board=page.children.find(n=>n.id===result.boardId),mine=new Node('RECTANGLE');
+mine.absoluteTransform=[[1,0,120],[0,1,840]];board.appendChild(mine);
+await result.rollback();assert(board.removed);assert.deepEqual(page.children,[target,mine]);assert.deepEqual([mine.x,mine.y],[120,840]);
 """)
 
     def test_missing_link_or_foreign_target_fails_without_owned_artifact_leaks(self):

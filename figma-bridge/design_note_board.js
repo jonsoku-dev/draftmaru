@@ -56,12 +56,12 @@ async function ensureDesignNoteBoard(figma, page, contract) {
   await figma.loadFontAsync(contract.font);
   let board = existing[0];
   let created = false;
-  const rollback = async () => { if (created && board && !board.removed) board.remove(); };
+  const rollback = async () => { if (created && board && !board.removed) { nativeKeepOthers(page, [board]); board.remove(); } };
   const targetLink = contract.legacyCopy?.targetLink ?? "화면·조작으로 이동";
   const characters = note => `${note.target.name} · ${note.key}\n${note.label}\n${targetLink}`;
   try {
     if (!board) {
-      board = figma.createFrame(); created = true; page.appendChild(board);
+      board = nativeDrew(figma.createFrame()); created = true; page.appendChild(board);
       board.name = contract.title || "화면·조작 주석 목차 · Design";
       board.setPluginData("semanticKey", key); board.setPluginData("designNoteBoard", owner);
       board.layoutMode = "VERTICAL"; board.resize(width, NOTE_BOARD.minHeight);
@@ -71,7 +71,7 @@ async function ensureDesignNoteBoard(figma, page, contract) {
       board.x = contract.x === undefined ? Math.max(0,...page.children.filter(node=>node!==board).map(noteBoardRight)) + NOTE_BOARD.canvasGap : contract.x;
       board.y = contract.y === undefined ? 0 : contract.y;
       const makeText = async (text, semantic) => {
-        const node = figma.createText(); board.appendChild(node);
+        const node = nativeDrew(figma.createText()); board.appendChild(node);
         node.name = semantic; node.setPluginData("semanticKey", semantic);
         node.fontName = contract.font; node.fontSize = fontSize; node.characters = text;
         node.resize(width - 2 * NOTE_BOARD.padding, node.height); node.textAutoResize = "HEIGHT";
@@ -198,7 +198,7 @@ async function ensureReadableSpecificationBoard(figma, page, contract) {
     if (errors.length) fail(`rollback incomplete: ${errors.join("; ")}`);
   };
   const makeText = async (text,semantic) => {
-    const node = figma.createText(); board.appendChild(node); newNodes.push(node); newText.set(node,{text,semantic});
+    const node = nativeDrew(figma.createText()); board.appendChild(node); newNodes.push(node); newText.set(node,{text,semantic});
     node.name = semantic; node.setPluginData("semanticKey",semantic); entryNodes.set(semantic,node);
     node.fontName = contract.font; node.fontSize = fontSize; node.characters = text;
     node.resize(width - 2 * NOTE_BOARD.padding,node.height); node.textAutoResize = "HEIGHT";
@@ -209,7 +209,7 @@ async function ensureReadableSpecificationBoard(figma, page, contract) {
   };
   try {
     if (!board) {
-      board = figma.createFrame(); created = true; page.appendChild(board);
+      board = nativeDrew(figma.createFrame()); created = true; page.appendChild(board);
       board.name = contract.title || (READABLE_BOARD_TITLES.get(notes[0].specification.locale) ?? READABLE_BOARD_TITLES.get("ko"));
       board.setPluginData("semanticKey",key); board.setPluginData("designNoteBoard",owner);
       board.layoutMode = "VERTICAL"; board.resize(width,NOTE_BOARD.minHeight);

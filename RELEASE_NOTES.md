@@ -18,7 +18,7 @@ Use the [one update command](docs/installation.md#updates), then reopen the pane
 
 **Failed imports**
 
-- A layer that you put inside a new frame stays. After a web import the frame stays with it. After a design import or a direction review, the layer moves to the page and keeps its place.
+- A layer that you put inside a new frame stays. After a web import the frame stays with it. After a design import, a direction review, a component family or a refactor, the layer moves to the page and keeps its place.
 - A component label with several styles gets all of them back.
 
 **Captured pages**

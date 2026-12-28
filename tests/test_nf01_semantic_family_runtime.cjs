@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
+Object.assign(globalThis, require('../figma-bridge/native_style_token_helpers.js'));
 const {
   ensureSemanticComponents,
   readSemanticComponentFamilies

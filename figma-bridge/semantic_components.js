@@ -263,7 +263,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     }
   };
 
-  const rollbackCreatedNodes = (nodes, rollbackErrors) => {
+  const rollbackCreatedNodes = (page, nodes, rollbackErrors) => {
     const validNodes = (nodes || []).filter(Boolean);
     const createdSet = new Set(validNodes);
     const hasCreatedAncestor = node => {
@@ -273,6 +273,8 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       return false;
     };
     const rootsToRemove = validNodes.filter(node => !node.removed && !hasCreatedAncestor(node));
+    const kept = nativeKeepOthers(page, rootsToRemove);
+    if (kept) rollbackErrors.push(kept);
     for (const node of rootsToRemove) {
       try {
         if (!node.removed && typeof node.remove === 'function') node.remove();
@@ -1724,7 +1726,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       const main = typeof figma.createComponent === 'function'
         ? figma.createComponent()
         : figma.createComponentFromNode(figma.createFrame());
-      createdNodes.push(main);
+      createdNodes.push(nativeDrew(main));
       libraryFrame.appendChild(main);
       main.name = Object.entries(variantPlan.props).map(([k, v]) => `${k}=${v}`).join(', ');
       main.resize(NATIVE_LAYOUT.component.width, NATIVE_LAYOUT.component.height);
@@ -1744,14 +1746,14 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         const childSemKey = `${variantPlan.componentKey}${cSpec.suffix}`;
         if (cSpec.kind === 'indicator') {
           const ind = figma.createFrame();
-          createdNodes.push(ind);
+          createdNodes.push(nativeDrew(ind));
           main.appendChild(ind);
           ind.name = 'indicator';
           ind.resize(NATIVE_LAYOUT.component.indicatorSize, NATIVE_LAYOUT.component.indicatorSize);
           setFlowMetadata(ind, childSemKey, { kind: 'family-indicator', family: setPlan.family });
         } else if (cSpec.kind === 'text') {
           const txt = figma.createText();
-          createdNodes.push(txt);
+          createdNodes.push(nativeDrew(txt));
           main.appendChild(txt);
           txt.name = cSpec.name;
           txt.fontName = fontName;
@@ -1763,7 +1765,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
             throw new Error(`Unresolved INSTANCE_SWAP default target ${cSpec.swapProp.defaultValue.variantKey}`);
           }
           const slotInst = defaultTargetMain.createInstance();
-          createdNodes.push(slotInst);
+          createdNodes.push(nativeDrew(slotInst));
           main.appendChild(slotInst);
           slotInst.name = cSpec.name;
           setFlowMetadata(slotInst, childSemKey, { kind: 'component-slot', slot: cSpec.targetKey });
@@ -1779,7 +1781,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     }
 
     const nativeSet = figma.combineAsVariants(components, libraryFrame);
-    createdNodes.push(nativeSet);
+    createdNodes.push(nativeDrew(nativeSet));
     nativeSet.name = setPlan.name;
     if ('cornerRadius' in nativeSet) nativeSet.cornerRadius = 0;
     nativeSet.clipsContent = false;
@@ -1908,7 +1910,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       throw new Error(`Missing main component for instance ${instReq.key}: ${instReq.variantKey}`);
     }
     const inst = main.createInstance();
-    createdNodes.push(inst);
+    createdNodes.push(nativeDrew(inst));
     instancesFrame.appendChild(inst);
     inst.name = instReq.name;
 
@@ -1977,7 +1979,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       let workbenchFrame = null;
       try {
         workbenchFrame = figma.createFrame();
-        createdNodes.push(workbenchFrame);
+        createdNodes.push(nativeDrew(workbenchFrame));
         page.appendChild(workbenchFrame);
         workbenchFrame.name = validated.workbench.name;
         workbenchFrame.layoutMode = 'NONE';
@@ -1988,7 +1990,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         workbenchFrame.setPluginData('semanticKey', validated.workbench.frameKey);
 
         const libraryFrame = figma.createFrame();
-        createdNodes.push(libraryFrame);
+        createdNodes.push(nativeDrew(libraryFrame));
         workbenchFrame.appendChild(libraryFrame);
         libraryFrame.name = `${validated.workbench.name} · Library`;
         libraryFrame.layoutMode = 'NONE';
@@ -1999,7 +2001,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         libraryFrame.setPluginData('semanticKey', validated.workbench.libraryKey);
 
         const instancesFrame = figma.createFrame();
-        createdNodes.push(instancesFrame);
+        createdNodes.push(nativeDrew(instancesFrame));
         workbenchFrame.appendChild(instancesFrame);
         instancesFrame.name = `${validated.workbench.name} · Instances`;
         instancesFrame.layoutMode = 'NONE';
@@ -2061,7 +2063,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         };
       } catch (error) {
         const rollbackErrors = [];
-        rollbackCreatedNodes([...createdNodes].reverse(), rollbackErrors);
+        rollbackCreatedNodes(page, [...createdNodes].reverse(), rollbackErrors);
         if (rollbackErrors.length) {
           throw new Error(`${error.message}; rollback incomplete: ${rollbackErrors.join('; ')}`);
         }
@@ -2370,7 +2372,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       };
     } catch (error) {
       const rollbackErrors = [];
-      rollbackCreatedNodes([...newlyCreatedNodes].reverse(), rollbackErrors);
+      rollbackCreatedNodes(page, [...newlyCreatedNodes].reverse(), rollbackErrors);
       for (const undo of [...undoActions].reverse()) {
         try { undo(); } catch (failure) { rollbackErrors.push(String(failure)); }
       }
@@ -2530,7 +2532,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     const reactionEdits = [];
     const archived = [];
     try {
-      library = figma.createFrame();
+      library = nativeDrew(figma.createFrame());
       page.appendChild(library);
       library.name = 'BLOOM · Native component library';
       library.setPluginData('semanticKey', 'component.library');
@@ -2548,10 +2550,10 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         const components = [];
         for (const variant of set.variants) {
           const clone = variants.get(variant.key).source.clone();
-          created.push(clone);
+          created.push(nativeDrew(clone, true));
           library.appendChild(clone);
           const main = figma.createComponentFromNode(clone);
-          created.push(main);
+          created.push(nativeDrew(main, true));
           main.name = Object.entries({ ...variant.props, Layout: 'Sample' }).map(([name, value]) => `${name}=${value}`).join(', ');
           walk(main, node => {
             const key = keyOf(node);
@@ -2561,7 +2563,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
           mains.set(variant.key, main);
           components.push(main);
         }
-        const nativeSet = figma.combineAsVariants(components, library);
+        const nativeSet = nativeDrew(figma.combineAsVariants(components, library));
         nativeSets.set(set.id, nativeSet);
         nativeSet.name = set.name;
         if ('cornerRadius' in nativeSet) nativeSet.cornerRadius = 0;
@@ -2588,10 +2590,10 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
           main = layoutMains.get(signature);
           if (!main) {
             const clone = plan.original.clone();
-            created.push(clone);
+            created.push(nativeDrew(clone, true));
             library.appendChild(clone);
             main = figma.createComponentFromNode(clone);
-            created.push(main);
+            created.push(nativeDrew(main, true));
             main.name = Object.entries({ ...plan.variant.props, Layout: plan.request.key }).map(([name, value]) => `${name}=${value}`).join(', ');
             walk(main, node => { const key = keyOf(node); if (key) node.setPluginData('semanticKey', `component.${key}`); });
             main.setPluginData('semanticKey', `component.${plan.request.variantKey}.layout.${plan.request.key}`);
@@ -2606,7 +2608,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         }
         if (plan.request.componentKey && keyOf(main) !== plan.request.componentKey) throw new Error(`Resolved component key mismatch: ${plan.request.key}`);
         const instance = main.createInstance();
-        created.push(instance);
+        created.push(nativeDrew(instance));
         library.appendChild(instance);
         childKeys.length = 0;
         await transfer(plan.original, instance);
@@ -2628,7 +2630,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         plan.instance = instance;
         plan.main = main;
       }
-      archive = figma.createFrame();
+      archive = nativeDrew(figma.createFrame());
       page.appendChild(archive);
       archive.name = 'BLOOM · Preserved pre-component controls';
       archive.setPluginData('semanticKey', `archive.${archive.id}`);
@@ -2681,6 +2683,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         } catch (failure) { rollbackErrors.push(String(failure)); }
       }
       rollbackCreatedNodes(
+        page,
         [...created.reverse(), library, ...(archive && !archive.children.length ? [archive] : [])],
         rollbackErrors
       );

@@ -5,6 +5,7 @@ const path = require('node:path');
 vm.runInThisContext(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
   'import sys; sys.path.insert(0, sys.argv[1]); from specification_contract import spec_label_prelude; sys.stdout.write(spec_label_prelude())',
   path.join(__dirname, '../tools')], {encoding: 'utf8'}));
+Object.assign(globalThis, require('../figma-bridge/native_style_token_helpers.js'));
 const {ensureDesignNoteBoard} = require('../figma-bridge/design_note_board.js');
 let sequence = 0;
 class Node {

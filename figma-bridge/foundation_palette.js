@@ -56,10 +56,10 @@ async function createFoundationPalette(figma, page, contract, ensureTokens) {
   await figma.loadFontAsync(font);
   let library, tokens;
   const bindings = [], samples = [], created = [];
-  const removeCreated = () => { for (const node of [...created].reverse()) if (!node.removed) node.remove(); };
+  const removeCreated = () => { nativeKeepOthers(page, created.filter(node => !node.removed && node.parent === page)); for (const node of [...created].reverse()) if (!node.removed) node.remove(); };
   const bind = (node, field, token) => bindings.push({key: node.id, field, token});
   const frame = name => {
-    const node = figma.createFrame();
+    const node = nativeDrew(figma.createFrame());
     created.push(node);
     node.name = name;
     node.layoutMode = 'VERTICAL';
@@ -75,7 +75,7 @@ async function createFoundationPalette(figma, page, contract, ensureTokens) {
     return node;
   };
   const text = characters => {
-    const node = figma.createText();
+    const node = nativeDrew(figma.createText());
     created.push(node);
     node.fontName = font;
     node.fontSize = contract.type.value;
@@ -95,7 +95,7 @@ async function createFoundationPalette(figma, page, contract, ensureTokens) {
       library.appendChild(card);
       const label = text(sample.label);
       card.appendChild(label);
-      const instance = mains[index].createInstance();
+      const instance = nativeDrew(mains[index].createInstance());
       created.push(instance);
       card.appendChild(instance);
       instance.name = sample.label;

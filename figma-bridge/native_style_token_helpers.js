@@ -202,26 +202,32 @@ async function nativeApplyLocalStyle(node, value, { field, idField, setId, saved
 /* The layers that the run of this plugin has drawn itself. Everything else on its page belongs to a person. */
 const nativeDrawn = new Set();
 function nativeDrew(node, inside = false) {
-  for (const { id } of [node, ...(inside ? node.findAll(() => true) : [])]) nativeDrawn.add(id);
+  nativeDrawn.add(node.id);
+  if (inside) for (const child of node.children || []) nativeDrew(child, true);
   return node;
 }
-/* Removes the page that a failed run made. What a person put on it stays with the page.
-   A layer inside a drawn frame moves to the page and keeps its place. Returns what stayed, or an empty text. */
-function nativeRemoveMadePage(page, ownerKey) {
-  const drawn = page.children.filter(node => nativeDrawn.has(node.id));
+/* Call this before a failed run removes `roots`. A layer of a person inside them moves to the page and keeps its place.
+   Returns what moved, or an empty text. */
+function nativeKeepOthers(page, roots) {
   const inside = [];
   const look = node => {
     if (!nativeDrawn.has(node.id)) inside.push(node);
     else if (node.type !== 'INSTANCE') (node.children || []).forEach(look);
   };
-  drawn.forEach(look);
-  if (drawn.length === page.children.length && !inside.length) { page.remove(); return ''; }
+  roots.forEach(look);
   for (const node of inside) {
     const [[, , x], [, , y]] = node.absoluteTransform;
     page.appendChild(node);
     node.x = x;
     node.y = y;
   }
+  return inside.length ? `Draftmaru did not draw these layers and moved them to the page: ${inside.map(node => `"${node.name}"`).join(', ')}.` : '';
+}
+/* Removes the page that a failed run made. What a person put on it stays with the page. Returns what stayed, or an empty text. */
+function nativeRemoveMadePage(page, ownerKey) {
+  const drawn = page.children.filter(node => nativeDrawn.has(node.id));
+  nativeKeepOthers(page, drawn);
+  if (drawn.length === page.children.length) { page.remove(); return ''; }
   for (const node of drawn) node.remove();
   page.setPluginData(ownerKey, '');
   return `The page "${page.name}" stays, because it has layers that Draftmaru did not draw.`;
@@ -399,5 +405,7 @@ if (typeof module !== 'undefined') {
     nativeApplyLocalGridStyle,
     nativeApplyLocalTextStyle,
     nativeApplyLocalEffectStyle,
+    nativeDrew,
+    nativeKeepOthers,
   };
 }

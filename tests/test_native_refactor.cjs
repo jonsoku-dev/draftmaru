@@ -763,6 +763,25 @@ test('native_refactor leaves no new layer on the page when a component step fail
   assert.deepEqual(await brokenApplies([['List', 0, 0, 900, 400, [0, 1, 2].map(card)]], plan), []);
 });
 
+test('native_refactor moves a layer that someone put in the new section to the page when a later step fails', async () => {
+  const cards = [0, 1, 2].map(at => [`Card ${at}`, at * 220, 0, 200, 120, [[`Box ${at}`, 12, 12, 24, 24], [`Dot ${at}`, 12, 48, 24, 24]]]);
+  const h = await strictPage([['List', 0, 0, 900, 200, cards]]);
+  let mine, place;
+  h.fake.picture = node => {
+    if (node.type === 'INSTANCE' && !mine) {
+      mine = h.figma.createRectangle();
+      h.page.children.find(layer => layer.name === 'Refactored Components').appendChild(mine);
+      Object.assign(mine, { name: 'Mine', x: 30, y: 50 });
+      place = mine.absoluteTransform;
+      h.fake.failAtWrite = h.fake.calls.writes + 1;
+    }
+    return 0;
+  };
+  await assert.rejects(h.run({ extractions: [{ template: 'Card 0', targets: ['Card 1', 'Card 2'].map(name => ({ name })) }] }), error => /injected failure/.test(error.message) && error.rollback_conflicts.some(text => /"Mine"/.test(text)));
+  assert.deepEqual(h.page.children.map(node => node.name).sort(), ['List', 'Mine']);
+  assert.deepEqual(mine.absoluteTransform, place);
+});
+
 test('native_refactor keeps the layers of a group where they are when it becomes an instance', async () => {
   const item = at => [[`Icon ${at}`, 100 + at * 200, 120, 24, 24], [`Label ${at}`, 132 + at * 200, 126, 80, 12]];
   const h = await strictPage([['Screen', 50, 60, 900, 400, [0, 1, 2].flatMap(item)]]);

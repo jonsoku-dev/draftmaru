@@ -7,6 +7,7 @@ const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const codeRuntime = fs.readFileSync(path.join(root, 'figma-bridge/code.js'), 'utf8');
+Object.assign(globalThis, require('../figma-bridge/native_style_token_helpers.js'));
 const {
   ensureSemanticComponents,
   readSemanticComponentFamilies,
@@ -771,6 +772,19 @@ test('semantic_components.js rollback removes ONLY created top-level owner node 
   assert.deepEqual(page.children, [radius16]);
   assert.equal(radius16.removed, false);
   assert.equal(radius16.cornerRadius, 16);
+});
+
+test('semantic_components.js rollback moves a layer that someone put in the new workbench to the page', async () => {
+  const { figma, page, radius16, MockNode } = createSemanticRegressionWorld();
+  const mine = new MockNode('RECTANGLE', 'Mine'), contract = deepCopy(examplesDesignContract);
+  mine.absoluteTransform = [[1, 0, 70], [0, 1, 90]];
+  MockNode.prototype.addComponentProperty = () => {
+    page.children.find(node => node.name === contract.workbench.name).children[0].appendChild(mine);
+    throw new Error('Simulated failure');
+  };
+  await assert.rejects(ensureSemanticComponents(figma, page, contract), /Simulated failure; .*moved them to the page: "Mine"/);
+  assert.deepEqual(page.children, [radius16, mine]);
+  assert.deepEqual([mine.x, mine.y], [70, 90]);
 });
 
 test('semantic_components.js repeat-apply rollback removes only newly created top-level set/instance when protected descendants deny remove', async () => {

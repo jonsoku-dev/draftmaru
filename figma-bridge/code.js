@@ -1235,7 +1235,7 @@ async function importDesign(fresh) {
       type:{token:type.token,value:type.native_value}, space:{token:space.token,value:space.native_value},
       ink:{token:ink.token,value:ink.native_value},
       samples:PAYLOAD.foundations.samples.map(sample => ({...sample, mainComponentId:components.get(JSON.stringify([sample.component,sample.variant])).id}))}, (api,target,contract)=>ensureSemanticTokens(api,target,{...contract,strictValues:true,...(Array.isArray(PAYLOAD.token_modes)&&PAYLOAD.token_modes.length?{modes:PAYLOAD.token_modes}:{})}));
-    const paletteNode = nativeDrew(await figma.getNodeByIdAsync(palette.libraryId), true);
+    const paletteNode = await figma.getNodeByIdAsync(palette.libraryId);
     metadata(paletteNode,"foundation-palette");
     for (const sample of palette.samples) {
       const key = sample.instanceKey;
@@ -1293,7 +1293,7 @@ async function importDesign(fresh) {
         if(matches.length!==1) throw new Error(`Missing actual annotation target: ${entry.target_key}`);
         return {key:entry.key,targetId:matches[0].id,...(entry.specification?{specification:entry.specification}:{label:entry.label})};
       })});
-    const designBoardNode = nativeDrew(await figma.getNodeByIdAsync(designBoard.boardId), true);
+    const designBoardNode = await figma.getNodeByIdAsync(designBoard.boardId);
     if (PAYLOAD.specifications) {
       const notes = Object.entries(PAYLOAD.specifications).map(([key,specification])=>{
         const matches=noteTargets.filter(node=>info(node).semantic_id===key);

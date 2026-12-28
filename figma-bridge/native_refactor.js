@@ -222,7 +222,13 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   const undo = [];
   let lateChanges = () => [], refactor;
   // Figma puts each new layer on the page at once, so its way back is there before the next step can fail.
-  const removeOnFailure = node => { undo.push(() => { if (!node.removed) node.remove(); }); return node; };
+  const keptLayers = [];
+  const remove = node => {
+    const kept = nativeKeepOthers(page, [node]);
+    if (kept) keptLayers.push(kept);
+    node.remove();
+  };
+  const removeOnFailure = (node, inside) => { nativeDrew(node, inside); undo.push(() => { if (!node.removed) remove(node); }); return node; };
   try {
     // Stage 1: Scoped Variable collection + literal bindings (only when promotions exist)
     if (ref.variable_promotions.length) {
@@ -374,7 +380,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       const instancesBefore = createdInstances.length;
       // The copy keeps the whole look of the card. A layer that an earlier extraction replaced lies hidden next to its instance.
       const replaced = template.children.map(layer => instanceOf.has(layer.id));
-      const source = removeOnFailure(template.clone());
+      const source = removeOnFailure(template.clone(), true);
       [...source.children].filter((layer, at) => replaced[at]).forEach(layer => layer.remove());
       // The layers of a group count their place from the page, so the group has to be at its start.
       Object.assign(source, { relativeTransform: [[1, 0, 0], [0, 1, 0]], layoutGrow: 0, layoutAlign: 'INHERIT' });
@@ -388,7 +394,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         for (const f of ['opacity', 'blendMode', 'effects']) mainComp[f] = nativeCloneJson(source[f]);
         if (source.effectStyleId) await mainComp.setEffectStyleIdAsync(source.effectStyleId);
         for (const layer of [...source.children]) mainComp.appendChild(layer);
-      } else mainComp = removeOnFailure(figma.createComponentFromNode(source));
+      } else mainComp = removeOnFailure(figma.createComponentFromNode(source), true);
       // The identity, the notes and the links belong to this one card.
       for (const key of mainComp.getPluginDataKeys()) mainComp.setPluginData(key, '');
       if (mainComp.annotations?.length) mainComp.annotations = [];
@@ -522,7 +528,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       else drawn.push(compSet || mainComp);
     }
     if (ownFrame && compFrame && !createdInstances.length) {
-      compFrame.remove();
+      remove(compFrame);
     } else if (createdInstances.length) {
       // The section grows down and to the left, away from the design on its right. It grows to the right when it would cover something on its left.
       const { x, width, height } = compFrame;
@@ -702,6 +708,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     for (const restore of undo.reverse()) {
       try { await restore(); } catch (conflict) { error.rollback_conflicts.push(String(conflict?.message || conflict)); }
     }
+    error.rollback_conflicts.push(...keptLayers);
     throw error;
   }
 }
