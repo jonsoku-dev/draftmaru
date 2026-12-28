@@ -1,6 +1,41 @@
-# Draftmaru 4.4.6 handoff
+# Draftmaru 4.4.7 handoff
 
 Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
+
+## 4.4.7
+
+4.4.7 fixes the 11 defects of [issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6). The [release notes](RELEASE_NOTES.md) have the limits. Rules for later work on it:
+
+- An imported frame has the scene version 3, which leaves out its place on the page. Keep the rule for version 2 and for frames without a version.
+- In `webApply`, look for the change of a person before the rollback. When a frame stays, its styles and variables must stay.
+- `NO_REMOTE_CATALOG` in `tools/startup_host_adapter.py` goes with every start of Codex that only reads the plugin state. A fake Codex in a test must accept it.
+
+### Real Figma, `15e61ce2`
+
+On 2026-12-28 that commit was tried in Figma Desktop 126.12.8 on macOS, in a disposable Design file. The later commits of 4.4.7 change no file in `figma-bridge/`. The commands ran from a shell, not from a conversation in Codex or Claude Code. A second window with the released 4.4.6 made the edits.
+
+| Case | Result |
+| --- | --- |
+| Import of 4, 363, 843 and 1,983 layers | Applied without a false conflict. The largest page took 27.3 seconds while the Figma page was nearly empty. |
+| The largest page again, after its frame was moved | Applied in 26.0 seconds. The frame was used again and kept its new place. |
+| Opacity of the new frame changed during an import of 363 layers | Reported as `rollback-conflict` with the name of the frame. The frame and the change stayed. |
+| Blend mode or place changed during an import | **Not observed.** In six tries the edit came after the import had finished, or found no frame. Only the simulated tests prove these two. |
+| No answer within 120 seconds | 5 of 14 imports ended as `uncertain`. The frame was in the file each time that this was checked, and a `read` with the same key settled all five. See the next section. |
+
+Not tried: a failed import with a layer that someone added, a failed design import or direction review, and the time of an import with 4.4.6 on an empty page.
+
+### Imports without an answer
+
+4.4.7 did not cause this. The same page of 1,983 layers, imported into a Figma page that already held 11 imported frames, kept the panel busy for about 2.5 minutes. With the code of 4.4.6 and one more frame it took 176 seconds. The limit is 120 seconds. The causes that were seen:
+
+| Imports | Cause |
+| --- | --- |
+| 1 | The import needed more than 120 seconds, because the Figma page already held many layers. The import and its last read go through the whole page several times. |
+| 2 | Figma started the plugin again during the import. `figma_workspace.py prepare` replaces the plugin files, and Figma then starts the plugin, sometimes twice. In one logged case the starts came 3 and 9 seconds after `prepare`. The second start ends an import that has already begun. |
+| 1 | Figma itself was restarted. |
+| 1 | Not known. |
+
+The plugin does not send a lost result again, because `AC-RELAY-RETRY-STATE` in the [relay specification](specs/codex-relay/spec.md) says so. That would not help here: in most cases there was no result to send.
 
 ## 4.4.6
 
@@ -19,7 +54,7 @@ In `figma-bridge/asset_place.js`, take every check of the layout before the firs
 | Component families | Everything stays. The status is `partial` instead of `rollback-conflict`. |
 | Prototype flow | It takes its other clicks and its new starting point back, keeps the changed click, and has `applied: false`. A run that wrote nothing, or only took an orphan click away, has `applied: null` like the others. |
 
-When someone changes or moves a frame of a web import, its older scene check still fails first: the changed frame stays, and `webRollback` removes the other new frames, styles and variables.
+In 4.4.5 and 4.4.6, a frame of a web import that someone changed or moved failed an older scene check first, and `webRollback` removed the other new frames, styles and variables. 4.4.7 fixes this.
 
 Rules for later work on it:
 
@@ -175,10 +210,5 @@ Put this section into every later handover.
 
 ## Open work
 
-The branch `fix/issue-6` fixes the 11 defects of [issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6). It is not released.
-
-- Only simulated tests cover the Figma parts. Before a release, import a large page in a real Figma file and change, move and restyle a frame from a second window during the last read. Measure the time too, because the import now compares every new layer once more.
-- An imported frame now has the scene version 3, which leaves out its place on the page. Keep the rule for version 2 and for frames without a version.
-- In `webApply`, look for the change of a person before the rollback. When a frame stays, its styles and variables must stay.
-
-One run of the graph review board gave no result within 120 seconds, although the board was drawn. Do not change code for it before it can be reproduced.
+- Make a web import independent of what the Figma page already holds, and do not start an import before the second plugin start after `prepare`. See [imports without an answer](#imports-without-an-answer). Measure first which read of the page takes the time.
+- Try the cases that were not observed in [real Figma](#real-figma-15e61ce2).
