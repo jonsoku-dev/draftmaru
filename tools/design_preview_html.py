@@ -524,7 +524,8 @@ MEASURE = '''const only=new URLSearchParams(location.hash.slice(1)).get('node');
 if(only!==null){document.body.classList.add('one');document.getElementById('n'+only)?.classList.add('on')}
 document.fonts.ready.then(()=>{if(!location.search.includes('measure'))return;
 const boxes={};for(const el of document.querySelectorAll('[data-i]')){const r=el.getBoundingClientRect(),q=el.closest('.root').getBoundingClientRect();
-const turned=getComputedStyle(el).transform!=='none';boxes[el.dataset.i]=[r.x-q.x,r.y-q.y,turned?el.offsetWidth:r.width,turned?el.offsetHeight:r.height].map(v=>Math.round(v*1000)/1000)}
+let turned=false;for(let e=el;e&&!e.matches('.root');e=e.parentElement)turned||=getComputedStyle(e).transform!=='none';
+const s=getComputedStyle(el),side=(name,outer)=>turned?parseFloat(s[name])||0:outer;boxes[el.dataset.i]=[r.x-q.x,r.y-q.y,side('width',r.width),side('height',r.height)].map(v=>Math.round(v*1000)/1000)}
 const c=document.createElement('canvas').getContext('2d'),w=f=>{c.font='72px '+f;return c.measureText('mmmmmmmmmmlliWQ@가あ').width};
 const missing=FONTS.filter(f=>['monospace','serif'].every(g=>w(JSON.stringify(f)+','+g)===w(g)));
 const pre=document.createElement('pre');pre.id='measured';pre.textContent=JSON.stringify({boxes,missing});document.body.appendChild(pre)});'''

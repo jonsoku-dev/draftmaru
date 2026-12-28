@@ -127,15 +127,12 @@ def snapshot(painter, boxes):
     """Rows in the format of the bridge's ``inspect``, with sizes measured in the browser.
 
     The browser gives the outer box of a turned layer. Figma gives the corner that it is turned around, and a rotation from the frame around, not from a group.
-    shortcut: a slanted layer keeps the corner of the outer box, like turned_box, which counts it as upright.
     """
     rows, place = [], {}
     for index, (view, parent) in enumerate(painter.drawn):
         x, y, w, h = boxes[str(index)]
         above, left, top, turn, frame = place.get(id(parent), (painter.doc.page.id, 0, 0, 0, 0))
         turn += view.get('rotation') or 0
-        if turn % 180 == 90 and not view.get('rotation'):
-            w, h = h, w  # the page measures only a layer with its own rotation without it
         a, b, _, _ = turned_box((0, 0), turn, 0, 0, w, h)
         x, y = round(x - a, 3), round(y - b, 3)
         place[id(view)] = (view.id, x, y, turn, frame if view.type == 'GROUP' else turn)

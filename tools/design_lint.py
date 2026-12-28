@@ -22,7 +22,7 @@ import re
 import design_craft as dc
 from design_lint_sample import sample_texts
 from design_lint_snapshot import (
-    BOXES, FRAMES, GLYPHS, PAINTED, Snapshot, layout_of, line_px, main_size, num, over, paint_colors, paints, plain, radii, rgb,
+    BOXES, FRAMES, GLYPHS, PAINTED, Snapshot, box_around, layout_of, line_px, main_size, num, over, paint_colors, paints, plain, radii, rgb,
     script_of, segments, shadows, solid, solid_paint, text_em, track_em, variable_tokens,
 )
 
@@ -126,6 +126,10 @@ class Lint:
         if key not in self.by_mode:
             rows = self.by_mode[key] = []
             for token in self.tokens:
+                if 'at' in token:
+                    value, sure = token['at'](chosen)
+                    rows.append({**token, 'value': value, 'sure': sure and value is not None})
+                    continue
                 values = token.get('values') or {}
                 own = chosen.get(token.get('collection'))
                 mode = own if own in values else next((name for name in chosen.values() if name in values), None)
@@ -147,22 +151,25 @@ class Lint:
                     return True
         return False
 
-    def ink_box(self, node):
+    def ink_part(self, node):
         """Where the glyphs are inside a text box that may be much wider than its text."""
         w, h = node.get('w', 0), node.get('h', 0)
         wide = min(w, max(text_em(line) for line in node['text']['characters'].split('\n')) * main_size(node))
         align = node['text'].get('align', 'LEFT')
         x = w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0
         # The left half of a full-width opening bracket is empty.
-        return self.snap.part(node, x + wide / 2, 0, wide / 2, h) if node['text']['characters'] in OPENING else self.snap.part(node, x, 0, wide, h)
+        return (x + wide / 2, 0, wide / 2, h) if node['text']['characters'] in OPENING else (x, 0, wide, h)
 
-    def behind(self, node, box):
-        layers = self.snap.rows(box, node)
-        x, y, w, h = box
+    def ink_box(self, node):
+        return self.snap.part(node, *self.ink_part(node))
+
+    def behind(self, node, part):
+        layers = self.snap.rows(node, *part)
+        x, y, w, h = part
         colors, image, known = [], False, True
         for u in (.04, .27, .5, .73, .96):
             for v in (.2, .5, .8):
-                found, guess, covered = self.snap.backdrop((x + w * u, y + h * v), layers)
+                found, guess, covered = self.snap.backdrop(self.snap.corners(node, x + w * u, y + h * v, 0, 0)[0], layers)
                 image, known = image or guess, known and (covered or self.snap.grounded[node['id']])
                 colors += [c for c in found if c not in colors]
         if self.snap.blended[node['id']] or any(self.snap.blended[n['id']] for n in layers):
@@ -171,10 +178,9 @@ class Lint:
 
     def carrier(self, node):
         """The filled control or strong colour patch a text stands on, if one solid layer decides its background."""
-        x, y, w, h = box = self.ink_box(node)
-        for n in reversed(self.snap.rows(box, node)):
-            a, b, c, d = self.snap.box[n['id']]
-            if a <= x + .5 and b <= y + .5 and a + c >= x + w - .5 and b + d >= y + h - .5 and paints(n):
+        part = self.ink_part(node)
+        for n in reversed(self.snap.rows(node, *part)):
+            if paints(n) and all(self.snap.holds(n['id'], point, .5) for point in self.snap.corners(node, *part)):
                 return n if len(paints(n)) == 1 and (color := solid(n)) and self.snap.alpha[n['id']] == 1 and dc.rgb_to_oklch(color)[1] >= .08 else None
         return None
 
@@ -199,7 +205,7 @@ class Lint:
         for node in self.snap.texts:
             if node.get('context') or self.disabled(node):
                 continue
-            back, image, known = self.behind(node, self.ink_box(node))
+            back, image, known = self.behind(node, self.ink_part(node))
             if not known:
                 (blended if known is None else dark).append(node)
                 continue
@@ -258,7 +264,7 @@ class Lint:
             inks = [c for field in ('strokes', 'fills') if (c := solid(node, field)) is not None]
             if not inks:
                 continue
-            back, image, known = self.behind(node, self.snap.box[i])
+            back, image, known = self.behind(node, (0, 0, node.get('w', 0), node.get('h', 0)))
             if not known:
                 continue
             ratio = max(min(dc.contrast(over(ink, self.snap.alpha[i], b), b) for b in back) for ink in inks)
@@ -304,12 +310,10 @@ class Lint:
                 self.add('text-clipped', node, {'boxHeight': plain(h), 'textHeight': plain(need_h)}, 'a box that grows with its text',
                          {'op': 'set', 'target': node['id'], 'props': {'textAutoResize': 'HEIGHT'}})
             else:
-                ix, iy, iw, ih = self.ink_box(node)
-                high = min(ih, need_h) if snap.turn[node['id']] % 360 not in (90, 180, 270) else ih
+                left, _, wide, _ = self.ink_part(node)
                 for clip in snap.cut[node['id']]:
-                    a, b, c, d = snap.box[clip]
-                    beyond = max(a - ix, ix + iw - a - c, b - iy, iy + high - b - d)
-                    if beyond > 2 and ix < a + c and ix + iw > a and iy < b + d and iy + ih > b:
+                    beyond, touches = self.outside(clip, snap.corners(node, left, 0, wide, min(h, need_h)))
+                    if beyond > 2 and touches:
                         self.add('text-clipped', node, {'cutBy': plain(beyond), 'clippedBy': clip}, 'text inside its clipping parent', severity='warn')
                         break
             if size >= self.value('figure-wrapped')['minSize'] and '\n' not in words and self.figure(words) and self.lines(node, size, line) > 1:
@@ -321,6 +325,9 @@ class Lint:
                 if b >= y + h:
                     break
                 area = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
+                if area > 0 and (snap.slanted(node) or snap.slanted(other)):
+                    parts = [(n, snap.corners(n, *self.ink_part(n))) for n in (node, other)]
+                    area, (w, h), (c, d) = snap.shared(*parts), self.ink_part(node)[2:], self.ink_part(other)[2:]
                 if area > share * max(1, min(w * h, c * d)) and snap.screen[node['id']] == snap.screen[other['id']]:
                     self.add('text-overlap', other, {'overlaps': node['id'], 'area': plain(area)}, 'no overlap', nodes=[node['id'], other['id']])
 
@@ -328,6 +335,12 @@ class Lint:
     def figure(words):
         """A key figure: mostly digits, with its unit."""
         return 2 <= len(words) <= 24 and any(c.isdigit() for c in words) and len(FIGURE.findall(words)) >= .6 * len(words)
+
+    def outside(self, clip, corners):
+        """How far a shape runs out of a layer that cuts it, on the side where that is most, and whether it touches the layer at all."""
+        x, y, w, h = box_around([self.snap.local(clip, point) for point in corners])
+        c, d = (self.snap.by_id[clip].get(side, 0) for side in 'wh')
+        return max(-x, x + w - c, -y, y + h - d), x < c and x + w > 0 and y < d and y + h > 0
 
     def cut_art(self):
         """Icons and drawings that lose an edge to a frame. A drawing that runs far out of its frame is a bleed and stays quiet."""
@@ -337,9 +350,9 @@ class Lint:
             parent = snap.parent(node)
             if not snap.shown[node['id']] or not drawing[node['id']] or node['type'] == 'LINE' or not parent or drawing[parent['id']] and not parent.get('clips') or not snap.cut[node['id']] or node.get('mask'):
                 continue
-            x, y, w, h = snap.box[node['id']]
-            a, b, c, d = snap.box[snap.cut[node['id']][-1]]
-            sides = [(a - x, w), (x + w - a - c, w), (b - y, h), (y + h - b - d, h)]
+            cut = snap.by_id[snap.cut[node['id']][-1]]
+            (x, y, w, h), c, d = box_around([snap.local(cut['id'], point) for point in snap.corners(node)]), cut.get('w', 0), cut.get('h', 0)
+            sides = [(-x, w), (x + w - c, w), (-y, h), (y + h - d, h)]
             lost = max(sides, key=lambda row: row[0])
             if min(w, h) > 0 and limit['minPx'] < lost[0] <= limit['maxShare'] * lost[1]:
                 self.add('art-cut', node, {'cutBy': plain(lost[0]), 'clippedBy': snap.cut[node['id']][-1]}, 'the whole drawing inside its frame, or a clear bleed')
@@ -704,6 +717,8 @@ class Lint:
                     break
                 if min(x + w, a + c) - max(x, a) <= slack or min(y + h, b + d) - max(y, b) <= slack or snap.screen[node['id']] != snap.screen[other['id']]:
                     continue
+                if (snap.slanted(node) or snap.slanted(other)) and snap.shared((node, snap.corners(node)), (other, snap.corners(other))) <= slack ** 2:
+                    continue
                 shared = set(snap.path[node['id']]) & set(snap.path[other['id']])
                 if any(paints(layer) for one in (node, other) for layer in snap.ancestors(one) if layer['id'] not in shared):
                     continue
@@ -728,7 +743,7 @@ class Lint:
             color = solid(node)
             strong = bool(re.search(r'\bprimary\b|\bcta\b', words, re.I))
             if not strong and color is not None:
-                back, _, _ = self.snap.backdrop((self.snap.box[node['id']][0] + 1, self.snap.box[node['id']][1] + node.get('h', 0) / 2), self.snap.rows(self.snap.box[node['id']], node))
+                back, _, _ = self.snap.backdrop(self.snap.corners(node, 1, node.get('h', 0) / 2, 0, 0)[0], self.snap.rows(node))
                 strong = dc.contrast(color, back[0]) >= 3 or dc.rgb_to_oklch(color)[1] >= .1
             if strong:
                 found[screen].append((label, node))
@@ -1050,7 +1065,7 @@ class Lint:
             if not screen or not self.snap.shown[i] or self.snap.by_id[screen]['type'] in ('COMPONENT', 'COMPONENT_SET'):
                 continue
             if node['id'] in self.snap.text_ids:
-                _, _, w, h = self.ink_box(node)
+                _, _, w, h = self.ink_part(node)
                 screens[screen] += [(rgb(p['color']), w * h * .2) for s in segments(node) for p in s['fills'][-1:] if p.get('type') == 'SOLID']
             elif node['type'] in PAINTED | GLYPHS and (color := solid(node)) is not None:
                 screens[screen].append((color, node.get('w', 0) * node.get('h', 0)))

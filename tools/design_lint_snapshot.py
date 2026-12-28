@@ -1,5 +1,6 @@
 """Indexed read-only view of a design-look snapshot: paint order, backdrops, controls, cards and text metrics."""
 from collections import defaultdict
+from functools import partial
 import json
 import math
 import re
@@ -73,18 +74,37 @@ def text_em(text):
     return total
 
 
-def turned_box(at, turn, left, top, width, height):
-    """Box of a part of a layer that stands at ``at`` and is turned counter-clockwise around it, as in Figma."""
-    x, y = at
-    # shortcut: a slanted layer counts as upright, because the box around it also covers its empty corners. Compare real shapes when that gives a wrong finding.
-    quarters = turn / 90 % 4 if turn % 90 == 0 else 0
-    if quarters == 1:
-        return x + top, y - left - width, height, width
-    if quarters == 2:
-        return x - left - width, y - top - height, width, height
-    if quarters == 3:
-        return x - top - height, y + left, height, width
-    return x + left, y + top, width, height
+def turned_corners(at, turn, left, top, width, height):
+    """Corners of a part of a layer that stands at ``at`` and is turned counter-clockwise around it, as in Figma."""
+    sine, cosine = {0: (0, 1), 90: (1, 0), 180: (0, -1), 270: (-1, 0)}.get(turn % 360) or (math.sin(math.radians(turn)), math.cos(math.radians(turn)))
+    return [(at[0] + x * cosine + y * sine, at[1] - x * sine + y * cosine)
+            for x, y in ((left, top), (left + width, top), (left + width, top + height), (left, top + height))]
+
+
+def box_around(points):
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
+
+def turned_box(*place):
+    """The upright box around such a part."""
+    return box_around(turned_corners(*place))
+
+
+def shared_area(first, *others):
+    """The area that convex shapes have in common, each given by its corners in the order of `turned_corners`."""
+    for shape in others:
+        for (a, b), (c, d) in zip(shape, [*shape[1:], shape[0]]):
+            side = [(c - a) * (y - b) - (d - b) * (x - a) for x, y in first]
+            kept = []
+            for i, (x, y) in enumerate(first):
+                p, q, (u, v) = side[i - 1], side[i], first[i - 1]
+                if (p < 0) != (q < 0):
+                    kept.append((u + (x - u) * p / (p - q), v + (y - v) * p / (p - q)))
+                if q >= 0:
+                    kept.append((x, y))
+            first = kept
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(first, [*first[1:], *first[:1]]))) / 2
 
 
 class Snapshot:
@@ -143,6 +163,26 @@ class Snapshot:
         """Where a part (left, top, width, height) of a layer is on the canvas."""
         return turned_box(self.at[node['id']], self.turn[node['id']], *place)
 
+    def corners(self, node, *part):
+        return turned_corners(self.at[node['id']], self.turn[node['id']], *(part or (0, 0, node.get('w', 0), node.get('h', 0))))
+
+    def slanted(self, node):
+        """Whether the box around this layer, or around one that cuts it, also covers corners where nothing is."""
+        return any(self.turn[i] % 90 for i in (node['id'], *self.clip[node['id']]))
+
+    def local(self, i, point):
+        """A place on the canvas, seen from the first corner of a layer and along its sides."""
+        (x, y), (a, b) = point, self.at[i]
+        return turned_corners((0, 0), -self.turn[i], x - a, y - b, 0, 0)[0]
+
+    def holds(self, i, point, slack=0):
+        x, y = self.local(i, point)
+        return -slack <= x <= self.by_id[i].get('w', 0) + slack and -slack <= y <= self.by_id[i].get('h', 0) + slack
+
+    def shared(self, one, other):
+        """The visible area that two layers have in common. Each is (node, corners)."""
+        return shared_area(one[1], other[1], *(self.corners(self.by_id[i]) for i in {*self.clip[one[0]['id']], *self.clip[other[0]['id']]}))
+
     def visible_part(self, node, box):
         """The part of a box that its clipping ancestors leave, or None."""
         x, y, right, bottom = box[0], box[1], box[0] + box[2], box[1] + box[3]
@@ -187,9 +227,10 @@ class Snapshot:
             self._sig[key] = (node['type'], *(self.signature(c) for c in self.kids(node)))
         return self._sig[key]
 
-    def rows(self, box, node):
-        """Painted boxes that sit under this box."""
-        x, y, w, h = box
+    def rows(self, node, *part):
+        """Painted layers that sit under this one, or under a part of it."""
+        shape = self.corners(node, *part)
+        x, y, w, h = box_around(shape)
         limit, skip = self.order[node['id']], node['id']
         out = []
         for n in self.painted:
@@ -197,6 +238,8 @@ class Snapshot:
                 break
             a, b, c, d = self.box[n['id']]
             if a < x + w and x < a + c and b < y + h and y < b + d and skip not in self.path[n['id']]:
+                if (self.turn[n['id']] % 90 or self.turn[skip] % 90) and shared_area(shape, self.corners(n)) <= 0:
+                    continue
                 out.append(n)
         return out
 
@@ -204,18 +247,17 @@ class Snapshot:
         """Possible colours at a point, whether an image is among them and whether something opaque covers the page there.
 
         Images count as anything from black to white."""
-        x, y = point
         colors, image, covered = [(1.0, 1.0, 1.0)], False, False
         for n in layers:
-            a, b, w, h = self.box[n['id']]
-            if not (a <= x <= a + w and b <= y <= b + h) or w <= 0 or h <= 0:
+            (x, y), w, h = self.local(n['id'], point), n.get('w', 0), n.get('h', 0)
+            if not (0 <= x <= w and 0 <= y <= h) or w <= 0 or h <= 0:
                 continue
-            if n['type'] == 'ELLIPSE' and ((x - a) / w - .5) ** 2 + ((y - b) / h - .5) ** 2 > .25:
+            if n['type'] == 'ELLIPSE' and (x / w - .5) ** 2 + (y / h - .5) ** 2 > .25:
                 continue
-            if any(not _inside(point, self.box[c]) for c in self.clip[n['id']]):
+            if any(not self.holds(c, point) for c in self.clip[n['id']]):
                 continue
             for paint in paints(n):
-                tops, is_image = paint_colors(paint, (x - a) / w, (y - b) / h)
+                tops, is_image = paint_colors(paint, x / w, y / h)
                 if is_image:
                     image = True
                     covered = covered or tops[0][1] * self.alpha[n['id']] >= 1
@@ -236,7 +278,7 @@ class Snapshot:
             return True
         x, y, w, h = self.box[node['id']]
         if own is not None:
-            behind, _, _ = self.backdrop((x + w / 2, y + h / 2), self.rows(self.box[node['id']], node))
+            behind, _, _ = self.backdrop((x + w / 2, y + h / 2), self.rows(node))
             if max(abs(p - q) for p, q in zip(own, behind[0])) > .008:
                 return True
         return bool(paints(node, 'strokes')) and max(radii(node)) > 0
@@ -283,10 +325,6 @@ class Snapshot:
     def controls(self):
         return [n for n in self.nodes if self.shown[n['id']] and self.kind(n) and n['type'] != 'COMPONENT_SET'
                 and not any(self.kind(a) and a['type'] != 'COMPONENT_SET' for a in self.ancestors(n))]
-
-
-def _inside(point, box):
-    return box[0] <= point[0] <= box[0] + box[2] and box[1] <= point[1] <= box[1] + box[3]
 
 
 def paints(node, field='fills'):
@@ -371,29 +409,30 @@ def main_size(node):
 
 
 def variable_tokens(collections):
-    """Token list from ``lists.variables`` of a design-look result, with the value of every mode by mode id.
+    """Token list from ``lists.variables`` of a design-look result.
 
-    shortcut: an alias into a collection with modes of its own takes the mode of the same name, else the first; extend when a file combines two mode axes.
-    """
+    ``at`` gives the value where these modes ({collection id: mode id}) are set, and whether it is certain. As in Figma, an alias takes the mode
+    that is set for its own collection, else the first one. Without that mode, a value that depends on it is not certain."""
     rows = {v['id']: (v, c) for c in collections for v in c['variables']}
     groups = {'ALL_FILLS': ('FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL'), 'ALL_SCOPES': ('FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'GAP', 'CORNER_RADIUS')}
-    def value_in(key, name, kind):
-        value, seen = {'id': key}, set()
-        while isinstance(value, dict) and value.get('id') in rows and value['id'] not in seen:
-            seen.add(value['id'])
-            target, collection = rows[value['id']]
-            names = [mode['name'] for mode in collection['modes']]
-            value = target['values'].get(name if name in names else names[0])
+
+    def value_at(value, kind, modes, seen=()):
+        if isinstance(value, dict) and value.get('id') in rows and value['id'] not in seen:
+            variable, collection = rows[value['id']]
+            names = {mode.get('id', mode['name']): mode['name'] for mode in collection['modes']}
+            each = lambda name: value_at(variable['values'].get(name), kind, modes, (*seen, value['id']))
+            if modes.get(collection['id']) in names:
+                return each(names[modes[collection['id']]])
+            found = [each(name) for name in names.values()]
+            return found[0][0], found[0][1] and (not modes or len({one for one, _ in found}) < 2)
         if kind == 'COLOR' and isinstance(value, dict) and 'r' in value:
             value = dc.to_hex(rgb(value), value.get('a', 1))
-        return value if isinstance(value, str) and kind == 'COLOR' or kind == 'FLOAT' and num(value) else None
+        return value if isinstance(value, str) and kind == 'COLOR' or kind == 'FLOAT' and num(value) else None, True
 
     out = []
-    for key, (variable, collection) in rows.items():
-        values = {mode.get('id', mode['name']): value_in(key, mode['name'], variable['type']) for mode in collection['modes']}
-        first = next(iter(values.values()))
-        if first is not None:
+    for key, (variable, _) in rows.items():
+        at = partial(value_at, {'id': key}, variable['type'])
+        if (first := at({})[0]) is not None:
             scopes = [s for scope in variable.get('scopes', ()) for s in groups.get(scope, (scope,))]
-            out.append({'ref': key, 'name': variable['name'], 'type': variable['type'], 'value': first, 'scopes': scopes,
-                        'collection': collection['id'], 'values': {mode: value for mode, value in values.items() if value is not None}})
+            out.append({'ref': key, 'name': variable['name'], 'type': variable['type'], 'value': first, 'scopes': scopes, 'at': at})
     return out

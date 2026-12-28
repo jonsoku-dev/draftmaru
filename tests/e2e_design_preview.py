@@ -259,6 +259,11 @@ class PreviewTest(unittest.TestCase):
         rows = {row['name']: row for row in json.loads(Path(json.loads(out)['snapshot']).read_text())['nodes']}
         self.assertEqual([(rows[name]['abs'], rows[name]['w'], rows[name]['h'], rows[name].get('rotation')) for name in ('Axis', 'Inner')],
                          [({'x': 24, 'y': 300}, 100, 20, 90), ({'x': 29, 'y': 280}, 40, 10, None)])
+        slanted = {'type': 'FRAME', 'name': 'Axis', 'size': [100, 20], 'x': 24, 'y': 300, 'rotation': 30, 'children': [rect]}
+        code, out, errors = self.run_main({'ops': [{'type': 'FRAME', 'name': 'Chart', 'size': [300, 400], 'children': [slanted]}]})
+        self.assertEqual(code, 0, errors)
+        rows = {row['name']: row for row in json.loads(Path(json.loads(out)['snapshot']).read_text())['nodes']}
+        self.assertEqual([[round(value) for value in (*rows[name]['abs'].values(), rows[name]['w'], rows[name]['h'])] for name in ('Axis', 'Inner')], [[24, 300, 100, 20], [44, 294, 40, 10]])
 
     def test_long_words_do_not_overlap(self):
         words = json.loads((ROOT / 'examples/design-ops/showcase/long-german-content.json').read_text(encoding='utf-8'))

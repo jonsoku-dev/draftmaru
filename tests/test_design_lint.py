@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import math
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import sys
@@ -615,6 +616,30 @@ class Interface(unittest.TestCase):
         for shape in ({'w': 500, 'h': 4, 'x': 20, 'y': 380}, {'w': 200, 'h': 200, 'x': 60, 'y': 200}):
             slanted = {**box('Slanted', shape['w'], shape['h'], [], fill='#111111', x=shape['x'], y=shape['y'], rotation=45), 'type': 'RECTANGLE'}
             self.assertNotIn('contrast-text', found(page(slanted, text('Title', 14, '#222222', x=40, y=60))))
+
+    def test_slanted_layers_are_compared_by_their_shape(self):
+        # Turned by 45 degrees around the first corner: up and to the right. The second text lies in the box around the first one, beside its words.
+        slant = lambda x, y, words='Diagonal words', **extra: text(words, 14, w=200, h=20, x=x, y=y, rotation=45, **extra)
+        overlap = lambda *kids: 'text-overlap' in found(page(*kids))
+        self.assertFalse(overlap(slant(40, 300), text('Beside', 14, x=40, y=210)))
+        self.assertTrue(overlap(slant(40, 300), slant(44, 300)))
+        stripe = lambda **place: {**box('Stripe', 200, 200, [], fill='#111111', rotation=45, **place), 'type': 'RECTANGLE'}
+        self.assertIn('contrast-text', found(page(stripe(x=60, y=200), text('Title', 14, '#222222', x=180, y=200))), 'in the middle of the stripe')
+        self.assertNotIn('contrast-text', found(page(stripe(x=60, y=200), text('Title', 14, '#222222', x=62, y=70))), 'in an empty corner of the box around it')
+        self.assertNotIn('target-overlap', found(page(button('One', x=40, y=300, rotation=45), button('Two', x=40, y=220))))
+        self.assertIn('target-overlap', found(page(button('One', x=40, y=300, rotation=45), button('Two', x=60, y=250))))
+        inside = lambda along: text('Inside', 14, w=60, h=20, x=along * math.cos(math.pi / 6) + 10, y=20 * math.cos(math.pi / 6) - along / 2)
+        clip = lambda along: 'text-clipped' in found(page(box('Tilted', 200, 60, [inside(along)], x=60, y=300, rotation=30, clips=True)))
+        self.assertEqual((clip(20), clip(170)), (False, True))
+
+    def test_an_alias_takes_the_mode_of_its_own_collection(self):
+        alias, modes = {'type': 'VARIABLE_ALIAS', 'id': 'VariableID:1:1'}, lambda key: [{'id': f'{key}:0', 'name': 'Light'}, {'id': f'{key}:1', 'name': 'Dark'}]
+        tokens = lint.variable_tokens([
+            {'id': 'c1', 'name': 'Brand', 'modes': modes(1), 'variables': [{'id': 'VariableID:1:1', 'name': 'ink', 'type': 'COLOR', 'values': {'Light': '#445566', 'Dark': '#aabbcc'}, 'scopes': []}]},
+            {'id': 'c2', 'name': 'Color', 'modes': modes(2), 'variables': [{'id': 'VariableID:2:2', 'name': 'text', 'type': 'COLOR', 'values': {'Light': alias, 'Dark': alias}, 'scopes': ['TEXT_FILL']}]}])
+        at = next(token['at'] for token in tokens if token['ref'] == 'VariableID:2:2')
+        self.assertEqual([at(chosen) for chosen in ({}, {'c1': '1:1'}, {'c2': '2:1', 'c1': '1:0'}, {'c2': '2:1'})],
+                         [('#445566', True), ('#aabbcc', True), ('#445566', True), ('#445566', False)])
 
     def test_a_menu_over_a_button_is_no_overlap(self):
         menu = box('Menu', 200, 120, [button('Rename', x=8, y=8)], fill='#ffffff', x=40, y=40)
