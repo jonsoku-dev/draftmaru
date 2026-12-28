@@ -722,6 +722,27 @@ test('an open dialog lies above everything, with its backdrop', async t => {
   assert.deepEqual(plain([backdrop.box, backdrop.paint]), [{ x: 0, y: 0, width: 1280, height: 720 }, { background: '#00000080' }]);
 });
 
+test('of several open dialogs and popovers, the one opened last lies on top', async t => {
+  const html = `<!doctype html><title>Order</title><style>dialog,[popover]{margin:0;inset:auto;border:0;padding:0;left:10px;top:10px;width:100px;height:100px;background:#fff}</style>
+    <div popover aria-label="toast"></div><dialog aria-label="second"></dialog><dialog aria-label="first"></dialog>
+    <script>const [second,first]=document.querySelectorAll('dialog');first.showModal();second.showModal();document.querySelector('[popover]').showPopover()</script>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-order' });
+  if (!observed) return;
+  const names = observed.capture.screen.elements.filter(element => element.kind === 'frame').map(element => element.name);
+  assert.deepEqual(plain(names.filter(name => ['first', 'second', 'toast'].includes(name))), ['first', 'second', 'toast']);
+});
+
+test('an unstyled control has the round line of Chrome in both color schemes, one with a radius of 0 its own border', async t => {
+  const controls = '<button>Go</button><button disabled>Go</button><input value="x"><input disabled value="x"><button class="square">Go</button><button class="later">Go</button>';
+  const html = `<!doctype html><title>Controls</title><style>@media (min-width:1px){.square{border-radius:0}} @media (max-width:1px){.later{border-radius:0}}</style>
+    <div>${controls}</div><div style="color-scheme:dark">${controls}</div>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-controls' });
+  if (!observed) return;
+  const drawn = observed.capture.screen.elements.map(element => element.paint).filter(look => look?.background && (look.borderRadius || look.borderWidth)).map(look => [look.background, look.borderWidth, look.borderColor, look.borderRadius]);
+  assert.deepEqual(plain(drawn), plain([['#efefef', 1, '#767676', 2], ['#efefef4d', 1, '#7676764d', 2], ['#ffffff', 1, '#767676', 2], ['#efefef4d', 1, '#7676764d', 2], ['#efefef', 2, '#000000', undefined], ['#efefef', 1, '#767676', 2],
+    ['#6b6b6b', undefined, undefined, 2], ['#1301014d', undefined, undefined, 2], ['#3b3b3b', 1, '#858585', 2], ['#3b3b3b4d', 1, '#7676764d', 2], ['#6b6b6b', 2, '#ffffff', undefined], ['#6b6b6b', undefined, undefined, 2]]));
+});
+
 test('::before that cuts off its text gets a frame that cuts it off', async t => {
   const html = `<!doctype html><title>Rating</title><style>span{position:relative;color:#cccccc} span::before{content:"★★★★★";position:absolute;width:60%;white-space:nowrap;color:#ffaa00} .cut::before{overflow:hidden} b::before{content:"Inline";overflow:hidden}</style>
     <p><span class="cut">★★★★★</span></p><p><span>★★★★★</span></p><b></b>`;

@@ -127,8 +127,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   }
   function numeric1(value) { const n = Number.parseFloat(value); return Number.isFinite(n) ? n : 1; }
   // `host` is the frame around these layers, when its box makes no stacking context and cuts nothing off.
-  function stackKey(style, parentStyle, {base, flow, host}, top = false) {
-    const own = top ? [4, 0] : stackingContext(style, parentStyle), positioned = !!style.position && style.position !== 'static';
+  function stackKey(style, parentStyle, {base, flow, host}, top = null) {
+    const own = top !== null ? [4, top] : stackingContext(style, parentStyle), positioned = !!style.position && style.position !== 'static';
     if (!own && !positioned) {
       if (!['left', 'right'].includes(style.float)) return {key: [...flow, 1, 0], child: {base, flow, host}};
       // A float lies above the backgrounds of the blocks around it.
@@ -139,9 +139,25 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     return {key: [...key, 1, 0], child: {base: own ? key : base, flow: key, host: own ? null : host}};
   }
   // An open modal dialog or popover lies above every z-index and is not cut by the boxes around it.
-  // shortcut: several open at once keep their DOM order, because no API tells the order of opening.
   function inTopLayer(el) {
     return [':modal', ':popover-open'].some(state => { try { return el.matches?.(state) === true; } catch (_) { return false; } });
+  }
+  // How many others an open dialog or popover covers. No API tells the order of opening, but a click where two of them meet goes to the upper one.
+  // A modal dialog blocks what is outside it: a dialog that was there before, or a popover, which showModal() closes, so it was opened later.
+  // Those that do not meet keep their DOM order.
+  let openLayers=null;
+  function topRank(el) {
+    const inside=root=>[...root.querySelectorAll?.('*')||[]].flatMap(part=>[...(inTopLayer(part)?[part]:[]),...(part.shadowRoot?inside(part.shadowRoot):[])]);
+    openLayers??=inside(document);
+    const takesClicks=layer=>getComputedStyle(layer).pointerEvents!=='none', a=el.getBoundingClientRect();
+    return openLayers.filter(other=>{
+      if(other===el||!document.elementsFromPoint)return false;
+      const b=other.getBoundingClientRect(), left=Math.max(a.left,b.left,0), right=Math.min(a.right,b.right,innerWidth), top=Math.max(a.top,b.top,0), bottom=Math.min(a.bottom,b.bottom,innerHeight);
+      const root=el.getRootNode();
+      if(right<=left||bottom<=top||other.getRootNode()!==root||!takesClicks(el)||!takesClicks(other))return false;
+      const hits=root.elementsFromPoint((left+right)/2,(top+bottom)/2), [mine,its]=[el,other].map(layer=>hits.indexOf(layer));
+      return mine>=0&&its>=0?mine<its:mine>=0?other.matches(':modal'):!el.matches(':modal')&&(its>=0||other.matches(':modal'));
+    }).length;
   }
   // A negative z-index goes behind a box without a stacking context, so the layer leaves the frame of that box.
   function hostBehind(style, parentStyle, context) {
@@ -713,16 +729,36 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
   }
   const rounding=({borderRadius,cornerRadii})=>borderRadius?{borderRadius}:cornerRadii?{cornerRadii}:null;
   // Chrome draws an unstyled control with a thin round line, whatever its computed border says.
-  // shortcut: light color scheme only, and a control that only sets border-radius:0 looks unstyled too.
+  // These are the backgrounds of a button and of a field, each in the light and in the dark color scheme, and disabled.
+  const PLAIN_BUTTONS=['#efefef','#efefef4d','#6b6b6b','#1301014d'], PLAIN_FIELDS=['#ffffff','#3b3b3b','#3b3b3b4d'], controls=new Map();
   function plainControl(style) {
     style=style.unscaled||style;
-    if(!style.appearance||style.appearance==='none'||numeric(style.borderTopLeftRadius)
-      ||!['#efefef','#efefef4d','#ffffff'].includes(color(style.backgroundColor)))return null;
+    const fill=color(style.backgroundColor);
+    if(!style.appearance||style.appearance==='none'||numeric(style.borderTopLeftRadius)||![...PLAIN_BUTTONS,...PLAIN_FIELDS].includes(fill))return null;
     const same=key=>['Right','Bottom','Left'].every(side=>style['border'+side+key]===style['borderTop'+key])&&style['borderTop'+key];
-    const line=same('Style'), width=numeric(same('Width')), stroke=color(same('Color')||''), button=color(style.backgroundColor)!=='#ffffff';
-    if(!(width===2&&(line==='outset'&&button||line==='inset')||width===1&&line==='solid')||!['#000000','#767676','#7676764d'].includes(stroke)
-      ||stroke==='#000000'&&line!=='outset')return null;
+    const line=same('Style'), width=numeric(same('Width')), stroke=color(same('Color')||''), button=PLAIN_BUTTONS.includes(fill);
+    if(!(width===2&&(line==='outset'&&button||line==='inset')||width===1&&line==='solid')||!['#000000','#767676','#7676764d','#ffffff','#c3c3c34d','#858585'].includes(stroke)
+      ||['#000000','#ffffff','#c3c3c34d'].includes(stroke)&&line!=='outset'||setsRadius(controls.get(style)))return null;
+    // In the dark color scheme, the line of a button has the color of the button.
+    if(['#ffffff','#c3c3c34d'].includes(stroke))return {borderRadius:2};
     return {borderWidth:1,borderColor:stroke==='#000000'?'#767676':stroke,borderRadius:2};
+  }
+  // A page that sets a radius, also one of 0, gets the border as CSS describes it. The computed style does not tell a set 0 from none.
+  function setsRadius(el) {
+    const sets=style=>!!style&&!!(style.getPropertyValue('border-radius')||style.getPropertyValue('border-top-left-radius'));
+    if(!el)return false;
+    if(sets(el.style))return true;
+    const root=el.getRootNode(), groups=[...root.styleSheets||[],...root.adoptedStyleSheets||[]];
+    for(const group of groups){
+      let rules=[];
+      try{
+        if(group.media?.mediaText&&!matchMedia(group.media.mediaText).matches)continue;
+        rules=group.cssRules||group.styleSheet?.cssRules||[];
+        if(sets(group.style)&&group.selectorText&&el.matches(group.selectorText))return true;
+      }catch(_){}
+      groups.push(...rules);
+    }
+    return false;
   }
   // With border-collapse, neighbors share one line, but each of them reports a border of its own. The wider one wins,
   // then the inner part of the table, then the earlier one, as in CSS. A border that such lines cover is not drawn.
@@ -1963,6 +1999,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     const tag=el.tagName.toLowerCase();
     if(['script','style','noscript','template','head'].includes(tag))return;
     const {scale,uneven}=scaleOf(el), drawn=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
+    if(/^(?:button|input|select|textarea)$/.test(tag))controls.set(drawn.unscaled||drawn,el);
     let s=el===pageBackground?withLook(drawn,{backgroundImage:'none'}):drawn;
     if (tag === 'body') bodyStyle = s;
     if(s.display==='none')return;
@@ -1996,7 +2033,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
     // With content to cut off, the frame keeps the whole box, because it would cut off the upper half of the legend too.
     const legendRise=legend&&!(s.overflowY!=='visible'&&el.children.length>1)?round(Math.max(0,(box(legend).y+legend.height-b.y-borderOf(s,'Top'))/2)):0;
     b.y=round(b.y+legendRise);b.height=round(b.height-legendRise);
-    const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
+    const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top?topRank(el):null), level=stack.slice(context.base.length,-2);
     if(!hidden&&level[0]>=2)for(let host=context.host;host;host=host.context.host){
       const edge=host.item.box, hangs=b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5;
       if(hangs||level[0]>2)lifts.push({item:host.item,id,box:b,hangs,stack:[...host.context.base,...level,1,0]});
