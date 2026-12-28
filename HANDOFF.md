@@ -23,7 +23,7 @@ When someone changes or moves a frame of a web import, its older scene check sti
 
 Rules for later work on it:
 
-- Compare only what the operation wrote. Another edit in the same moment, such as a moved frame, a new layer beside it or a new mode, must still count as success. The tests have one such edit for each operation except the web import, which still refuses a moved frame because an older check of its scene includes the place.
+- Compare only what the operation wrote. Another edit in the same moment, such as a moved frame, a new layer beside it or a new mode, must still count as success. The tests have one such edit for each operation.
 - Do not add the check of the page bindings to a variable edit after its last read. It would undo a correct edit when someone binds another variable in that moment.
 - A change that someone makes while an operation is still writing is outside this check. Component families note their values only after the core has checked the workbench.
 - In a refactor, the size of an instance does not count, because it follows from the layers around it. In a drawn component or instance, neither does a value that comes from a style or a variable that was there before: only the link to it counts. The values of the styles and variables that the run itself created do count.
@@ -175,4 +175,10 @@ Put this section into every later handover.
 
 ## Open work
 
-[Issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6) lists 11 more defects with their causes, fixes and tests, and the order to fix them.
+The branch `fix/issue-6` fixes the 11 defects of [issue 6](https://github.com/jonsoku-dev/draftmaru/issues/6). It is not released.
+
+- Only simulated tests cover the Figma parts. Before a release, import a large page in a real Figma file and change, move and restyle a frame from a second window during the last read. Measure the time too, because the import now compares every new layer once more.
+- An imported frame now has the scene version 3, which leaves out its place on the page. Keep the rule for version 2 and for frames without a version.
+- In `webApply`, look for the change of a person before the rollback. When a frame stays, its styles and variables must stay.
+
+One run of the graph review board gave no result within 120 seconds, although the board was drawn. Do not change code for it before it can be reproduced.

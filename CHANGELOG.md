@@ -4,6 +4,22 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+A web import keeps what people do on the page meanwhile, and the start in Codex no longer waits for a download that Draftmaru does not need.
+
+- Areas: panel · installation · docs · tests
+- Changes:
+  - **Fixed** the loss of imported frames. When someone changed one imported frame during the last read, the import removed all other new frames, styles and variables. Everything now stays, and the error names the changed frame.
+  - **Fixed** a web import that failed because someone had only moved an imported frame. A repeated import also accepts the moved frame. This needs a new mark on imported frames, so 4.4.6 and older versions see a frame of this version as edited, and keep it.
+  - **Fixed** a wrong success of the web import. A change to the blend mode, auto layout, size limits, grids or variable mode during the last read is now reported.
+  - **Fixed** a preserved frame that lost its variables and styles when a web import failed. They now stay with the frame. A style or variable that nothing uses can stay behind too.
+  - **Fixed** the loss of layers after a failed design import or direction review. A top layer without a Draftmaru mark now stays, and the new page stays with it. A layer that someone put inside a generated frame is still removed with that frame.
+  - **Fixed** the wait of about 20 seconds at every start in Codex 0.180.0, which downloaded its remote plugin catalog first.
+  - **Fixed** a setup and an update that waited without end when a codex command did not answer. They now stop after 300 seconds and say so.
+  - **Fixed** four defects of the maintainer tools: a stopped check left a locked worktree, a stopped test left temporary folders, the check failed under `nohup`, and the tests of a full disk damaged seven coverage files.
+- If you patched your copy: None
+
 ## 4.4.6 · 2026-12-27
 
 Placing assets, syncing tokens and the device overlay no longer lose or hide a change that someone else makes while Draftmaru works.

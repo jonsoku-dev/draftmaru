@@ -948,7 +948,7 @@ python3 -B tools/native_edit.py web-design --graph GRAPH.json --file-key FILE_KE
 
 - `--screen WEB-ID` imports one screen. Repeat it for more. `--preview-width 420` puts small PNG previews in the private receipt.
 - The whole document is captured by default. Choose the viewport in the capture to get only the first screen.
-- The screens become new frames to the right of the existing content. If you apply the same graph again, a frame is used again only when it still equals the source. If a frame was edited, the task stops and keeps it.
+- The screens become new frames to the right of the existing content. If you apply the same graph again, a frame is used again only when it still equals the source. If a frame was edited, the task stops and keeps it. You may move a frame: its place on the page does not count. A frame that 4.4.6 or an older version imported still counts as edited after a move.
 - To share one button between screens, capture those screens into one graph. [Shared buttons and text placement](web-design-capture.md)
 - Supported CSS effects: `box-shadow`, inset shadow, `filter: blur(px)`, `drop-shadow(...)`, and linear alpha masks of 90 and 180 degrees. Other filters, masks, SVG paint servers and clip references are listed as limits.
 - Images must be local files next to the graph with a matching SHA-256 and file signature. Nothing is downloaded. If an image is missing or on another origin, use an [offline asset map](html-asset-map.md).
