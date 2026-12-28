@@ -1007,7 +1007,8 @@ class AgentTests(unittest.TestCase):
             driver.apply_axis({'theme': 'light', 'font_scale': 1.3, 'locale': 'de-DE'})
             driver.perform('wait_idle', {}, None)
             driver.close()
-            self.assertEqual(driver.unrestored, [])
+            self.assertEqual([note.rpartition('returns. ')[2] for note in driver.unrestored],
+                             ['Add en-US again in the settings of the device.'] if isinstance(driver, device_farm.AndroidPersistentDriver) else [])
         changed = [{'action': 'toggle_theme', 'theme': 'light'}, {'action': 'set_font_scale', 'font_scale': 1.3}, {'action': 'set_locale', 'locale': 'de-DE'}]
 
         def actions(sent):

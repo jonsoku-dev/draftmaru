@@ -1286,11 +1286,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
       ?[{index,value,size:at('Size',index),position:at('Position',index),repeat:at('Repeat',index),clip:at('Clip',index),origin:at('Origin',index)}]:[]);
   }
   const layered=(s, b)=>cssImages(s,'background').length+gradientLayers(s,b).length>0;
-  const SVG_FILE=/^data:image\/svg|\.svg(?:[?#]|$)/i;
+  const SVG_FILE=/^data:image\/svg|\.svg(?:[?#]|$)/i, RASTER_FILE=/^data:|\.(?:png|jpe?g|gif|webp|avif|bmp|ico)(?:[?#]|$)/i;
+  // Chrome does not tell the type of a file from another site that hides it. The answer is then undefined.
+  const isSvg=url=>{
+    if(SVG_FILE.test(url))return true;
+    const type=performance.getEntriesByName(url).map(entry=>entry.contentType).find(Boolean);
+    return type?/^image\/svg/i.test(type):RASTER_FILE.test(url)?false:undefined;
+  };
   // Only a picture that the page already loaded answers at once, so this adds no request.
   // For an SVG without width and height Chrome answers 150 x 150 or 300 x 150, which is not its size. The binding step has the file.
   function naturalSize(url) {
-    if(SVG_FILE.test(url)||typeof Image!=='function'||!(url.startsWith('data:')||mediaLoaded(url)))return null;
+    if(isSvg(url)||typeof Image!=='function'||!(url.startsWith('data:')||mediaLoaded(url)))return null;
     const image=new Image();image.src=url;
     return image.complete&&image.naturalWidth?{width:image.naturalWidth,height:image.naturalHeight}:null;
   }
@@ -2101,9 +2107,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 5000, onEl
           }
           if(turn)limitations.add('turned picture drawn upright');
           // The picture lies inside the border and the padding. A native vector has none of them, so an SVG file always gets a frame around it.
-          // shortcut: judged by the file name; an SVG from a URL without .svg still loses its border.
-          const vector=SVG_FILE.test(src), edges=['Left','Top','Right','Bottom'].map(side=>borderOf(s,side)+numeric(s['padding'+side])), content=within(b,...edges);
-          if((vector?look.background||Math.max(...edges)>0:Math.max(...edges)>2)&&content.width>0&&content.height>0){
+          const svg=isSvg(requestTarget||src), vector=svg===true, edges=['Left','Top','Right','Bottom'].map(side=>borderOf(s,side)+numeric(s['padding'+side])), content=within(b,...edges);
+          if((svg===false?Math.max(...edges)>2:look.background||Math.max(...edges)>0)&&content.width>0&&content.height>0){
             const {cssFilter,svgSilhouetteColor,...plate}=look, [left,top,right,bottom]=edges;
             if(vector)pushShadows(id,path,b,plate);
             push({id:id+'-box',path,kind:'frame',name:'img',clipsContent:false,box:b,paint:plate});

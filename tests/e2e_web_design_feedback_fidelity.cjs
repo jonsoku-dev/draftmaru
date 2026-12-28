@@ -1189,6 +1189,21 @@ test('the plate behind an SVG and an oval photo with a line keep their colors ar
   assert.match(oval.svg, /A56 36 [^"]*" fill="#cc0000"/);
 });
 
+test('an SVG file keeps its thin border when its address has no .svg', async t => {
+  const other = http.createServer((request, response) => response.writeHead(200, { 'content-type': 'image/svg+xml' }).end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><path d="M0 0h40v40z"/></svg>'));
+  const page = http.createServer((request, response) => request.url === '/icon'
+    ? response.writeHead(200, { 'content-type': 'image/svg+xml' }).end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><path d="M0 0h40v40z"/></svg>')
+    : request.url === '/photo' ? response.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from(PATTERN_PNG, 'base64'))
+      : response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Icons</title><style>img{display:block;width:40px;height:40px;border:1px solid #cc0000}</style><img alt="" src="/icon"><img alt="" src="/photo"><img alt="" src="http://127.0.0.1:${other.address().port}/icon">`));
+  for (const server of [other, page]) {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+  }
+  const observed = await capturePage(t, `http://127.0.0.1:${page.address().port}/`, { screenId: 'WEB-icons' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.screen.elements.map(({ kind, paint }) => [kind, paint?.borderWidth])), [['frame', 1], ['frame', 1]]);
+});
+
 test('arrowheads of SVG lines are named when the page draws them', async t => {
   const marker = '<defs><marker id="tip" markerWidth="10" markerHeight="10" refX="5" refY="5"><path d="M0 0L10 5L0 10z"/></marker></defs>';
   for (const [shape, named] of [['<path d="M0 10L80 10" marker-end="url(#tip)"/>', true], ['<g style="marker-start:url(#tip)"><line x1="0" y1="10" x2="80" y2="10"/></g>', true],

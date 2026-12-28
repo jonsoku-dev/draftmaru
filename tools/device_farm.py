@@ -204,10 +204,11 @@ class AndroidPersistentDriver(BaseDeviceDriver):
 
         def locale() -> str:
             chosen = ask('settings', 'get', 'system', 'system_locales')
-            # shortcut: only the first of several languages returns, until an agent takes a list.
-            found = (ask('getprop', 'ro.product.locale') if chosen in ('', 'null') else chosen).split(',')[0]
+            found, _, others = (ask('getprop', 'ro.product.locale') if chosen in ('', 'null') else chosen).partition(',')
             if not _LOCALE_RE.fullmatch(found):
                 raise RuntimeError(f'the device answered {found!r}')
+            if others:  # An agent takes one language.
+                self.unrestored.append(f'device setting not restored: only the first language {found} returns. Add {others} again in the settings of the device.')
             return found
 
         if action == 'toggle_theme':
