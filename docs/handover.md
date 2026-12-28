@@ -29,7 +29,7 @@ This page is for the person who takes over Draftmaru for one organization. After
 3. Read the changes. Then adapt the rules of the first repository to yours: [operating rules](../GOVERNANCE.md), [security reports](../SECURITY.md) and [contributions](../CONTRIBUTING.md).
 4. Turn on the hooks with `git config core.hooksPath .githooks`, commit, and run `python3 -B tools/check.py`.
 5. Release a new version with the [release steps](../CONTRIBUTING.md#versions-and-github-releases). Only this version knows the new address.
-6. On each computer, [remove the old install](installation.md#uninstall) and [install from the new address](installation.md#quick-setup). An older install still asks the first repository for updates. When that one is gone or private, its startup check stops with `canonical-release-unavailable`.
+6. On each computer, [remove the old install](installation.md#uninstall) and [install from the new address](installation.md#quick-setup). An older install still asks the first repository for updates. When it cannot reach that one, it goes on without updates and its startup check reports `source-unverified`.
 
 The address must be on `github.com`. For another Git server, follow [private distribution](installation.md#private-distribution): people can install from there, but the plugin does not update itself.
 
