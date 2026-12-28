@@ -216,11 +216,13 @@ class StopTest(unittest.TestCase):
     @unittest.skipUnless(os.name == 'posix' and importlib.util.find_spec('coverage'), 'requirements-coverage.txt is not installed')
     def test_a_test_of_a_full_disk_leaves_coverage_data_that_can_be_read(self):
         with tempfile.TemporaryDirectory() as folder:
-            script, rc = Path(folder) / 'script.py', Path(folder) / 'rc'
-            script.write_text(f'open({str(Path(folder) / "out")!r}, "wb").write(b"x" * 100)\n')
-            rc.write_text(f'[run]\nparallel = true\nsigterm = true\ndata_file = {folder}/data\n')
+            script, starter, rc = Path(folder) / 'script.py', Path(folder) / 'starter.py', Path(folder) / 'rc'
+            script.write_text(f'import pathlib; pathlib.Path({str(Path(folder) / "out")!r}).write_bytes(b"x" * 100)\n')
+            command = [sys.executable, str(ROOT / 'tests/helpers/limited_file_size.py'), '64', str(script)]
+            starter.write_text(f'import subprocess; raise SystemExit(subprocess.run({command!r}).returncode)\n')
+            rc.write_text(f'[run]\nparallel = true\nsigterm = true\npatch = subprocess\ndata_file = {folder}/data\n')
             run = lambda *args: subprocess.run([sys.executable, '-m', 'coverage', args[0], f'--rcfile={rc}', *args[1:]], capture_output=True, text=True)
-            limited = run('run', str(ROOT / 'tests/helpers/limited_file_size.py'), '64', str(script))
+            limited = run('run', str(starter))
             self.assertIn('File too large', limited.stderr)
             self.assertEqual(limited.returncode, 1)
             combined = run('combine')
