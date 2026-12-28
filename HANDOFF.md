@@ -10,12 +10,33 @@ Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code ha
 - Only the late answer of the same claim may change a terminal state, only from `uncertain`, and only for a write that nobody has read back. `tests/test_operation_lifecycle_walks.py` checks this.
 - Every layer that `code.js` or `direction_review.js` creates must go through `nativeDrew`. A layer that does not is taken for one of a person, and the page of a failed import then stays.
 - `bindDeclaredComponentProperties` is also part of a recipe that has no `nativeDrew`.
+- Call `nativeDrew` when the layer is created, not after a wait. Otherwise a layer that someone put inside meanwhile counts as drawn.
+- Before a rollback removes a frame that the run made, call `nativeKeepOthers`. A rollback that runs earlier than the check of the page must do it too: the note board of the review did not, and lost a layer.
 
 ### Why Figma does not answer
 
 On 2026-12-28 at 11:27 the screen of the Mac was locked. An import of 1,984 layers that started at 11:32 gave no answer within 120 seconds. This run says nothing about the life signs, because its panel was built before they were added. macOS had set the Figma process to priority 4, and its processor time then stood still. The same page needed 25 to 30 seconds before, also while other windows covered Figma.
 
 This corrects 4.4.7, which named the size of the Figma page as a cause. A page with about 14,000 to 18,000 layers did not slow the imports. It is not proven that the screen was locked during the slow imports of 4.4.7.
+
+### Real Figma
+
+On 2026-12-28 these cases ran in Figma Desktop on macOS, in a disposable Design file. The commands ran from a shell, not from a conversation in Codex or Claude Code. The rows marked with a copy ran on a test copy that waits before its last read or fails on purpose. The copy is not in the release.
+
+| Case | Code | Result |
+| --- | --- | --- |
+| Import of 4, 844 and 1,984 layers | `74761a67` | About 2, 9 and 20 seconds. With `--timeout 10`, the largest page succeeded in 17.7 seconds. |
+| An answer that came 42 minutes late, after the screen was unlocked | server of `dca94e4a` or later | Settled as `ok` |
+| `prepare` during an import | `74761a67` | Refused until the import had ended |
+| Plugin started again 5 seconds after the start of an import | `74761a67` | `uncertain` after 22 seconds with the cause. One `read` settled it. |
+| New frame moved during an import | copy | Success, and the new place stayed |
+| Blend mode of the new frame changed during an import | copy | Reported with the name of the frame, and the change stayed |
+| Web import fails, with a rectangle that someone drew in its frame | copy | The frame and the rectangle stayed |
+| Direction review fails, with a rectangle in the note board and one in the palette | copy of `6a8bf3c0` | Both stayed at their place on the page. Before `6a8bf3c0`, the one in the note board was lost. |
+| Component family fails, with a rectangle in the workbench | copy of `6a8bf3c0` | The rectangle stayed at its place, and the error named it |
+| Direction review, component family twice, web import, exact edit of a font size | `6a8bf3c0` | Applied |
+
+A failed design import was not tried, because `--kind import` needs a direction that a person really chose. It uses the same cleanup of the page as the review.
 
 ## 4.4.7
 
@@ -216,5 +237,8 @@ Put this section into every later handover.
 
 ## Open work
 
-- Make a web import independent of what the Figma page already holds, and do not start an import before the second plugin start after `prepare`. See [imports without an answer](#imports-without-an-answer). Measure first which read of the page takes the time.
-- Try the cases that were not observed in [real Figma](#real-figma-15e61ce2).
+No known defect is open. These points are not proven in a real file or on a real computer:
+
+- a design import and a refactor that fail while someone adds a layer, and a text that moves after the write of an exact edit
+- the component lab, which needs a pinned source from outside
+- Windows and Linux

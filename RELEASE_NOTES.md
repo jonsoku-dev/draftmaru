@@ -27,7 +27,18 @@ Use the [one update command](docs/installation.md#updates), then reopen the pane
 
 ## What was tested
 
-@@TESTED@@
+Every check of the repository ran on the release commit: all test files, the tests with a real Chrome, Codex and Claude Code, and the coverage limits.
+
+These cases ran in Figma Desktop on macOS, in a disposable file, with commands from a shell:
+
+- Imports of 4, 844 and 1,984 layers took about 2, 9 and 20 seconds. One of 1,984 layers succeeded with a time limit of 10 seconds, because the wait goes on while Figma works.
+- An import whose answer came 42 minutes late, after the screen was unlocked, was settled as successful.
+- The plugin was started again during an import. The task ended with the cause as soon as the plugin reported again, and one `read` settled it.
+- A second window changed the file during an import. A moved frame kept its new place, and a changed blend mode was reported and stayed.
+- A web import, a direction review and a component family were made to fail in a test copy. Each time, the rectangle that someone had drawn inside a new frame stayed at its place.
+- A direction review, a component family, a web import and an exact edit then ran normally with the released code.
+
+Only tests with a simulated Figma cover a design import and a refactor that fail, and a result that the server did not take at the first try. The component lab was not tried in a real file.
 
 ## Known limits
 
