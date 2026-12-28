@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -40,6 +41,15 @@ class SetHome(unittest.TestCase):
         _, files = self.moved(private=True)
         fetch = 'gh api -H "Accept: application/vnd.github.raw" repos/New-Org/tool/contents/install.sh'
         self.assertEqual(files['README.md'].splitlines()[:2], [fetch + ' | sh', fetch + ' > install.sh'])
+
+    def test_the_command_refuses_a_wrong_address_and_builds_the_documentation_after_a_right_one(self):
+        for wrong in ('tool', 'https://github.com/New-Org/tool', 'New-Org/tool.git'):
+            done = subprocess.run([sys.executable, '-B', ROOT / 'tools/set_home.py', wrong], capture_output=True, text=True)
+            self.assertEqual((done.returncode, 'OWNER/REPO' in done.stderr), (2, True), wrong)
+        with patch.object(set_home, 'move', return_value=['a']) as move, patch.object(set_home.subprocess, 'run') as run, patch('builtins.print'):
+            set_home.main(['New-Org/tool', '--private', '--accounts', 'two,three'])
+        move.assert_called_once_with(set_home.ROOT, set_home.CANONICAL_SLUG, 'New-Org/tool', True, ['two', 'three'])
+        self.assertEqual(run.call_args.args, (set_home.DOCS_BUILD,))
 
     def test_the_address_in_the_documents_is_the_one_in_the_code(self):
         slug = set_home.CANONICAL_SLUG

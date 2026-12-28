@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from process_group import end_group
+
 STOP_SIGNALS = [getattr(signal, name) for name in ('SIGINT', 'SIGTERM', 'SIGHUP') if hasattr(signal, name)]  # Windows has no SIGHUP.
 STOP_SECONDS = 20  # Longer than run_tests.py needs to end its files.
 
@@ -81,14 +83,7 @@ def main(argv):
         try:
             code = process.wait()
         finally:
-            if os.name == 'posix':
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass  # macOS reports EPERM when the group holds only unreaped zombies.
-            elif process.poll() is None:
-                process.kill()
-            process.wait()
+            end_group(process)
         return code if code >= 0 else 128 - code
 
 

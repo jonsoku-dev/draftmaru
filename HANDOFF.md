@@ -1,6 +1,30 @@
-# Draftmaru 4.4.8 handoff
+# Draftmaru 4.5.0 handoff
 
 Start with the [product constitution](CONSTITUTION.md). Codex and Claude Code handle decisions. The Figma Design panel shows the file, page, selection, and run state. The [feature registry](specs/README.md) identifies the canonical requirements and acceptance criteria.
+
+## 4.5.0
+
+4.5.0 is the last version from the first repository. Start with the [handover guide](docs/handover.md): it has the steps to make another repository the original, and the limits that remain with their reasons. Rules for later work:
+
+- `CANONICAL_SLUG` in `tools/fork_release_policy.py` is the address of the original. Change it only with `tools/set_home.py`, which also changes the other places. `tests/test_set_home.py` checks the documents against it.
+- In `figma-bridge/design_ops.js`, compare the page before an operation that only the undo of Figma takes back, and note the older values again after it. Otherwise the way back overwrites an edit of a person.
+- Real Figma keeps the size of a side that hugs or fills when a variable is bound to it. `tests/helpers/fake_design_figma.cjs` now does the same.
+- End a program and its children only with `end_group` in `tools/process_group.py`. On macOS one signal to the group can miss a child that starts in that moment.
+- No `shortcut:` note is left in the code. When you leave a limit on purpose, name it there and in the [list of limits](docs/handover.md#limits).
+
+### Real Figma, 4.5.0
+
+On 2026-12-28 commit `11b3c0ef` ran in Figma Desktop on macOS, in a disposable Design file, with commands from a shell. The later commits change only documents, tests and the version.
+
+| Case | Result |
+| --- | --- |
+| Width variable of 120 on an instance that hugged its content | 120 wide, the other side still hugs |
+| Height variable of 50 on an instance that filled its parent | 50 high, the other side still fills |
+| `text.ink` of a text in Inter 12 | Matches the picture |
+| Batch with a changed opacity, a deleted instance and an error | Taken back by the undo of Figma. A `look` showed the page as before. |
+| Edit by a person during such a batch | **Not tried.** The batch took 0.2 seconds. |
+
+`tools/check.py` also ran on a clone after `tools/set_home.py Example-Org/draftmaru --private`. Nobody has tried a real private repository.
 
 ## 4.4.8
 
@@ -241,4 +265,6 @@ No known defect is open. These points are not proven in a real file or on a real
 
 - a design import and a refactor that fail while someone adds a layer, and a text that moves after the write of an exact edit
 - the component lab, which needs a pinned source from outside
+- an install from a private repository or from a repository with another address, and its updates
+- an edit by a person during a batch that only the undo of Figma can take back
 - Windows and Linux

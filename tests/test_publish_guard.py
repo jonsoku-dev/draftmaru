@@ -74,7 +74,7 @@ class PublishGuardTest(unittest.TestCase):
             cls._template_repo = repo = cls._template / 'repo'
             (repo / 'tools').mkdir(parents=True)
             (repo / '.github').mkdir()
-            for tool in ('publish_guard.py', 'test_env.py'):
+            for tool in ('publish_guard.py', 'test_env.py', 'process_group.py'):
                 shutil.copy(ROOT / 'tools' / tool, repo / 'tools' / tool)
             (repo / 'tools/publish-guard-allow.json').write_text(json.dumps({
                 'placeholderNames': ['example-designer'],

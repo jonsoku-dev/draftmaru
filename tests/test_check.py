@@ -232,7 +232,7 @@ class StopTest(unittest.TestCase):
         root, temporary, started = folder / 'copy', folder / 'temporary', folder / 'started'
         for path in (root / 'tests', root / 'tools', temporary):
             path.mkdir(parents=True)
-        for name in ('coverage_check.py', 'host_versions.py', 'js_coverage.cjs', 'publish_guard.py', 'run_tests.py', 'test_env.py'):
+        for name in ('coverage_check.py', 'host_versions.py', 'js_coverage.cjs', 'process_group.py', 'publish_guard.py', 'run_tests.py', 'test_env.py'):
             shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
         subprocess.run(['git', 'init', '-q', str(root)], check=True)
         (root / 'tests/test_long.py').write_text('import os, time, unittest\n\n\nclass Case(unittest.TestCase):\n    def test_it(self):\n'

@@ -18,6 +18,8 @@ import sys
 import tempfile
 import tokenize
 
+from process_group import end_group
+
 if __package__:
     from .test_env import private_test_config
 else:
@@ -195,14 +197,7 @@ def run_step(step, root, scratch, capture_screen):
                 status = 'failed' if returncode else 'passed'
                 reason = 'exit-nonzero' if returncode else None
             except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
-                try:
-                    if os.name == 'posix':
-                        os.killpg(process.pid, signal.SIGKILL)
-                    else:
-                        process.kill()
-                except (ProcessLookupError, PermissionError):
-                    pass  # macOS reports EPERM when the group holds only unreaped zombies.
-                process.wait()
+                end_group(process)
                 if isinstance(exc, KeyboardInterrupt):
                     raise
                 reason = 'timeout'

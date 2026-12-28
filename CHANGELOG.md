@@ -4,6 +4,26 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## 4.5.0 · 2026-12-28
+
+The last version from this repository. It removes the simplifications that earlier versions left on purpose, and lets one command make another repository the home of Draftmaru.
+
+- Areas: startup check · tools · panel · docs · tests
+- Changes:
+  - **Added** `tools/set_home.py OWNER/REPO`. It makes your repository the original: installs are then compared with its releases and updated from it. The [handover guide](docs/handover.md) has the steps, also for a private repository, and lists the limits that remain with their reasons.
+  - **Added** the attribute `data-element-id`, with which any app can mark its elements for the live comparison with Figma. Before, only the example app could be compared.
+  - **Fixed** the loss of an edit that someone makes while a batch runs. When a batch failed after an operation that only the undo of Figma can take back, such as deleting a layer, it could overwrite text, places and instances that someone had just changed.
+  - **Fixed** variables for a width or height that had no effect. Figma keeps the size of a side that hugs or fills. The side now becomes fixed first. Component kits bind the sizes of their instances again.
+  - **Fixed** the design check for slanted layers. It took the box around such a layer for the layer itself, and reported overlaps that nobody sees. The offline preview also measures layers inside a slanted frame.
+  - **Fixed** the value of a variable that points to another collection: it now uses the mode that is set for that collection.
+  - **Improved** the design check of text. It takes the place of the letters and the number of lines from Figma, not from an estimate.
+  - **Fixed** the capture of web pages with several open dialogs or popovers. They now lie in the order in which the browser shows them. Plain buttons and fields of the dark color scheme get their colors, and a control with a radius of 0 gets the border of its CSS.
+  - **Fixed** the size of a PDF page whose box or rotation comes from the page tree.
+  - **Fixed** two defects of the browser that captures pages: a stop signal now closes every open browser, and a long `TMPDIR` on Linux no longer prevents its start.
+  - **Fixed** a program that went on after a time limit or an interruption. On macOS, a child that a program started in that moment missed the signal, in 6 of 1,080 tries. This concerns generated apps and tests, and the maintainer tools.
+  - **Fixed** generated tests in a temporary folder that does not allow programs to start.
+- If you patched your copy: design operations now set `layoutSizingHorizontal` or `layoutSizingVertical` to `FIXED` when they bind that side to a variable and you do not name it. To move your copy to its own address, use `tools/set_home.py` instead of editing the files.
+
 ## 4.4.8 · 2026-12-28
 
 A web import no longer gives up while Figma still works, and an answer that comes late still counts.

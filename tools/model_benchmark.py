@@ -8,14 +8,12 @@ if __name__ == '__main__':
     host_versions.use_environment(packages=())  # Before the imports below, which an older Python does not have.
 
 import argparse
-import contextlib
 import datetime
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import signal
 import statistics
 import subprocess
 import sys
@@ -24,6 +22,7 @@ import time
 import tomllib
 
 import design_lint_sample
+from process_group import end_group
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS, TABLE = ROOT / 'docs/model-benchmark.json', ROOT / 'docs/model-benchmark.md'
@@ -188,8 +187,7 @@ def ask(command, folder, env=None):
         try:
             return process.communicate(timeout=LIMIT)
         finally:
-            with contextlib.suppress(ProcessLookupError, PermissionError):  # macOS reports EPERM when the group holds only unreaped zombies.
-                os.killpg(process.pid, signal.SIGKILL)
+            end_group(process)
 
 
 def claude(model, prompt, folder):

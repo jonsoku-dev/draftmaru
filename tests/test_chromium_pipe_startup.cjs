@@ -256,6 +256,9 @@ test('a stop signal removes every browser that is open, and the last one that cl
     const child = spawn(process.execPath, ['--input-type=module', '-e', `import { withChromiumPage } from ${JSON.stringify(CHROMIUM_PIPE_URL)};
       const open = ready => withChromiumPage(${JSON.stringify(fake.binary)}, () => new Promise(done => { ready(done); setInterval(() => {}, 1000); }));
       const closing = await new Promise(ready => open(ready)); closing();
+      // The coverage is saved at the exit event, which a process that a signal ends does not have.
+      const kill = process.kill.bind(process);
+      process.kill = (pid, signal) => { process.emit('exit', 0); return kill(pid, signal); };
       for (let left = 3; left; left -= 1) await new Promise(ready => open(ready));
       console.log('open', process.listenerCount('SIGTERM'));`], { stdio: ['ignore', 'pipe', 'ignore'] });
     const exit = once(child, 'exit'), [line] = await once(child.stdout, 'data');

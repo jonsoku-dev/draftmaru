@@ -8,12 +8,13 @@ import re
 import selectors
 import shlex
 import shutil
-import signal
 import stat
 import subprocess
 import sys
 import tempfile
 import time
+
+from process_group import end_group
 
 
 class TestRunError(ValueError):
@@ -75,11 +76,7 @@ def _execute(argv, project, stdout, stderr, timeout, node):
         finally:
             # The reporter may have stopped while a child is still running.
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass  # macOS reports EPERM when the group holds only unreaped zombies.
-            try:
-                process.wait()
+                end_group(process)
             finally:
                 process.stdout.close()
                 process.stderr.close()

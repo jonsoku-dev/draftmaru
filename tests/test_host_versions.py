@@ -88,7 +88,7 @@ class PythonTests(unittest.TestCase):
         self.assertIn('tools/quick_setup.py', result.stderr)
 
     def test_every_command_that_the_skills_and_the_user_documentation_name_uses_it(self):
-        contributors = {'oss-inventory.md', 'release-lineage.md', 'maintenance-verification.md'}
+        contributors = {'oss-inventory.md', 'handover.md', 'release-lineage.md', 'maintenance-verification.md'}
         pages = [*(ROOT / 'skills').rglob('*.md'), *(path for path in (ROOT / 'docs').glob('*.md') if path.name not in contributors)]
         named = {name for path in pages for name in re.findall(r'\b([a-z][a-z0-9_]*\.py)\b', path.read_text(encoding='utf-8'))}
         self.assertGreater(len(named), 60)

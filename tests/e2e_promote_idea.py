@@ -631,12 +631,12 @@ class PromoteTests(unittest.TestCase):
         finally:
             sys.path.remove(str(ROOT / 'tools'))
         marker = self.root / 'descendant-survived'
-        child = 'import pathlib,time;time.sleep(.4);pathlib.Path(' + repr(str(marker)) + ').write_text("bad")'
+        child = 'import pathlib,time;time.sleep(1.5);pathlib.Path(' + repr(str(marker)) + ').write_text("bad")'
         parent = 'import subprocess,sys,time;subprocess.Popen([sys.executable,"-B","-c",' + repr(child) + ']);time.sleep(5)'
         execution = module.run_logged([sys.executable, '-B', '-c', parent], self.out, 'logs/timeout', timeout=.1)
         self.assertEqual(execution['exit_code'], 124)
         self.assertTrue(execution['timed_out'])
-        time.sleep(.5)
+        time.sleep(1.8)
         self.assertFalse(marker.exists())
 
     def test_an_interrupt_stops_the_generator_and_is_recorded(self):

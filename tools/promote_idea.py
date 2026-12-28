@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 import private_io
+from process_group import end_group
 import safe_node_tests
 
 _TOOLS = Path(__file__).resolve().parent
@@ -332,11 +333,7 @@ def run_logged(argv, out, prefix, *, prompt=None, timeout=60):
                 process.communicate(prompt, timeout=timeout)
                 code = process.returncode
             except BaseException as error:  # The group has its own session, so an interrupt does not reach it.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass  # macOS reports EPERM when the group holds only unreaped zombies.
-                process.wait()
+                end_group(process)
                 if not isinstance(error, subprocess.TimeoutExpired):
                     raise
                 code = 124

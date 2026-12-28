@@ -101,6 +101,21 @@ class SafeNodeTests(unittest.TestCase):
             with self.subTest(blocked), patch.object(os, 'ST_NOEXEC', 8, create=True), patch.object(os, 'access', return_value=True), \
                     patch.object(os, 'statvfs', side_effect=lambda folder: types.SimpleNamespace(f_flag=8 if folder in blocked else 0)):
                 self.assertEqual(safe_node_tests._control_folder(), expected)
+        with patch.object(os, 'ST_NOEXEC', 8, create=True), patch.object(os, 'statvfs', side_effect=OSError):
+            self.assertIsNone(safe_node_tests._control_folder())
+
+    def test_a_selection_that_could_leave_the_project_is_refused_before_anything_runs(self):
+        project = self.root / 'selection'
+        (project / 'real').mkdir(parents=True)
+        (project / 'real/a.cjs').write_text('')
+        for files in ([], ['real/a.cjs'] * 2, ['../a.cjs'], ['/a.cjs'], ['real/a.txt']):
+            with self.subTest(files), self.assertRaises(ValueError):
+                safe_node_tests.run_tests(project, files, self.root / 'receipts')
+        (project / 'linked').symlink_to('real')
+        with self.assertRaisesRegex(ValueError, 'symlinks'):
+            safe_node_tests.safe_file(project, 'linked/a.cjs')
+        with self.assertRaisesRegex(ValueError, 'symlinks'):
+            safe_node_tests.run_tests(project, ['real/a.cjs'], self.root / 'receipts')
 
     def test_diagnostic_limit(self):
         with self.assertRaises(safe_node_tests.TestRunError):

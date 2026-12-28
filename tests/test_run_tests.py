@@ -27,7 +27,7 @@ class RunnerTest(unittest.TestCase):
         self.root = Path(folder.name).resolve()
         (self.root / 'tests').mkdir()
         (self.root / 'tools').mkdir()
-        for name in ('test_env.py', 'publish_guard.py', 'host_versions.py'):
+        for name in ('test_env.py', 'process_group.py', 'publish_guard.py', 'host_versions.py'):
             shutil.copy(ROOT / 'tools' / name, self.root / 'tools' / name)
         root = mock.patch.object(run_tests, 'ROOT', self.root)
         root.start()
