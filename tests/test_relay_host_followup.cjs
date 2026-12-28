@@ -25,7 +25,7 @@ const schema = 'draftmaru-asset-readback-v1', digest = 'a'.repeat(64);
 const assetItems = [{node_id:'1:1', filename:'ridge.svg', format:'SVG'}, {node_id:'1:2', filename:'inlet.svg', format:'SVG'}];
 
 // server(route, body, env) returns {status, body} or throws to simulate a network failure.
-function relay(server) {
+function relay(server, sessionId) {
   let clock = 1_800_000_000_000;
   const RealDate = Date;
   class ClockDate extends RealDate {
@@ -34,9 +34,9 @@ function relay(server) {
   }
   const events = [], calls = [];
   const env = {
-    Date:ClockDate, setTimeout, clearTimeout, Promise, JSON,
+    Date:ClockDate, setTimeout:(run, ms) => setTimeout(run, ms === 5000 ? 0 : ms), clearTimeout, Promise, JSON,
     figma:{fileKey:'file-1', pluginId:'554433', currentPage:{id:'0:1', name:'Page', selection:[]}, root:{name:'Doc'},
-      currentUser:{id:'user-1'}, ui:{postMessage(message) { events.push(JSON.parse(JSON.stringify(message))); }}},
+      currentUser:{id:'user-1', sessionId}, ui:{postMessage(message) { events.push(JSON.parse(JSON.stringify(message))); }}},
     workspaceActive:null, workspaceHomeSession:'home', workspaceRelayRequestId:'req-1',
     workspaceRelayStatus:'offline', workspaceRelayError:null, workspaceRelayLastResult:null, workspaceRelayLastOkAt:null,
     workspaceProfile:{declared:{plan:'unknown', seat:'unknown'}, needsSetup:false, storage:'local', capabilities:{}},
@@ -93,7 +93,24 @@ async function backoffKeepsUncertainResult() {
   assert.equal(recovered.status, 'live', 'the first poll after backoff must report the live connection');
   assert.equal(recovered.diagnostics.reason, null, 'a live poll must clear the transport reason');
   assert.equal(recovered.lastResult, 'uncertain', 'reconnecting must not claim the lost result was confirmed');
-  assert.equal(resultPosts, 1, 'the lost result must not be replayed');
+  assert.equal(resultPosts, 3, 'the same result is sent again twice, and never after the plugin gave up');
+}
+
+async function aLostResultIsSentAgain() {
+  const posts = [];
+  let done = false;
+  const r = relay((route, body) => {
+    if (route === 'result') { posts.push(JSON.stringify(body)); if (posts.length === 1) networkDown(); done = true; return {status:200, body:{accepted:true}}; }
+    return done ? live(body) : {status:200, body:{...live(body).body, operation:command(body, {key:'missing'})}};
+  });
+  assert.equal((await r.tick()).at(-1).lastResult, 'error', 'the answer of the task arrived, so the result is known');
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0], posts[1], 'the server accepts only the same bytes again');
+}
+
+async function theSessionNamesItsFigmaTab() {
+  assert.doesNotMatch(relay(live).env.controlRunSession, /-tab/);
+  assert.match(relay(live, 7).env.controlRunSession, /^[\w-]+-tab7$/);
 }
 
 async function httpRejectionsAreNotUnreachable() {
@@ -159,6 +176,8 @@ async function assetItemFailuresSurfaceInLastResult() {
 
 (async () => {
   await backoffKeepsUncertainResult();
+  await aLostResultIsSentAgain();
+  await theSessionNamesItsFigmaTab();
   await httpRejectionsAreNotUnreachable();
   await pluginFaultsDoNotBlameTheServer();
   await mismatchedContextClearsStaleReason();

@@ -110,7 +110,10 @@ def _claim_dynamic_plan_unlocked(root, *, session_id, file_key, page_id, runtime
             return None
         for rec in plans.values():
             envelope = rec['envelope']
-            if rec['state'] == 'claimed' and now >= rec['deadline']:
+            restarted = rec['state'] == 'claimed' and _fc().same_tab_restarted(rec['session_id'], session_id)
+            if restarted and _fc()._is_mutating_dynamic_plan(envelope):
+                rec['error'] = RESTARTED
+            if rec['state'] == 'claimed' and (restarted or now >= rec['deadline']):
                 _fc()._expire_dynamic_plan_unlocked(rec, now, expired_mutating)
                 continue
             if rec['state'] != 'pending':
@@ -603,6 +606,12 @@ def _poll_once(root, payload):
         _fc()._adopt_dynamic_plans_unlocked(root)
         _, by_file, legacy = _fc()._load_active_index(directory)
         request = _fc()._current_slot(directory, by_file, payload['file_key'])
+        if request and request['state'] == 'claimed' and _fc().same_tab_restarted(request['session_id'], session):
+            request.update(state='uncertain', error=RESTARTED, completed_at=time.time())
+            if _fc().lifecycle_present(request):
+                _fc().record_phase(request, 'uncertain')
+            _fc().save(directory, request)
+            _fc()._record_operation_terminal(root, request, task_kind='unknown')
         file_uncertainties = _fc().uncertainties_for_file(directory, payload['file_key'])
         if relay is not None and relay.get('profile_request'):
             unresolved = request and request['state'] in {'pending', 'claimed'}
@@ -894,6 +903,11 @@ def status(root, operation_id=None, *, file_key=None):
                                      for entry in _fc()._unreported_plans(directory).values()]}
 
 
+# Seconds without a sign of the running plugin. Long, because one step of a slow import can hold up the panel for a minute.
+RUNNING_GRACE = 120
+RESTARTED = 'Figma started the plugin again while the task ran, so its result is lost'
+
+
 def note_native_started(root, payload):
     """Record one explicit native start after the claim and current runtime match."""
     required = {'id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision', 'runtime'}
@@ -915,12 +929,18 @@ def note_native_started(root, payload):
         if not _fc().lifecycle_present(request):
             raise ValueError('Invalid operation lifecycle')
         _fc().validate_lifecycle(request)
+        now = time.time()
+        # The panel repeats this notice while the task runs. Each one moves the deadline.
+        deadline = max(request['deadline'], min(now + RUNNING_GRACE, request['claimed_at'] + runtime_limits.LIMITS['control']['maxWaitSeconds']))
+        if any(isinstance(event, dict) and event.get('phase') == 'native-started' for event in request['phase_events']):
+            request['deadline'] = deadline
+            _fc().save(directory, request)
+            return {'accepted': True, 'id': request['id'], 'state': request['state'], 'phase': 'native-started'}
         catalogue = _fc().workspace.current(root, repair=False)
         client = _fc()._native_client(str(root.resolve()), session_id=payload['session_id'], file_key=payload['file_key'])
         if not _fc().loaded_native_matches(catalogue, runtime) or not client or client.get('session_id') != payload['session_id'] or client.get('runtime') != payload['runtime']:
             raise ValueError('Native start runtime does not match the claimed session')
-        if any(isinstance(event, dict) and event.get('phase') == 'native-started' for event in request['phase_events']):
-            raise ValueError('Native start was already recorded')
+        request['deadline'] = deadline
         _fc().record_phase(request, 'native-started')
         _fc().save(directory, request)
         return {'accepted': True, 'id': request['id'], 'state': request['state'], 'phase': 'native-started'}

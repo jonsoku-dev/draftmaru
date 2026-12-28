@@ -1174,11 +1174,14 @@ function webSceneValue(node, includeTextStyle = true, includeMaskState = true) {
   return scene;
 }
 
+// An import checks a frame six times, and mostly nothing changed. Comparing two texts takes far less time than the digest of one.
+let webLastScene = { source: null, hash: null };
 function webSceneHash(node, includeTextStyle = true, includeMaskState = true) {
   const scene = webSceneValue(node, includeTextStyle, includeMaskState);
   // Since version 3, the place of the frame belongs to the person who arranges the page.
   if (node.getPluginData(WEB_SCENE_VERSION) === '3') scene.x = scene.y = null;
   const source = JSON.stringify(scene);
+  if (source === webLastScene.source) return webLastScene.hash;
   const states = [2166136261, 2246822519, 3266489917, 668265263];
   for (let index = 0; index < source.length; index++) {
     const code = source.charCodeAt(index);
@@ -1186,7 +1189,8 @@ function webSceneHash(node, includeTextStyle = true, includeMaskState = true) {
       states[state] = Math.imul(states[state] ^ (code + state * 31), 16777619 + state * 2) >>> 0;
     }
   }
-  return `${source.length}:${states.map(value => value.toString(16).padStart(8, '0')).join('')}`;
+  webLastScene = { source, hash: `${source.length}:${states.map(value => value.toString(16).padStart(8, '0')).join('')}` };
+  return webLastScene.hash;
 }
 
 function webSceneMatches(node) {
@@ -2751,7 +2755,11 @@ function webCoverage(frame, screen) {
     complete: coverage.complete && !lost, reasons, last_text: last ? { element_id: last.elementId, status } : null };
 }
 
-function webRollback(created, baselines, synchronousFailure) {
+function webNoteLayers(node, layers) {
+  layers.set(node.id, new Set(node.findAll(() => true).map(({ id }) => id)));
+}
+
+function webRollback(created, baselines, synchronousFailure, layers = new Map()) {
   const roots = [...created].filter(node => {
     let parent = node.parent;
     while (parent) {
@@ -2777,6 +2785,12 @@ function webRollback(created, baselines, synchronousFailure) {
   // instances retain the originals they reference, including transitive ones.
   for (const node of roots.reverse()) {
     try {
+      const noted = layers.get(node.id);
+      // Styles are still being bound, so the scene says nothing yet. A layer that nobody here drew does.
+      if (synchronousFailure && noted && node.findAll(({ id }) => !noted.has(id)).length) {
+        preserve(node);
+        continue;
+      }
       if (!synchronousFailure && (unknownOwner || neededMains.has(node.id) || !baselines.has(node) || webSceneHash(node) !== baselines.get(node)
           || (neededMains.size && node.findAll(n => neededMains.has(n.id)).length))) {
         preserve(node);
@@ -2996,6 +3010,7 @@ async function webApply(figma, plan) {
   const receipts = [];
   const created = new Set();
   const baselines = new Map();
+  const layers = new Map();
   const imageMains = new Map();
   const createdAssets = [];
   let synchronousFailure = true;
@@ -3039,6 +3054,7 @@ async function webApply(figma, plan) {
       plan.web_design.graph_id,
     );
     const controls = webPrepareControls(figma, plan.web_design.screens, owned, fonts, created);
+    for (const control of controls.values()) if (created.has(control?.node)) webNoteLayers(control.node, layers);
     const gridStyleCache = new Map();
     const effectStyleCache = new Map();
     const textStyleCache = new Map();
@@ -3054,6 +3070,7 @@ async function webApply(figma, plan) {
     }
     const sectionNode = webOrganizeComponentSection(figma, page, plan.web_design, created);
     if (sectionNode) {
+      if (created.has(sectionNode)) webNoteLayers(sectionNode, layers);
       // The mains stay in the section, and every screen gets an instance.
       for (const [element, control] of controls) {
         if (!control.node) continue;
@@ -3084,6 +3101,7 @@ async function webApply(figma, plan) {
       const receiptItem = webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls);
       const createdFrame = page.children.find(node => node.id === receiptItem.frame_id);
       if (createdFrame) {
+        webNoteLayers(createdFrame, layers);
         await webResolveLayoutGrids(figma, createdFrame, screen, plan.web_design, gridStyleCache, createdAssets);
         const effectTargets = screen.elements.filter(el => Array.isArray(el?.paint?.effects) && el.paint.effects.length);
         if (effectTargets.length) {
@@ -3133,8 +3151,10 @@ async function webApply(figma, plan) {
       screen.component_mains = await webVerifyInstanceMains(figma, plan, frame);
       const coverage = webCoverage(frame, plan.web_design.screens.find(item => item.id === screen.screen_id));
       if (coverage) screen.coverage = coverage;
+      const gradientIds = new Set(screen.gradients.map(gradient => gradient.element_id));
+      const gradientNodes = gradientIds.size ? frame.findAll(node => gradientIds.has(node.getPluginData(WEB_ELEMENT_ID))) : [];
       for (const gradient of screen.gradients) {
-        const matches = frame.findAll(node => node.getPluginData(WEB_ELEMENT_ID) === gradient.element_id);
+        const matches = gradientNodes.filter(node => node.getPluginData(WEB_ELEMENT_ID) === gradient.element_id);
         if (matches.length !== 1 || !matches[0].fills?.some(fill => fill.type.startsWith('GRADIENT_') && fill.gradientStops?.length === gradient.stop_count)) {
           throw Error(`Actual gradient paint readback failed for ${gradient.element_id}`);
         }
@@ -3168,7 +3188,7 @@ async function webApply(figma, plan) {
     if (webInteraction(plan.web_design)) error = Error(stage + ": " + String(error.message || error));
     const late = changed();
     if (late.length) throw nativeLateError(figma, late, true, String(error.message || error));
-    error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure);
+    error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure, layers);
     // A frame that stays needs its variables and styles.
     if (!error.webDesignRollbackConflicts.length) for (const asset of createdAssets.reverse()) {
       try { asset?.remove?.(); } catch (_) {}

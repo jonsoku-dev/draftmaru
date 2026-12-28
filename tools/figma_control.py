@@ -511,6 +511,7 @@ from control_queue import (
     uncertainties_for_file,
     _asset_find_recovery,
     recovery_task_matches,
+    same_tab_restarted,
     recovery_read,
     LIFECYCLE_FIELDS,
     PHASES,

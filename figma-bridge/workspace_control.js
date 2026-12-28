@@ -15,7 +15,9 @@ let workspaceRelayDiagnosticCode = null;
 let workspaceRelayRuntimeStatus = null;
 // Result detail is either asset counts or a display code with optional raw diagnostic text.
 let workspaceRelayResultDetail = null;
-const controlRunSession = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2, 8);
+// The number of the Figma tab lets the server see that Figma started the plugin again while a task ran.
+const controlRunSession = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2, 8) +
+  (typeof figma !== 'undefined' && Number.isSafeInteger(figma.currentUser?.sessionId) ? '-tab' + figma.currentUser.sessionId : '');
 // Registered workspaces load their task vocabulary from the same policy as Codex.
 const controlAllowed = typeof WORKSPACE_PROFILE_POLICY !== 'undefined' && WORKSPACE_PROFILE_POLICY?.taskOperations
   ? WORKSPACE_PROFILE_POLICY.taskOperations : Object.freeze({});
@@ -33,6 +35,17 @@ function controlPrimaryTarget() {
     return figma.currentPage?.name || '';
   } catch (_) {
     return '';
+  }
+}
+
+// The server takes the same result only once, so a result without an answer can be sent again.
+async function controlSendResult(receipt, large) {
+  for (let left = 2; ; left--) {
+    try {return await controlRequest('result', receipt, large);}
+    catch (error) {
+      if (!left || !['server-unreachable', 'request-timeout'].includes(error?.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
   }
 }
 
@@ -506,7 +519,7 @@ async function workspaceControlTick() {
         }
       }
       cmd = planReceipt;
-      await controlRequest('result', planReceipt, allowLargeRead);
+      await controlSendResult(planReceipt, allowLargeRead);
       const dplanFailure = controlPlanFailure(dplan, planReceipt, dplanData);
       const dplanCount = Array.isArray(dplanData?.touched) ? dplanData.touched.length
         : Array.isArray(dplanData?.inspect?.nodes) ? dplanData.inspect.nodes.length
@@ -579,7 +592,7 @@ async function workspaceControlTick() {
         if (typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges(true);
       }
     }
-    await controlRequest('result', receipt, cmd.operation === 'read');
+    await controlSendResult(receipt, cmd.operation === 'read');
     workspaceRelayStatus = 'live';
     workspaceRelayLastResult = receipt.status !== 'ok' || (totalItems && failedItems === totalItems) ? 'error' : failedItems ? 'partial' : 'ok';
     workspaceRelayResultDetail = receipt.status !== 'ok' ? {code:'native-task-failed', message:receipt.error}

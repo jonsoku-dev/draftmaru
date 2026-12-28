@@ -271,6 +271,12 @@ def _asset_find_recovery(root, request, row, data, original):
     return True
 
 
+def same_tab_restarted(old, new):
+    """A plugin names its Figma tab at the end of its session. One tab runs one plugin, so the older session has ended."""
+    tabs = [re.search(r'-tab[0-9]+$', value or '') for value in (old, new)]
+    return old != new and all(tabs) and tabs[0].group() == tabs[1].group()
+
+
 def recovery_task_matches(request, row, original):
     scope = (request['file_key'], request['page_id'])
     return (request['operation'] == 'read' and scope == (original.get('file_key'), original.get('page_id'))
@@ -285,6 +291,7 @@ def recovery_read(request, row, data, original, *, root=None):
     if not _fc().recovery_task_matches(request, row, original):
         return False
     if (str(original.get('operation')).startswith('dynamic-plan:') and original.get('session_id') != request.get('session_id')
+            and not same_tab_restarted(original.get('session_id'), request.get('session_id'))
             and time.time() < (original.get('expires_at') or 0)):
         return False  # the window that took the batch can still be drawing it
     same_task = (request['key'], request['revision']) == (original.get('key'), original.get('revision'))

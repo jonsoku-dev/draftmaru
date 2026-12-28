@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import figma_control as control
@@ -45,6 +46,42 @@ class NativeStartedTests(unittest.TestCase):
         payload['runtime'] = self.runtime
         payload.update(changes)
         return payload
+
+    def test_the_deadline_moves_while_the_panel_repeats_the_start_and_not_after(self):
+        self.enqueue()
+        claim = self.claim()
+        started = control.status(self.root)['claimed_at']
+        payload = {key: claim[key] for key in ('id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision')}
+        for after in range(0, 1000, 100):
+            with patch.object(control.time, 'time', return_value=started + after):
+                control.note_native_started(self.root, self.started_payload(claim))
+                self.assertEqual(control.status(self.root)['state'], 'claimed')
+        with patch.object(control.time, 'time', return_value=started + 1000):
+            self.assertEqual(control.result(self.root, {**payload, 'status': 'ok', 'readback_json': '{}'})['state'], 'ok')
+
+        self.enqueue()
+        claim = self.claim()
+        started = control.status(self.root)['claimed_at']
+        control.note_native_started(self.root, self.started_payload(claim))
+        with patch.object(control.time, 'time', return_value=started + 130):
+            self.assertEqual(control.status(self.root)['state'], 'uncertain')
+            with self.assertRaises(ValueError):
+                control.note_native_started(self.root, self.started_payload(claim))
+
+    def test_a_restart_in_the_same_figma_tab_ends_the_wait_at_once(self):
+        poll = {'file_key': 'fixturefile', 'page_id': '12:1', 'runtime': self.runtime}
+        for newcomer, state in (('b-tab8', 'claimed'), ('b', 'claimed'), ('a-tab7', 'claimed'), ('b-tab7', 'uncertain')):
+            with self.subTest(newcomer):
+                self.enqueue()
+                claim = control.poll(self.root, {'session_id': 'a-tab7', **poll})['operation']
+                control.note_native_started(self.root, self.started_payload(claim))
+                control.poll(self.root, {'session_id': newcomer, **poll})
+                seen = control.status(self.root)
+                self.assertEqual(seen['state'], state)
+                if state == 'claimed':
+                    done = {key: claim[key] for key in ('id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision')}
+                    control.result(self.root, {**done, 'status': 'ok', 'readback_json': '{}'})
+        self.assertIn('started the plugin again', seen['error'])
 
     def test_native_started_requires_explicit_authenticated_runtime(self):
         report = getattr(control, 'note_native_started', None)
@@ -90,8 +127,7 @@ class NativeStartedTests(unittest.TestCase):
         self.assertEqual([event['phase'] for event in recorded['phase_events']], ['queued', 'claimed', 'native-started'])
         self.assertEqual(recorded['operation_id'], request['operation_id'])
         self.assertTrue(all(event['source'] == 'server' for event in recorded['phase_events']))
-        with self.assertRaises(ValueError):
-            report(self.root, self.started_payload(claim))
+        report(self.root, self.started_payload(claim))
         self.assertEqual([event['phase'] for event in control.status(self.root)['phase_events']], ['queued', 'claimed', 'native-started'])
 
         payload = {key: claim[key] for key in ('id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision')}

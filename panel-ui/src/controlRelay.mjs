@@ -14,12 +14,20 @@ async function answer({ id, url, options, timeoutMs, maxBytes }, request) {
   }
 }
 
+// Figma can be busy for minutes with one task. The panel lives only as long as the plugin, so it repeats the start notice
+// until the plugin asks for something else, and the server keeps waiting.
+const aliveMs = 10_000;
+
 /** Answers each request of the plugin with the status and text of the reply, or with an error when no whole reply came back. */
 export function relayControlRequests(send, panel = window, request = fetch) {
+  let alive;
   const receive = async (event) => {
     const message = event.data?.pluginMessage;
-    if (message?.type === 'workspace-control-request') send(await answer(message, request));
+    if (message?.type !== 'workspace-control-request') return;
+    clearInterval(alive);
+    if (String(message.url).endsWith('/control/native-started')) alive = setInterval(() => answer(message, request), aliveMs);
+    send(await answer(message, request));
   };
   panel.addEventListener('message', receive);
-  return () => panel.removeEventListener('message', receive);
+  return () => { clearInterval(alive); panel.removeEventListener('message', receive); };
 }

@@ -44,6 +44,21 @@ test('no reply, a cut reply, a stalled reply and a reply over the limit are told
   assert.deepEqual(large, {type:'workspace-control-response', id:7, status:200, oversize:true});
 });
 
+test('the panel repeats a start notice until the plugin asks for something else or the panel closes', async t => {
+  const {relayControlRequests} = await panelFetch.ready, panel = new EventTarget(), sent = [];
+  t.mock.timers.enable({apis:['setInterval']});
+  const close = relayControlRequests(() => {}, panel, async (url, init) => {sent.push([url.split('/').pop(), init.body]); return new Response('{}');});
+  const ask = route => panel.dispatchEvent(Object.assign(new Event('message'), {data:{pluginMessage:{type:'workspace-control-request', ...request,
+    url:'http://localhost:43180/control/' + route}}}));
+  ask('poll'); t.mock.timers.tick(30_000);
+  ask('native-started'); t.mock.timers.tick(30_000);
+  assert.deepEqual(sent, [['poll', '{}'], ...Array(4).fill(['native-started', '{}'])]);
+  ask('result'); t.mock.timers.tick(30_000);
+  assert.equal(sent.length, 6);
+  ask('native-started'); close(); t.mock.timers.tick(30_000);
+  assert.equal(sent.length, 7);
+});
+
 test('the plugin answers each request with its own reply and ignores a late one', async () => {
   const env = {WORKSPACE_PROFILE_POLICY:JSON.parse(read('library/figma-profile/policy.json')),
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:43180', token:'t'}, setTimeout, clearTimeout, figma:{ui:{}}};

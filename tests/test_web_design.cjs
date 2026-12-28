@@ -1606,6 +1606,20 @@ test('an imported frame that a person changes during the last read keeps every f
   }
 });
 
+test('a layer that a person added to a new frame survives an import that fails while it still draws', async () => {
+  for (const added of [true, false]) {
+    const h = harness(), create = h.figma.createFrame;
+    h.figma.createFrame = () => {
+      const [first] = h.page.children.filter(node => node.getPluginData('draftmaru-web-scene-fingerprint'));
+      if (!first) return create();
+      if (added) first.appendChild(new MockNode('TEXT'));
+      throw Error('second screen failed');
+    };
+    await assert.rejects(h.apply(tabsPlan()), error => /second screen failed/.test(error.message) && error.rollback_conflicts.length === Number(added));
+    assert.equal(h.page.children.filter(node => node.type === 'FRAME').length, Number(added));
+  }
+});
+
 test('another page that a person opens during the last read is no edit of the import', async () => {
   const h = importWhile(h => { h.figma.currentPage = new MockNode('PAGE'); });
   h.scope = () => { if (h.figma.currentPage !== h.page) throw Error('page changed'); };
