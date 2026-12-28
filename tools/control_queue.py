@@ -575,11 +575,18 @@ def _record_operation_terminal(root, request, *, task_kind='unknown', readback_b
         pass
 
 
+UNANSWERED = ('Figma took the task and has not answered in time. macOS almost stops Figma while the screen is locked or other windows cover it. '
+              'Unlock the screen, show the Figma window and wait until Draftmaru has finished. A late answer of a write still counts: '
+              'figma_control.py status --workspace WORKSPACE --id ID shows it.')
+
+
 def _expire_if_due(directory, request):
     if request and request['state'] not in _fc().TERMINAL and time.time() >= request['deadline']:
         request.update(state='uncertain' if request['state'] == 'claimed' else 'expired', completed_at=time.time())
-        if request['state'] == 'uncertain' and lifecycle_present(request):
-            _fc().record_phase(request, 'uncertain')
+        if request['state'] == 'uncertain':
+            request['error'] = UNANSWERED
+            if lifecycle_present(request):
+                _fc().record_phase(request, 'uncertain')
         _fc().save(directory, request)
         _fc()._record_operation_terminal(directory.parent, request, task_kind='unknown')
     return request

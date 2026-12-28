@@ -63,7 +63,7 @@ class AssetFindRecoveryTests(unittest.TestCase):
     def timeout_apply(self, task, *, start=True):
         request = self.enqueue(task, 'apply')
         self.claim(task, start=start)
-        with patch.object(control.time, 'time', return_value=request['deadline'] + 1):
+        with patch.object(control.time, 'time', return_value=control.status(self.root, request['id'])['deadline'] + 1):
             self.assertEqual(control.status(self.root, request['id'])['state'], 'uncertain')
         return request['id']
 

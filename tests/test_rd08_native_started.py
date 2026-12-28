@@ -68,6 +68,30 @@ class NativeStartedTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 control.note_native_started(self.root, self.started_payload(claim))
 
+    def test_a_late_answer_settles_a_write_that_nobody_read_back(self):
+        # A read stands in for the write, because only the list of open writes decides.
+        for writes, answer in ((True, 'ok'), (True, 'error'), (False, None)):
+            with self.subTest(writes=writes, answer=answer), patch.object(control, 'READ_ONLY_OPERATIONS', set() if writes else {'read'}):
+                request = self.enqueue()
+                claim = self.claim()
+                payload = {key: claim[key] for key in ('id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision')}
+                payload |= {'status': answer or 'ok', 'readback_json': '{}', **({'error': 'Refused'} if answer == 'error' else {})}
+                with patch.object(control.time, 'time', return_value=request['deadline'] + 1):
+                    waiting = control.status(self.root)
+                    self.assertEqual(waiting['state'], 'uncertain')
+                    self.assertIn('screen is locked', waiting['error'])
+                    self.assertEqual(len(waiting['uncertain_operations']), int(writes))
+                    with self.assertRaises(ValueError):
+                        control.result(self.root, {**payload, 'claim_id': '0' * 32})
+                    if not writes:
+                        with self.assertRaises(ValueError):
+                            control.result(self.root, payload)
+                        continue
+                    for _ in range(2):
+                        self.assertEqual(control.result(self.root, payload)['state'], answer)
+                    settled = control.status(self.root)
+                self.assertEqual((settled['state'], settled.get('error'), settled['uncertain_operations']), (answer, payload.get('error'), []))
+
     def test_a_restart_in_the_same_figma_tab_ends_the_wait_at_once(self):
         poll = {'file_key': 'fixturefile', 'page_id': '12:1', 'runtime': self.runtime}
         for newcomer, state in (('b-tab8', 'claimed'), ('b', 'claimed'), ('a-tab7', 'claimed'), ('b-tab7', 'uncertain')):

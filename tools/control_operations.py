@@ -773,8 +773,10 @@ def result(root, payload, *, large_body_bytes=None):
     with _fc().workspace.locked(root) as root:
         directory = _fc().state_dir(root)
         receipt_path = directory / 'receipts' / (payload['id'] + '.json')
-        if receipt_path.exists():
-            receipt = _fc().workspace.read(receipt_path, private=True, limit=_fc().workspace.MAX_REQUEST)
+        receipt = _fc().workspace.read(receipt_path, private=True, limit=_fc().workspace.MAX_REQUEST) if receipt_path.exists() else None
+        # macOS can hold Figma up for longer than any deadline. The answer of the same claim still settles a write that nobody read back.
+        late = bool(receipt and receipt.get('state') == 'uncertain' and payload['id'] in _fc().uncertainties(directory)['operations'])
+        if receipt and not late:
             if (large_read and receipt.get('operation') != 'read' or
                     receipt.get('state') not in {'ok', 'error'} or receipt.get('state') != payload['status'] or
                     receipt.get('result_payload_sha256') != fingerprint or
@@ -783,8 +785,8 @@ def result(root, payload, *, large_body_bytes=None):
             if _fc().lifecycle_present(receipt):
                 _fc().validate_lifecycle(receipt)
             return {'accepted': True, 'id': receipt['id'], 'state': receipt['state']}
-        request = _fc()._claim_for_payload(directory, payload)
-        if not request or request['state'] != 'claimed':
+        request = receipt if late else _fc()._claim_for_payload(directory, payload)
+        if not late and (not request or request['state'] != 'claimed'):
             raise ValueError('No current claim accepts this result')
         if _fc().lifecycle_present(request):
             _fc().validate_lifecycle(request)
@@ -827,9 +829,12 @@ def result(root, payload, *, large_body_bytes=None):
             request['readback'] = str(path)
         request.update(state=payload['status'], completed_at=time.time(), result_payload_sha256=fingerprint,
                        evidence='authenticated-running-plugin-result; not independent origin authentication')
+        request.pop('error', None)
         if payload.get('error'):
             request['error'] = payload['error']
         pending = _fc().uncertainties(directory)
+        if late:
+            del pending['operations'][request['id']]
         readback = decoded if pending['operations'] and payload['status'] == 'ok' else None
         recovered = [identity for identity, original in pending['operations'].items()
                      if readback is not None and _fc().recovery_read(request, row, readback, original, root=root)]
@@ -844,7 +849,7 @@ def result(root, payload, *, large_body_bytes=None):
             request['handoff_readback_sha256'] = _fc().workspace.digest(raw.encode('utf-8'))
             request['handoff_signature'] = _fc().handoff_signature(root, request)
         _fc().save(directory, request)
-        if recovered:
+        if recovered or late:
             for operation_id in recovered:
                 del pending['operations'][operation_id]
             _fc().workspace.atomic(directory / 'uncertainty.json', _fc().workspace.encode(pending))

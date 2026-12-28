@@ -423,7 +423,7 @@ def put_into_figma(args, folder, out, state):
         value = control.run_control_operation(root, TASK, 'apply', file_key, page_id, row['revision'], APPLY_SECONDS,
                                               focus_page=session['page_id'] != page_id)
         if value['state'] != 'ok':
-            why = {'uncertain': 'Figma took the page, but its answer did not arrive.', 'expired': 'Figma did not take the page in time.'}.get(
+            why = {'uncertain': value.get('error') or 'Figma took the page, but its answer did not arrive.', 'expired': 'Figma did not take the page in time.'}.get(
                 value['state'], f"Figma did not make the layers: {value.get('error') or 'no reason given'}")
             raise Stop('uncertain' if value['state'] == 'uncertain' else 'failed', why,
                        next_step='Check that Draftmaru is open in the file, then run next_command. It first reads what Figma has.')

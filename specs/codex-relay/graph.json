@@ -383,7 +383,7 @@
     {
       "id": "AC-RELAY-RETRY-STATE",
       "type": "acceptance",
-      "title": "Keep the last relay state during host retry without prompting a re-run",
+      "title": "Keep the last relay state during host retry and send a lost result again",
       "source": "spec.md",
       "status": "unverified"
     },
@@ -598,6 +598,13 @@
       "source": "../../tests/test_figma_control.py"
     },
     {
+      "id": "AC-RELAY-RUNNING-TASK",
+      "type": "acceptance",
+      "title": "A task that Figma has started is not given up while the plugin still works",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
       "id": "AC-RELAY-PANEL-REQUESTS",
       "type": "acceptance",
       "title": "The panel sends control requests, so the plugin does not run out of Figma reply numbers",
@@ -623,6 +630,13 @@
       "type": "test",
       "title": "Panel control relay tests",
       "source": "../../tests/test_control_relay.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-NATIVE-STARTED",
+      "type": "test",
+      "title": "Start notice, moving deadline, restart and late answer",
+      "source": "../../tests/test_rd08_native_started.py",
       "status": "unverified"
     }
   ],
@@ -1256,6 +1270,36 @@
       "from": "AC-FIRST-TASK",
       "type": "checked by",
       "to": "TEST-FIRST-TASK"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-RUNNING-TASK"
+    },
+    {
+      "from": "AC-RELAY-RUNNING-TASK",
+      "type": "exercised through",
+      "to": "CODE-PANEL-CONTROL-RELAY"
+    },
+    {
+      "from": "AC-RELAY-RUNNING-TASK",
+      "type": "exercised through",
+      "to": "CODE-CONTROL-OPERATIONS"
+    },
+    {
+      "from": "AC-RELAY-RUNNING-TASK",
+      "type": "checked by",
+      "to": "TEST-CONTROL-RELAY"
+    },
+    {
+      "from": "AC-RELAY-RUNNING-TASK",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RUNNING-TASK",
+      "type": "checked by",
+      "to": "TEST-NATIVE-STARTED"
     }
   ]
 }

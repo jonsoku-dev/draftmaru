@@ -4,7 +4,8 @@ Each walk enqueues reads and writes, claims them from the plugin side, returns
 ok/error results (including duplicates, conflicting duplicates and late
 results) and moves a fake clock past deadlines. After every step:
 
-- a terminal state (ok, error, uncertain, expired) never changes again, and
+- a terminal state (ok, error, uncertain, expired) never changes again, except
+  that the late answer of the same claim settles an uncertain write once, and
   states only move forward: pending -> claimed -> terminal, or pending -> terminal;
 - `expired` means no claim was ever handed out, `ok` means one was;
 - every terminal request has a receipt with the same content, and no live
@@ -162,7 +163,11 @@ class OperationLifecycleWalks(unittest.TestCase):
             with self.subTest(seed=seed, step=step, id=operation_id, states=states):
                 terminal = [state for state in states if state in control.TERMINAL]
                 if terminal:
-                    self.assertEqual(set(states[states.index(terminal[0]):]), {terminal[0]}, 'terminal state changed')
+                    order = list(dict.fromkeys(states[states.index(terminal[0]):]))
+                    settled = len(order) == 2 and order[0] == 'uncertain' and order[1] in {'ok', 'error'}
+                    self.assertTrue(len(order) == 1 or settled, 'terminal state changed')
+                    if settled:
+                        self.assertNotIn(json.loads(requests[operation_id])['operation'], control.READ_ONLY_OPERATIONS)
                 ranks = [RANK.get(state, 2) for state in states]
                 self.assertEqual(ranks, sorted(ranks), 'state moved backwards')
                 if 'expired' in states:
